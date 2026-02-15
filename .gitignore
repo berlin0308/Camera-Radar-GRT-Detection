@@ -1,0 +1,37 @@
+# Build / output
+_out/
+*.egg-info/
+dist/
+build/
+
+# Data (optional: remove if you want to track small fixtures)
+data/
+
+# Third-party tools and datasets (large, not tracked)
+3rd_tools/
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# CARLA / large binaries (uncomment if you don't want to push these)
+carla_packed_linux/
+# carla-examples/
+
+# OS
+.DS_Store
+Thumbs.db
