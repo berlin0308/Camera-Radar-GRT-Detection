@@ -32,6 +32,22 @@ env/
 carla_packed_linux/
 # carla-examples/
 
+# Large files / Cosmos-Drive-Dreams & model weights
+Cosmos-Drive-Dreams/checkpoints/
+Cosmos-Drive-Dreams/outputs/
+Cosmos-Drive-Dreams/pipeline_outputs/
+Cosmos-Drive-Dreams/assets/
+!Cosmos-Drive-Dreams/assets/sample_av_hdmap_spec.json
+!Cosmos-Drive-Dreams/assets/sample_av_hdmap_multiview_spec.json
+!Cosmos-Drive-Dreams/assets/sample_av_lidar_spec.json
+Cosmos-Drive-Dreams/assets/example_from_hf/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.tar
+
 # OS
 .DS_Store
 Thumbs.db
