@@ -27,23 +27,46 @@ transformers.logging.set_verbosity_error()
 class CosmosT5TextEncoder(torch.nn.Module):
     """Handles T5 text encoding operations."""
 
-    def __init__(self, model_name: str = "google-t5/t5-11b", device: str = "cuda", cache_dir: str = "~/.cache"):
+    def __init__(
+        self,
+        model_name: str = "google-t5/t5-11b",
+        device: str = "cuda",
+        cache_dir: str = "~/.cache",
+        torch_dtype: torch.dtype | None = None,
+        low_cpu_mem_usage: bool = False,
+    ):
         """Initializes the T5 tokenizer and encoder.
 
         Args:
             model_name: The name of the T5 model to use.
             device: The device to use for computations. Use "cpu" to save GPU memory (slower encode).
             cache_dir: Local directory or HuggingFace model id for loading weights.
+            torch_dtype: Load model in this dtype (e.g. torch.bfloat16) to reduce memory. None = default (fp32).
+            low_cpu_mem_usage: If True, try to load weights with lower peak CPU RAM (e.g. sharded load).
         """
         super().__init__()
         self.device = device
+        load_kw = {}
+        if torch_dtype is not None:
+            load_kw["torch_dtype"] = torch_dtype
+        if low_cpu_mem_usage:
+            load_kw["low_cpu_mem_usage"] = True
+        # Load directly to GPU to avoid CPU peak (from_pretrained then .to(device) would use 2x RAM)
+        if device == "cuda":
+            load_kw["device_map"] = "cuda:0"
         try:
             self.tokenizer = T5TokenizerFast.from_pretrained(cache_dir, cache_dir=cache_dir)
-            self.text_encoder = T5EncoderModel.from_pretrained(cache_dir, cache_dir=cache_dir).to(device)
+            self.text_encoder = T5EncoderModel.from_pretrained(cache_dir, cache_dir=cache_dir, **load_kw)
+            if device != "cuda" or "device_map" not in load_kw:
+                self.text_encoder = self.text_encoder.to(device)
         except Exception as e:
             log.warning(f"Failed to load T5 model using cache_dir '{cache_dir}', falling back to default location: {e}")
             self.tokenizer = T5TokenizerFast.from_pretrained(model_name)
-            self.text_encoder = T5EncoderModel.from_pretrained(model_name).to(device)
+            self.text_encoder = T5EncoderModel.from_pretrained(model_name, **load_kw)
+            if device != "cuda" or "device_map" not in load_kw:
+                self.text_encoder = self.text_encoder.to(device)
+        if torch_dtype is not None:
+            self.text_encoder = self.text_encoder.to(torch_dtype)
         self.text_encoder.eval()
 
     @torch.inference_mode()

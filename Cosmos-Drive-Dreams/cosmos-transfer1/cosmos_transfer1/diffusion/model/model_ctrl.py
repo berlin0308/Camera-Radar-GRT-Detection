@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import gc
 import os
 from typing import Callable, Dict, Optional, Tuple, TypeVar, Union
 
@@ -87,6 +88,10 @@ class VideoDiffusionModelWithCtrl(DiffusionV2WModel):
                 log.info("Loading from an EMA only model")
                 base_state_dict = state_dict
             base_model.load_state_dict(base_state_dict, strict=False)
+            # Free checkpoint to reduce peak RAM before T5 load (offload_text_encoder_model path)
+            del state_dict
+            del base_state_dict
+            gc.collect()
         log.info("Done loading the base model checkpoint.")
 
     def get_data_and_condition(
@@ -427,39 +432,13 @@ class VideoDiffusionT2VModelWithCtrl(DiffusionT2WModel):
         if checkpoint_path:
             log.info(f"Loading base model checkpoint (local): {checkpoint_path}")
             if torch.distributed.is_initialized():
-                rank = torch.distributed.get_rank()
-                shm_dir = "/dev/shm" if os.path.exists("/dev/shm") else os.environ.get("TMPDIR", "/tmp")
-                broadcast_path = os.path.join(shm_dir, f"cosmos_base_broadcast_{os.environ.get('MASTER_PORT', '0')}.pt")
-                if rank == 0:
-                    state_dict = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-                    if "ema" in state_dict:
-                        log.info("Copying ema to base model")
-                        base_state_dict = {k.replace("-", "."): v for k, v in state_dict["ema"].items()}
-                    elif "model" in state_dict:
-                        log.warning("Using non-EMA base model")
-                        base_state_dict = state_dict["model"]
-                    else:
-                        log.info("Loading from an EMA only model")
-                        base_state_dict = state_dict
-                    torch.save(base_state_dict, broadcast_path)
-                    base_model.load_state_dict(base_state_dict, strict=False)
-                    del state_dict, base_state_dict
-                    torch.cuda.empty_cache()
-                    base_model.to(torch.device("cuda:0"))
-                torch.distributed.barrier()
-                if rank != 0:
-                    base_state_dict = torch.load(broadcast_path, map_location="cpu", weights_only=False)
-                    base_model.load_state_dict(base_state_dict, strict=False)
-                    del base_state_dict
-                    base_model.to(torch.device(f"cuda:{rank}"))
-                torch.distributed.barrier()
-                if rank == 0 and os.path.isfile(broadcast_path):
-                    try:
-                        os.remove(broadcast_path)
-                    except Exception:
-                        pass
-            else:
-                state_dict = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+                local_rank = int(os.environ.get("LOCAL_RANK", torch.distributed.get_rank()))
+                device = torch.device(f"cuda:{local_rank}")
+                # 24 GB GPU cannot hold ~23.6 GB checkpoint; load to CPU then move (avoids GPU OOM)
+                total_vram_gb = torch.cuda.get_device_properties(local_rank).total_memory / (1024**3)
+                load_to_gpu = total_vram_gb >= 25.0
+                map_loc = device if load_to_gpu else "cpu"
+                state_dict = torch.load(checkpoint_path, map_location=map_loc, weights_only=False)
                 if "ema" in state_dict:
                     log.info("Copying ema to base model")
                     base_state_dict = {k.replace("-", "."): v for k, v in state_dict["ema"].items()}
@@ -469,7 +448,67 @@ class VideoDiffusionT2VModelWithCtrl(DiffusionT2WModel):
                 else:
                     log.info("Loading from an EMA only model")
                     base_state_dict = state_dict
+                already_freed = False
+                if not load_to_gpu:
+                    # Load in bfloat16 to cut CPU peak (~23 GB -> ~12 GB) when VRAM is limited
+                    log.info("Converting base state dict to bfloat16 to reduce CPU memory")
+                    bf16_dict = {}
+                    for k in list(base_state_dict.keys()):
+                        bf16_dict[k] = base_state_dict.pop(k).to(torch.bfloat16)
+                    del state_dict
+                    del base_state_dict
+                    gc.collect()
+                    base_model.to(torch.bfloat16)
+                    base_state_dict = bf16_dict
+                    already_freed = True
                 base_model.load_state_dict(base_state_dict, strict=False)
+                del base_state_dict
+                if not already_freed:
+                    del state_dict
+                if load_to_gpu:
+                    torch.cuda.empty_cache()
+                base_model.to(device)
+                torch.distributed.barrier()
+            else:
+                # Load checkpoint to GPU only if enough VRAM (~25 GB+) to avoid 2x CPU peak; else load to CPU
+                load_to_cuda = False
+                if torch.cuda.is_available():
+                    free_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+                    load_to_cuda = free_gb >= 25.0
+                state_dict = torch.load(
+                    checkpoint_path,
+                    map_location="cuda:0" if load_to_cuda else "cpu",
+                    weights_only=False,
+                )
+                if "ema" in state_dict:
+                    log.info("Copying ema to base model")
+                    base_state_dict = {k.replace("-", "."): v for k, v in state_dict["ema"].items()}
+                elif "model" in state_dict:
+                    log.warning("Using non-EMA base model")
+                    base_state_dict = state_dict["model"]
+                else:
+                    log.info("Loading from an EMA only model")
+                    base_state_dict = state_dict
+                already_freed = False
+                if not load_to_cuda:
+                    # Load in bfloat16 to cut CPU peak (~23 GB -> ~12 GB) when loading to CPU
+                    log.info("Converting base state dict to bfloat16 to reduce CPU memory")
+                    bf16_dict = {}
+                    for k in list(base_state_dict.keys()):
+                        bf16_dict[k] = base_state_dict.pop(k).to(torch.bfloat16)
+                    del state_dict
+                    del base_state_dict
+                    gc.collect()
+                    base_model.to(torch.bfloat16)
+                    base_state_dict = bf16_dict
+                    already_freed = True
+                base_model.load_state_dict(base_state_dict, strict=False)
+                del base_state_dict
+                if not already_freed:
+                    del state_dict
+                if load_to_cuda:
+                    torch.cuda.empty_cache()
+                gc.collect()
             log.success(f"Complete loading base model checkpoint (local): {checkpoint_path}")
         log.info("Done loading the base model checkpoint.")
 

@@ -616,7 +616,8 @@ def get_ctrl_batch(
             data_batch["input_video"] = control_input_dict["control_input_upscale"].bfloat16() / 255 * 2 - 1
         control_weights.append(control_info["control_weight"])
 
-    # Trim all control videos and input video to be the same length.
+    # Trim all control videos and input video to the same length (use num_video_frames when set by pipeline).
+    num_total_frames = min(num_total_frames, num_video_frames)
     log.info(f"Making all control and input videos to be length of {num_total_frames} frames.")
     if len(control_inputs) > 1:
         for hint_key in control_inputs.keys():
@@ -654,7 +655,7 @@ def get_ctrl_batch(
             data_batch[hint_key] = control_input
 
     data_batch["target_h"], data_batch["target_w"] = target_h // 8, target_w // 8
-    data_batch["video"] = torch.zeros((1, 3, 121, H, W), dtype=torch.uint8).cuda()
+    data_batch["video"] = torch.zeros((1, 3, num_video_frames, H, W), dtype=torch.uint8).cuda()
     data_batch["image_size"] = torch.tensor([[H, W, H, W]] * 1, dtype=torch.bfloat16).cuda()
     data_batch["padding_mask"] = torch.zeros((1, 1, H, W), dtype=torch.bfloat16).cuda()
 

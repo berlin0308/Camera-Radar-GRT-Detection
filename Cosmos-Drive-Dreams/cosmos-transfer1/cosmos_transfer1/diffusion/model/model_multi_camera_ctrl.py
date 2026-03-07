@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import gc
 from typing import Callable, Dict, Optional, Tuple, TypeVar, Union
 
 import torch
@@ -88,6 +89,9 @@ class MultiVideoDiffusionModelWithCtrl(DiffusionV2WMultiviewModel):
                 log.info("Loading from an EMA only model")
                 base_state_dict = state_dict
             base_model.load_state_dict(base_state_dict, strict=False)
+            del state_dict
+            del base_state_dict
+            gc.collect()
         log.info("Done loading the base model checkpoint.")
 
     def encode_latent(self, data_batch: dict, cond_mask: list = []) -> torch.Tensor:

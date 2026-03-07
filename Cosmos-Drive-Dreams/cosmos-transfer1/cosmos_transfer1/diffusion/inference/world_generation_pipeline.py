@@ -17,6 +17,7 @@ import os
 from typing import List, Optional, Union
 
 import cv2
+import imageio
 import einops
 import numpy as np
 import torch
@@ -315,9 +316,39 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             model_class=self.model_class,
             base_checkpoint_dir=self.checkpoint_dir,
         )
+        self._apply_num_frames_tokenizer_override()
+
+    def _apply_num_frames_tokenizer_override(self):
+        """Override tokenizer pixel_chunk_duration to num_video_frames when valid (e.g. 57). Safe to call when tokenizer not yet fully loaded."""
+        if self.model is None or getattr(self.model, "tokenizer", None) is None:
+            return
+        tok = self.model.tokenizer
+        video_vae = getattr(tok, "video_vae", None) or tok
+        if video_vae is None:
+            return
+        if not hasattr(video_vae, "_pixel_chunk_duration"):
+            return
+        default_chunk = getattr(video_vae, "_pixel_chunk_duration", 121)
+        if self.num_video_frames == default_chunk or self.num_video_frames <= 1:
+            return
+        tcf = getattr(video_vae, "_temporal_compress_factor", 8) or 8
+        if (self.num_video_frames - 1) % tcf != 0:
+            return
+        video_vae._pixel_chunk_duration = self.num_video_frames
+        # Re-register latent mean/std so they use the new latent_chunk_duration (e.g. 8 for 57 frames).
+        # Otherwise encoded_state has temporal dim 8 but latent_mean/latent_std stay 16 -> shape mismatch.
+        vae_dir = f"{self.checkpoint_dir}/{COSMOS_TOKENIZER_CHECKPOINT}"
+        if hasattr(video_vae, "register_mean_std") and os.path.exists(os.path.join(vae_dir, "mean_std.pt")):
+            video_vae.register_mean_std(vae_dir)
+        log.info(
+            f"Overrode tokenizer pixel_chunk_duration to {self.num_video_frames} (was {default_chunk}) for num_video_frames"
+        )
 
     # load the hint encoders. these encoders are run along with the main model to provide additional context
     def _load_network(self):
+        # Free GPU cache before moving model to GPU to reduce OOM when another process uses VRAM
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         # This load seems to be non-functional for av-sample checkpoints. The base_model loading in build_model is required
         if self.checkpoint_name == "":
             load_network_model(self.model, "")
@@ -411,6 +442,7 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
         video_paths: list[str],
         negative_prompt_embeddings: Optional[list[torch.Tensor]] = None,
         control_inputs_list: list[dict] = None,
+        stream_save_path: Optional[str] = None,
     ) -> list[np.ndarray]:
         """Generate world representation with automatic model offloading.
 
@@ -441,6 +473,7 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             negative_prompt_embeddings=negative_prompt_embeddings,
             video_paths=video_paths,
             control_inputs_list=control_inputs_list,
+            stream_save_path=stream_save_path,
         )
 
         if self.offload_network:
@@ -457,7 +490,8 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
         video_paths: list[str],  # [B]
         negative_prompt_embeddings: Optional[torch.Tensor] = None,  # [B, ...] or None
         control_inputs_list: list[dict] = None,  # [B] list of dicts
-    ) -> np.ndarray:
+        stream_save_path: Optional[str] = None,
+    ) -> list[np.ndarray]:
         """
         Batched world generation with model offloading.
         Each batch element corresponds to a (prompt, video, control_inputs) triple.
@@ -468,6 +502,7 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             assert negative_prompt_embeddings.shape[0] == B, "Batch size mismatch for negative prompt embeddings"
         assert len(control_inputs_list) == B, "Batch size mismatch for control_inputs_list"
 
+        self._apply_num_frames_tokenizer_override()
         log.info("Starting data augmentation")
 
         # Process regional prompts if provided
@@ -540,6 +575,12 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
 
         video = []
         prev_frames = None
+        stream_writer = None
+        if stream_save_path and B == 1:
+            stream_writer = imageio.get_writer(
+                stream_save_path, "mp4", fps=self.fps, macro_block_size=1
+            )
+            log.info(f"Streaming output to {stream_save_path} (one clip at a time)")
         for i_clip in tqdm(range(N_clip)):
             # data_batch_i = {k: v.clone() if isinstance(v, torch.Tensor) else v for k, v in data_batch.items()}
             data_batch_i = {k: v for k, v in data_batch.items()}
@@ -557,17 +598,27 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             data_batch_i[hint_key] = control_input[:, :, start_frame:end_frame].cuda()
             latent_hint = []
             log.info("Starting latent encoding")
-            for b in range(B):
-                data_batch_p = {k: v for k, v in data_batch_i.items()}
-                data_batch_p[hint_key] = data_batch_i[hint_key][b : b + 1]
-                if len(control_inputs_list) >= 1 and len(control_inputs_list[0]) > 1:
-                    latent_hint_i = []
-                    for idx in range(0, data_batch_p[hint_key].size(1), 3):
-                        x_rgb = data_batch_p[hint_key][:, idx : idx + 3]
-                        latent_hint_i.append(self.model.encode(x_rgb))
-                    latent_hint.append(torch.cat(latent_hint_i).unsqueeze(0))
-                else:
-                    latent_hint.append(self.model.encode_latent(data_batch_p))
+            # Offload main transformer to CPU during VAE encode to free GPU memory (encode_latent only needs tokenizer)
+            main_module = getattr(self.model, "model", None)
+            if self.offload_network and main_module is not None:
+                main_module.to("cpu")
+                torch.cuda.empty_cache()
+            try:
+                for b in range(B):
+                    data_batch_p = {k: v for k, v in data_batch_i.items()}
+                    data_batch_p[hint_key] = data_batch_i[hint_key][b : b + 1]
+                    if len(control_inputs_list) >= 1 and len(control_inputs_list[0]) > 1:
+                        latent_hint_i = []
+                        for idx in range(0, data_batch_p[hint_key].size(1), 3):
+                            x_rgb = data_batch_p[hint_key][:, idx : idx + 3]
+                            latent_hint_i.append(self.model.encode(x_rgb))
+                        latent_hint.append(torch.cat(latent_hint_i).unsqueeze(0))
+                    else:
+                        latent_hint.append(self.model.encode_latent(data_batch_p))
+            finally:
+                if self.offload_network and main_module is not None:
+                    main_module.cuda()
+                    torch.cuda.empty_cache()
             data_batch_i["latent_hint"] = latent_hint = torch.cat(latent_hint)
             log.info("Completed latent encoding")
             # Resize control_weight if needed
@@ -591,6 +642,10 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
 
             # Generate video frames for this clip (batched)
             log.info("Starting diffusion sampling")
+            # Free fragmented GPU memory before attention-heavy sampling (often frees ~100MB+)
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()
             latents = generate_world_from_control(
                 model=self.model,
                 state_shape=state_shape,
@@ -606,16 +661,31 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             )
             log.info("Completed diffusion sampling")
             log.info("Starting VAE decode")
-            frames = self._run_tokenizer_decoding(latents)  # [B, T, H, W, C] or similar
+            frames = self._run_tokenizer_decoding(latents)  # [B, 3, T, H, W]
             log.info("Completed VAE decode")
 
-            if i_clip == 0:
-                video.append(frames)
+            if stream_writer is not None:
+                # Write this clip to file immediately to reduce peak memory
+                frames_np = frames[0].permute(1, 2, 3, 0).numpy()  # [T, H, W, C]
+                if i_clip == 0:
+                    for t in range(frames_np.shape[0]):
+                        stream_writer.append_data(frames_np[t])
+                else:
+                    for t in range(self.num_input_frames, frames_np.shape[0]):
+                        stream_writer.append_data(frames_np[t])
             else:
-                video.append(frames[:, :, self.num_input_frames :])
+                if i_clip == 0:
+                    video.append(frames)
+                else:
+                    video.append(frames[:, :, self.num_input_frames :])
 
             prev_frames = torch.zeros_like(frames)
             prev_frames[:, :, : self.num_input_frames] = frames[:, :, -self.num_input_frames :]
+
+        if stream_writer is not None:
+            stream_writer.close()
+            log.info(f"Finished streaming to {stream_save_path}")
+            return [None] * B
 
         video = torch.cat(video, dim=2)[:, :, :T]
         video = video.permute(0, 2, 3, 4, 1).numpy()
@@ -629,12 +699,14 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
         control_inputs: dict | list[dict] = None,
         save_folder: str = "outputs/",
         batch_size: int = 1,
-    ) -> tuple[np.ndarray, str | list[str]] | None:
+        precomputed_embeddings: Optional[tuple] = None,
+        stream_save_path: Optional[str] = None,
+    ) -> tuple[np.ndarray | list[None], str | list[str]] | None:
         """Generate video from text prompt and control video.
 
         Pipeline steps:
         1. Run safety checks on input prompt
-        2. Convert prompt to embeddings
+        2. Convert prompt to embeddings (or use precomputed_embeddings to skip T5 load)
         3. Generate video frames using diffusion
         4. Run safety checks and apply face blur on generated video frames
 
@@ -645,6 +717,7 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             control_inputs: Control inputs for guided generation
             save_folder: Folder to save intermediate files
             batch_size: Number of videos to process simultaneously
+            precomputed_embeddings: Optional (pos_emb, neg_emb or None) to skip T5; use when T5 was run in a separate process.
 
         Returns:
             tuple: (
@@ -701,30 +774,35 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
         safe_video_paths = [video_paths[i] for i in safe_indices]
         safe_control_inputs = [control_inputs_list[i] for i in safe_indices]
 
-        log.info("Running text embedding on all prompts")
-        all_prompt_embeddings = []
+        if precomputed_embeddings is not None:
+            assert len(safe_prompts) == 1, "precomputed_embeddings only supported for batch_size=1"
+            all_prompt_embeddings = [precomputed_embeddings]
+            log.info("Using precomputed T5 embeddings (skip T5 load)")
+        else:
+            log.info("Running text embedding on all prompts")
+            all_prompt_embeddings = []
 
-        # Process in smaller batches if needed to avoid OOM
-        embedding_batch_size = min(batch_size, 8)  # Process embeddings in smaller batches
-        for i in range(0, len(safe_prompts), embedding_batch_size):
-            batch_prompts = safe_prompts[i : i + embedding_batch_size]
-            if negative_prompt:
-                batch_prompts_with_neg = []
-                for p in batch_prompts:
-                    batch_prompts_with_neg.extend([p, negative_prompt])
-            else:
-                batch_prompts_with_neg = batch_prompts
-            log.info("Starting T5 compute")
-            prompt_embeddings, _ = self._run_text_embedding_on_prompt_with_offload(batch_prompts_with_neg)
-            log.info("Completed T5 compute")
-            # Separate positive and negative embeddings
-            if negative_prompt:
-                for j in range(0, len(prompt_embeddings), 2):
-                    all_prompt_embeddings.append((prompt_embeddings[j], prompt_embeddings[j + 1]))
-            else:
-                for emb in prompt_embeddings:
-                    all_prompt_embeddings.append((emb, None))
-        log.info("Finish text embedding on prompt")
+            # Process in smaller batches if needed to avoid OOM
+            embedding_batch_size = min(batch_size, 8)  # Process embeddings in smaller batches
+            for i in range(0, len(safe_prompts), embedding_batch_size):
+                batch_prompts = safe_prompts[i : i + embedding_batch_size]
+                if negative_prompt:
+                    batch_prompts_with_neg = []
+                    for p in batch_prompts:
+                        batch_prompts_with_neg.extend([p, negative_prompt])
+                else:
+                    batch_prompts_with_neg = batch_prompts
+                log.info("Starting T5 compute")
+                prompt_embeddings, _ = self._run_text_embedding_on_prompt_with_offload(batch_prompts_with_neg)
+                log.info("Completed T5 compute")
+                # Separate positive and negative embeddings
+                if negative_prompt:
+                    for j in range(0, len(prompt_embeddings), 2):
+                        all_prompt_embeddings.append((prompt_embeddings[j], prompt_embeddings[j + 1]))
+                else:
+                    for emb in prompt_embeddings:
+                        all_prompt_embeddings.append((emb, None))
+            log.info("Finish text embedding on prompt")
 
         # Generate videos in batches
         log.info("Run generation")
@@ -736,17 +814,23 @@ class DiffusionControl2WorldGenerationPipeline(BaseWorldGenerationPipeline):
             negative_prompt_embeddings=all_neg_embeddings,
             video_paths=safe_video_paths,
             control_inputs_list=safe_control_inputs,
+            stream_save_path=stream_save_path,
         )
         log.info("Finish generation")
 
         log.info("Run guardrail on generated videos")
         for i, video in enumerate(videos):
-            safe_video = self._run_guardrail_on_video_with_offload(video)
-            if safe_video is not None:
-                all_videos.append(safe_video)
+            if video is None:
+                # Streamed to file; skip guardrail and keep placeholder
+                all_videos.append(None)
                 all_final_prompts.append(safe_prompts[i])
             else:
-                log.critical(f"Generated video {i+1} is not safe")
+                safe_video = self._run_guardrail_on_video_with_offload(video)
+                if safe_video is not None:
+                    all_videos.append(safe_video)
+                    all_final_prompts.append(safe_prompts[i])
+                else:
+                    log.critical(f"Generated video {i+1} is not safe")
         if not all_videos:
             log.critical("All generated videos failed safety checks")
             return None

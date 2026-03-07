@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
 from typing import List, Optional
 
 import numpy as np
@@ -426,14 +427,42 @@ class Attention(nn.Module):
             k = apply_rotary_pos_emb(k, rope_emb, tensor_format=self.qkv_format, fused=True)
         return q, k, v
 
+    def _cal_attn_sdpa(self, q, k, v):
+        """PyTorch SDPA path: use flash or mem_efficient backend to avoid O(S^2) memory (math backend can OOM)."""
+        # SDPA expects (B, H, S, D); qkv_format is "sbhd" (S,B,H,D) or "bshd" (B,S,H,D)
+        if self.qkv_format == "bshd":
+            q_bhsd = q.permute(0, 2, 1, 3)
+            k_bhsd = k.permute(0, 2, 1, 3)
+            v_bhsd = v.permute(0, 2, 1, 3)
+        else:
+            q_bhsd = q.permute(1, 2, 0, 3)
+            k_bhsd = k.permute(1, 2, 0, 3)
+            v_bhsd = v.permute(1, 2, 0, 3)
+        # Force flash or mem_efficient backend; default "math" materializes full SxS and can request ~90+ GiB
+        with torch.backends.cuda.sdp_kernel(
+            enable_flash=True, enable_mem_efficient=True, enable_math=False
+        ):
+            out_bhsd = torch.nn.functional.scaled_dot_product_attention(
+                q_bhsd, k_bhsd, v_bhsd, dropout_p=0.0, scale=None
+            )
+        if self.qkv_format == "bshd":
+            out = out_bhsd.permute(0, 2, 1, 3)
+        else:
+            out = out_bhsd.permute(2, 0, 1, 3)
+        # to_out expects last dim inner_dim (heads * dim_head); flatten (..., H, D) -> (..., H*D)
+        out = out.reshape(*out.shape[:-2], -1)
+        return self.to_out(out)
+
     def cal_attn(self, q, k, v, mask=None):
-        if self.backend == "transformer_engine":
+        if self.backend == "transformer_engine" and os.environ.get("COSMOS_USE_SDPA", "") != "1":
             seq_dim = self.qkv_format.index("s")
             assert (
                 q.shape[seq_dim] > 1 and k.shape[seq_dim] > 1
             ), "Seqlen must be larger than 1 for TE Attention starting with 1.8 TE version."
             out = self.attn_op(q, k, v, core_attention_bias_type="no_bias", core_attention_bias=None)  # [B, Mq, H, V]
             return self.to_out(out)
+        elif self.backend == "transformer_engine" and os.environ.get("COSMOS_USE_SDPA") == "1":
+            return self._cal_attn_sdpa(q, k, v)
         else:
             raise ValueError(f"Backend {self.backend} not found")
 

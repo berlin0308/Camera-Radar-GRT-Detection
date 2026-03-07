@@ -16,7 +16,12 @@ from typing import Optional, Tuple
 from scipy.optimize import curve_fit
 from scipy.spatial import KDTree
 from shapely.geometry import Polygon
-from shapely import constrained_delaunay_triangles
+
+try:
+    from shapely import constrained_delaunay_triangles
+except ImportError:
+    # Shapely < 2.1: use triangulate (Delaunay) from shapely.ops
+    constrained_delaunay_triangles = None
 
 def interpolate_polyline_to_points(polyline, segment_interval=0.025):
     """
@@ -1108,8 +1113,12 @@ def triangulate_polygon_3d(vertices3d):
     if not polygon.is_valid:
         polygon = polygon.buffer(0)
 
-    # Perform constrained Delaunay triangulation
-    triangles_collection = constrained_delaunay_triangles(polygon)
+    # Perform constrained Delaunay triangulation (or fallback for Shapely < 2.1)
+    if constrained_delaunay_triangles is not None:
+        triangles_collection = constrained_delaunay_triangles(polygon)
+    else:
+        import shapely.ops
+        triangles_collection = shapely.ops.triangulate(polygon)
     
     # Extract triangle coordinates more efficiently
     coords_list = _extract_triangle_coordinates(triangles_collection)
@@ -1143,20 +1152,24 @@ def triangulate_polygon_3d(vertices3d):
 
 
 def _extract_triangle_coordinates(triangles_collection):
-    """Extract triangle coordinates efficiently from Shapely collection."""
+    """Extract triangle coordinates efficiently from Shapely collection or list of Polygons."""
     coords_list = []
-    
-    if hasattr(triangles_collection, 'geoms') and triangles_collection.geoms is not None:
-        for geom in triangles_collection.geoms:
-            if geom.geom_type == 'Polygon':
+    geoms_to_iterate = None
+
+    if isinstance(triangles_collection, list):
+        geoms_to_iterate = triangles_collection
+    elif hasattr(triangles_collection, 'geoms') and triangles_collection.geoms is not None:
+        geoms_to_iterate = triangles_collection.geoms
+    elif getattr(triangles_collection, 'geom_type', None) == 'Polygon':
+        geoms_to_iterate = [triangles_collection]
+
+    if geoms_to_iterate is not None:
+        for geom in geoms_to_iterate:
+            if getattr(geom, 'geom_type', None) == 'Polygon':
                 coords = np.array(geom.exterior.coords[:-1])
                 if len(coords) == 3:
                     coords_list.append(coords)
-    elif triangles_collection.geom_type == 'Polygon':
-        coords = np.array(triangles_collection.exterior.coords[:-1])
-        if len(coords) == 3:
-            coords_list.append(coords)
-    
+
     return coords_list
 
 

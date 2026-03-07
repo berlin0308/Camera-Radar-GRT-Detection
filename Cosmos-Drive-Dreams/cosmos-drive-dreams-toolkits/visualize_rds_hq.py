@@ -9,6 +9,7 @@
 import click
 import numpy as np
 import os
+import glob
 import viser
 import time
 import viser.transforms as tf
@@ -22,7 +23,8 @@ from utils.animation_utils import FreePoseAnimator, InterpType
 from pathlib import Path
 
 MINIMAP_TO_TYPE = json.load(open(Path(__file__).parent / 'config' /'hdmap_type_config.json'))
-MINIMAP_TO_RGB = json.load(open(Path(__file__).parent / 'config' /'hdmap_color_config.json'))
+_hdmap_color_config = json.load(open(Path(__file__).parent / 'config' /'hdmap_color_config.json'))
+MINIMAP_TO_RGB = _hdmap_color_config.get('hdmap', _hdmap_color_config)
 DYNAMIC_OBJECT_RGB = [43, 96, 31]
 
 dynamic_sampling_interval = 3
@@ -88,6 +90,65 @@ def get_client_camera_pose_matrix(client):
     client_camera_pose = tf.SE3(np.concatenate([client_camera_wxyz, client_camera_position]))
 
     return client_camera_pose.as_matrix()
+
+
+def _find_rgb_video_path(input_root, clip_id):
+    """Find an RGB video file for the clip (single_view_mp4/generation, outputs/single_view, or camera folder)."""
+    candidates = [
+        os.path.join(input_root, "single_view_mp4", "generation", f"{clip_id}_*.mp4"),
+        os.path.join(input_root, "single_view_mp4", f"{clip_id}.mp4"),
+        os.path.join(input_root, "single_view_mp4", f"{clip_id}_*.mp4"),
+    ]
+    for pattern in candidates:
+        files = glob.glob(pattern)
+        if files:
+            return files[0]
+    # Cosmos-Drive-Dreams/outputs/single_view: {clip_id}_{variation}.mp4 (e.g. "Golden hour.mp4")
+    project_single_view = os.path.join(input_root, "..", "..", "Cosmos-Drive-Dreams", "outputs", "single_view")
+    for pattern in [os.path.join(project_single_view, f"{clip_id}_*.mp4"), os.path.join(project_single_view, f"{clip_id}.mp4")]:
+        path_abs = os.path.normpath(os.path.abspath(pattern))
+        files = glob.glob(path_abs)
+        if files:
+            return files[0]
+    for sub in ["pinhole_camera_front_wide_120fov", "ftheta_camera_front_wide_120fov"]:
+        path = os.path.join(input_root, sub, f"{clip_id}.mp4")
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _load_rgb_frames(video_path, max_frames=None):
+    """Load RGB frames from video (cv2). Returns list of BGR arrays or empty list on failure."""
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        return []
+    frames = []
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        # store as RGB for display
+        frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        if max_frames is not None and len(frames) >= max_frames:
+            break
+    cap.release()
+    return frames
+
+
+def _load_lidar_for_visualization(input_root, clip_id, max_points=20000):
+    """Load lidar_raw tar and return (lidar_data dict, lidar_frame_ids list) or (None, [])."""
+    lidar_tar = os.path.join(input_root, "lidar_raw", f"{clip_id}.tar")
+    if not os.path.isfile(lidar_tar):
+        return None, []
+    try:
+        lidar_data = get_sample(lidar_tar)
+        lidar_frame_ids = sorted(
+            int(k.split(".")[0]) for k in lidar_data.keys()
+            if k.endswith(".lidar_raw.npz") and k.split(".")[0].isdigit()
+        )
+        return lidar_data, lidar_frame_ids
+    except Exception:
+        return None, []
 
 def estimate_ground_height(front_camera_pose, lane_lines):
     """
@@ -297,6 +358,7 @@ def draw_bev_projection(gui_image_handler, client_camera_pose, label_to_line_seg
                help='The dataset name, "rds_hq" or "rds_hq_mv" or "waymo"')
 @click.option('--clip_id', '-c', type=str, help='clip id to visualize')
 def main(input_root, novel_pose_folder, dataset, clip_id):
+    input_root = os.path.abspath(input_root)
     server = viser.ViserServer()
 
     with open(f'config/dataset_{dataset}.json', 'r') as file:
@@ -348,6 +410,21 @@ def main(input_root, novel_pose_folder, dataset, clip_id):
             image = np.ones((bev_map_h_pixel, bev_map_w_pixel, 3), dtype=np.uint8) * 255,
             label="Bev Projection",
         )
+
+    # Optional RGB and Lidar: discover and load if available
+    rgb_video_path = _find_rgb_video_path(input_root, clip_id)
+    rgb_frames = _load_rgb_frames(rgb_video_path) if rgb_video_path else []
+    lidar_data, lidar_frame_ids = _load_lidar_for_visualization(input_root, clip_id)
+    rgb_placeholder = np.ones((360, 640, 3), dtype=np.uint8) * 128
+    cv2.putText(rgb_placeholder, "RGB not available" if not rgb_frames else "", (80, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+    with server.gui.add_folder("Sensors"):
+        gui_rgb_handler = server.gui.add_image(
+            image=rgb_placeholder if not rgb_frames else rgb_frames[0],
+            label="Front RGB",
+        )
+        lidar_placeholder = np.ones((200, 400, 3), dtype=np.uint8) * 40
+        cv2.putText(lidar_placeholder, "Lidar BEV (ego)" if lidar_data else "Lidar not available", (20, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+        gui_lidar_vis_handler = server.gui.add_image(image=lidar_placeholder, label="Lidar BEV (ego-centered)")
 
     gui_record_button.__setattr__('frame_idx_to_front_camera_pose', {})
     gui_record_button.__setattr__(
@@ -618,14 +695,73 @@ def main(input_root, novel_pose_folder, dataset, clip_id):
             scale = 0.8
         )
 
-        # create bev projection for current frame
-        for id, client in server.get_clients().items():
-            draw_bev_projection(
-                gui_image_handler, 
-                get_client_camera_pose_matrix(client), 
-                label_to_line_segments,
-                gui_record_button.front_camera_pose_interpolator,
-            )
+        # BEV projection: use current frame ego pose so HD map aligns with lidar BEV and RGB
+        draw_bev_projection(
+            gui_image_handler,
+            camera_pose,
+            label_to_line_segments,
+            gui_record_button.front_camera_pose_interpolator,
+        )
+
+        # Update Front RGB image: map full pose timeline to RGB length so RGB doesn't end early
+        if rgb_frames:
+            n_rgb = len(rgb_frames)
+            if frame_num <= 1:
+                idx = 0
+            else:
+                idx = int(round(current_frame_idx * (n_rgb - 1) / (frame_num - 1)))
+            idx = min(max(0, idx), n_rgb - 1)
+            gui_rgb_handler.image = rgb_frames[idx]
+
+        # Update Lidar point cloud: same clip, align to nearest lidar frame in time (pose 30Hz, lidar 10Hz)
+        if lidar_data and lidar_frame_ids:
+            # Pick lidar frame nearest to current pose frame to avoid camera "leading" lidar
+            lidar_frame_idx = int(round(current_frame_idx / 3) * 3)
+            lidar_frame_idx = min(max(lidar_frame_idx, lidar_frame_ids[0]), lidar_frame_ids[-1])
+            pos = np.searchsorted(lidar_frame_ids, lidar_frame_idx, side="right") - 1
+            lidar_frame_idx = lidar_frame_ids[max(0, pos)]
+            key = f"{lidar_frame_idx:06d}.lidar_raw.npz"
+            if key in lidar_data:
+                buf = lidar_data[key]
+                xyz = np.asarray(buf["xyz"], dtype=np.float32).reshape(-1, 3)
+                lidar_to_world = np.asarray(buf["lidar_to_world"], dtype=np.float32)
+                pts_world = (lidar_to_world @ np.concatenate([xyz, np.ones((xyz.shape[0], 1))], axis=1).T).T[:, :3]
+                n_pts = pts_world.shape[0]
+                max_pts = 20000
+                if n_pts > max_pts:
+                    # Deterministic subsampling (same frame -> same points, no jitter)
+                    idx = np.linspace(0, n_pts - 1, max_pts, dtype=np.int64)
+                    pts_world = pts_world[idx]
+                # White, bright points for visibility
+                colors = np.ones((pts_world.shape[0], 3), dtype=np.float32)
+                try:
+                    server.scene.remove_by_name("lidar_point_cloud")
+                except Exception:
+                    pass
+                server.scene.add_point_cloud(
+                    "lidar_point_cloud",
+                    points=pts_world.astype(np.float32),
+                    colors=colors,
+                    point_size=4.0,
+                )
+                # BEV (bird's-eye view): ego-centered, top-down so points form rings around vehicle.
+                # OpenCV camera frame: x=right, y=down, z=forward. Ground plane for BEV = x-z.
+                world_to_ego = np.linalg.inv(camera_pose)
+                pts_ego = (world_to_ego @ np.concatenate([pts_world, np.ones((pts_world.shape[0], 1))], axis=1).T).T[:, :3]
+                h, w = 200, 400
+                bev_scale = min(h / 60, w / 60)
+                cx, cy = w // 2, h // 2
+                px = (cx + pts_ego[:, 0] * bev_scale).astype(int)   # camera x (right) -> image x
+                py = (cy - pts_ego[:, 2] * bev_scale).astype(int)   # camera z (forward) -> image y (up)
+                valid = (px >= 0) & (px < w) & (py >= 0) & (py < h)
+                depth_preview = np.zeros((h, w, 3), dtype=np.uint8)
+                depth_preview[:] = 40
+                depth_preview[py[valid], px[valid], 0] = 255
+                depth_preview[py[valid], px[valid], 1] = 255
+                depth_preview[py[valid], px[valid], 2] = 255
+                # Draw ego center (vehicle) as small triangle (forward = up)
+                cv2.circle(depth_preview, (cx, cy), 3, (0, 255, 0), -1)
+                gui_lidar_vis_handler.image = depth_preview
         
         if current_frame_idx_divisible_by_3 != prev_frame_idx:
             frame_idx_to_dynamic_object_handler[prev_frame_idx].visible = False

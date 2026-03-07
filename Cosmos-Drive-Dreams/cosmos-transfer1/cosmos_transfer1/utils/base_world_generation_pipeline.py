@@ -126,9 +126,13 @@ class BaseWorldGenerationPipeline(ABC):
             return
         # Multi-GPU: rank 0 uses GPU for T5; single-GPU + offload: use CPU
         t5_device = "cuda" if self.num_gpus > 1 else ("cpu" if self.offload_text_encoder_model else "cuda")
+        # Use bf16 + low_cpu_mem_usage when T5 is on CPU to reduce peak RAM (e.g. cgroup limit ~52 GB)
+        t5_low_mem = t5_device == "cpu"
         self.text_encoder = CosmosT5TextEncoder(
             cache_dir=os.path.join(self.checkpoint_dir, T5_MODEL_CHECKPOINT),
             device=t5_device,
+            torch_dtype=torch.bfloat16 if t5_low_mem else None,
+            low_cpu_mem_usage=t5_low_mem,
         )
 
     def _load_text_guardrail(self):
@@ -326,6 +330,8 @@ class BaseWorldGenerationPipeline(ABC):
 
         When num_gpus > 1, only rank 0 runs T5 and broadcasts embeddings to other ranks.
         """
+        if not prompts:
+            return [], []
         if self.num_gpus > 1:
             from torch.distributed import broadcast_object_list, get_process_group_ranks
 
@@ -362,6 +368,7 @@ class BaseWorldGenerationPipeline(ABC):
                 return embeddings, masks
 
         if self.offload_text_encoder_model:
+            gc.collect()
             self._load_text_encoder_model()
 
         embeddings, masks = self._run_text_embedding_on_prompt(prompts, **kwargs)
