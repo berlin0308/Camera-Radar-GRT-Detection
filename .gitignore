@@ -32,6 +32,9 @@ env/
 carla_packed_linux/
 # carla-examples/
 
+# External repos (large, have their own .git)
+cosmos-transfer2.5/
+
 # Large files / Cosmos-Drive-Dreams & model weights
 Cosmos-Drive-Dreams/checkpoints/
 Cosmos-Drive-Dreams/outputs/

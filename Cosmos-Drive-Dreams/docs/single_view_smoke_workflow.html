@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Single-View Smoke Generation Workflow (Spatiotemporal Masking)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f1216;
+      --card: #1a1f28;
+      --border: #2d3548;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --depth: #3fb950;
+      --mask: #d29922;
+      --output: #a371f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.5rem;
+    }
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .flow {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 1200px;
+    }
+    .column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .arrow {
+      color: var(--border);
+      font-size: 1.5rem;
+      flex-shrink: 0;
+    }
+    .block {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      min-width: 140px;
+      text-align: center;
+    }
+    .block .label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .block .name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .block .detail {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 0.35rem;
+      line-height: 1.3;
+    }
+    .block.inputs { border-left: 3px solid var(--accent); }
+    .block.depth  { border-left: 3px solid var(--depth); }
+    .block.mask   { border-left: 3px solid var(--mask); }
+    .block.model  { border-left: 3px solid #f85149; }
+    .block.output { border-left: 3px solid var(--output); }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .group-title {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-align: center;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .sub-arrow { color: var(--border); font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Single-View Smoke Generation with Spatiotemporal Masking</h1>
+
+  <div class="flow">
+    <!-- Inputs -->
+    <div class="column">
+      <div class="group-title">Input</div>
+      <div class="group">
+        <div class="block inputs">
+          <div class="label">RGB</div>
+          <div class="name">car_input.mp4</div>
+        </div>
+        <div class="block depth">
+          <div class="label">Depth</div>
+          <div class="name">car_depth.mp4</div>
+          <div class="detail">control_weight: 1.0</div>
+        </div>
+        <div class="block mask">
+          <div class="label">Mask prompt</div>
+          <div class="name">road . cars . …</div>
+          <div class="detail">SAM2 segmentation</div>
+        </div>
+        <div class="block inputs">
+          <div class="label">Text prompt</div>
+          <div class="name">Smoke scene</div>
+          <div class="detail">guidance = 5</div>
+        </div>
+      </div>
+    </div>
+
+    <span class="arrow">→</span>
+
+    <!-- SAM2 + Spatiotemporal mask -->
+    <div class="column">
+      <div class="group-title">Preprocess</div>
+      <div class="block mask">
+        <div class="label">SAM2</div>
+        <div class="name">Video segmentation</div>
+        <div class="detail">mask_prompt → binary mask</div>
+      </div>
+      <div class="block mask">
+        <div class="label">Spatiotemporal mask</div>
+        <div class="name">M(t, h, w)</div>
+        <div class="detail">White: depth applied (road/cars)<br/>Black: prompt-only (smoke)</div>
+      </div>
+    </div>
+
+    <span class="arrow">→</span>
+
+    <!-- Edge (on-the-fly) -->
+    <div class="column">
+      <div class="group-title">Control</div>
+      <div class="block depth">
+        <div class="label">Depth control</div>
+        <div class="name">× M</div>
+        <div class="detail">Structure preserved where M=1</div>
+      </div>
+      <div class="block inputs">
+        <div class="label">Edge control</div>
+        <div class="name">On-the-fly</div>
+        <div class="detail">weight: 0.3</div>
+      </div>
+    </div>
+
+    <span class="arrow">→</span>
+
+    <!-- Model -->
+    <div class="column">
+      <div class="group-title">Model</div>
+      <div class="block model">
+        <div class="label">Cosmos Transfer 2.5</div>
+        <div class="name">inference.py</div>
+        <div class="detail">DiT + Depth ControlNet + Edge ControlNet<br/>Text conditioning, CFG</div>
+      </div>
+    </div>
+
+    <span class="arrow">→</span>
+
+    <!-- Output -->
+    <div class="column">
+      <div class="group-title">Output</div>
+      <div class="block output">
+        <div class="label">Video</div>
+        <div class="name">Smoke video</div>
+        <div class="detail">Single-view, smoke + preserved structure</div>
+      </div>
+    </div>
+  </div>
+
+  <p style="font-size: 0.75rem; color: var(--muted); max-width: 720px; text-align: center; line-height: 1.5;">
+    Depth is applied only in the spatiotemporal mask (road, cars, lane markings); elsewhere the model follows the text prompt to generate smoke. Edge control adds light coherence.
+  </p>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Single-View Smoke Workflow (Paper Figure)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --line: #30363d;
+      --text: #e6edf3;
+      --dim: #8b949e;
+      --blue: #58a6ff;
+      --green: #3fb950;
+      --yellow: #d29922;
+      --purple: #a371f7;
+      --red: #f85149;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .figure {
+      width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .title {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--dim);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-align: center;
+      margin-bottom: 1.25rem;
+    }
+    .stage {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0.85rem;
+      margin-bottom: 0.4rem;
+      border-radius: 8px;
+      border-left: 4px solid var(--line);
+      background: rgba(255,255,255,0.02);
+    }
+    .stage.input   { border-left-color: var(--blue); }
+    .stage.pre    { border-left-color: var(--yellow); }
+    .stage.model  { border-left-color: var(--red); }
+    .stage.output { border-left-color: var(--purple); }
+    .stage-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--dim);
+      min-width: 52px;
+    }
+    .stage-body { flex: 1; }
+    .stage-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .stage-desc {
+      font-size: 0.7rem;
+      color: var(--dim);
+      margin-top: 0.2rem;
+    }
+    .arrow-down {
+      text-align: center;
+      color: var(--line);
+      font-size: 1rem;
+      padding: 0.2rem 0;
+    }
+    .row-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+      margin-bottom: 0.4rem;
+    }
+    .stage.input .stage-body { display: flex; flex-direction: column; gap: 0.25rem; }
+    .mini {
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--dim);
+    }
+  </style>
+</head>
+<body>
+  <div class="figure">
+    <div class="title">Single-View Smoke Generation (Spatiotemporal Masking)</div>
+
+    <div class="stage input">
+      <div class="stage-label">Input</div>
+      <div class="stage-body">
+        <div class="stage-name">RGB · Depth · Prompts</div>
+        <div class="stage-desc">car_input.mp4, car_depth.mp4, mask_prompt (road . cars . …), smoke text prompt, guidance=5</div>
+      </div>
+    </div>
+    <div class="arrow-down">↓</div>
+
+    <div class="stage pre">
+      <div class="stage-label">Preprocess</div>
+      <div class="stage-body">
+        <div class="stage-name">SAM2 → Spatiotemporal mask M(t,h,w)</div>
+        <div class="stage-desc">Binary mask: white = apply depth (structure); black = prompt-only (smoke region)</div>
+      </div>
+    </div>
+    <div class="arrow-down">↓</div>
+
+    <div class="stage pre">
+      <div class="stage-label">Control</div>
+      <div class="stage-body">
+        <div class="stage-name">Depth × M, Edge (on-the-fly, w=0.3)</div>
+        <div class="stage-desc">Depth control weighted by M; edge from input for coherence</div>
+      </div>
+    </div>
+    <div class="arrow-down">↓</div>
+
+    <div class="stage model">
+      <div class="stage-label">Model</div>
+      <div class="stage-body">
+        <div class="stage-name">Cosmos Transfer 2.5</div>
+        <div class="stage-desc">DiT + Depth ControlNet + Edge ControlNet, text conditioning, CFG (inference.py)</div>
+      </div>
+    </div>
+    <div class="arrow-down">↓</div>
+
+    <div class="stage output">
+      <div class="stage-label">Output</div>
+      <div class="stage-body">
+        <div class="stage-name">Smoke video</div>
+        <div class="stage-desc">Single-view; structure preserved in masked regions, smoke in unmasked</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

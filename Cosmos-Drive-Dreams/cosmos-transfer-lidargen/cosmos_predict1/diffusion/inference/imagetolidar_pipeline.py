@@ -305,6 +305,23 @@ class RGB2LidarInference:
         media = Image.fromarray((overlaid_rgb * 255).astype(np.uint8))
         media.save(save_path)
 
+        # Save front view only (center panel: rgb_view_idx=0 -> overlaid_rgb_list[1])
+        front_view = overlaid_rgb_list[1]  # H, W, 3
+        front_save_path = f"{save_folder}/{base_fp_wo_ext}_front_view.jpg"
+        Image.fromarray((front_view * 255).astype(np.uint8)).save(front_save_path)
+
+        # Save lidar points + camera info for standalone front-view visualization (mp4 + npz)
+        _, camera_intrinsics, camera_2_lidar, _ = self.parse_data_batch_for_projection(data_batch, 0)
+        lidar_npz_path = f"{save_folder}/{base_fp_wo_ext}_lidar.npz"
+        frame_indice = data_batch["rgb_frame_indices"][batch_index][frame_index]
+        np.savez(
+            lidar_npz_path,
+            points=recon_points_compensated.astype(np.float32),
+            camera_intrinsics=camera_intrinsics.cpu().numpy().astype(np.float32),
+            camera_to_lidar=camera_2_lidar[frame_index].cpu().numpy().astype(np.float32),
+            frame_index=int(frame_indice),
+        )
+
         return save_path
 
     def save_vis(
