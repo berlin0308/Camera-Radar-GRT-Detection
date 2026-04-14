@@ -1,0 +1,7 @@
+_BASE_CONFIG_: cfgs/nuscenes_models/bevfusion_front120_filter.yaml
+
+DATA_CONFIG:
+    INFO_PATH: {
+        'train': [nuscenes_infos_10sweeps_train.pkl],
+        'test': [nuscenes_infos_10sweeps_val_night.pkl],
+    }

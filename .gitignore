@@ -1,16 +1,31 @@
-# Build / output
+# ============ Build / output ============
 _out/
 *.egg-info/
 dist/
 build/
 
-# Data (optional: remove if you want to track small fixtures)
+# ============ Data & large assets ============
 data/
-
-# Third-party tools and datasets (large, not tracked)
+K-Radar/
 3rd_tools/
+checkpoints/
+output/
+logs/
+nohup.out
+*.log
 
-# Python
+# ============ Model weights / binary ============
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.tar
+*.pkl
+*.zip
+*.onnx
+
+# ============ Python ============
 __pycache__/
 *.py[cod]
 *.so
@@ -18,24 +33,24 @@ __pycache__/
 .venv/
 venv/
 env/
+version.py
 
-# IDE
+# ============ IDE ============
 .idea/
 .vscode/
 *.swp
 *.swo
 
-# Jupyter
+# ============ Jupyter ============
 .ipynb_checkpoints/
 
-# CARLA / large binaries (uncomment if you don't want to push these)
+# ============ CARLA / large binaries ============
 carla_packed_linux/
-# carla-examples/
 
 # External repos (large, have their own .git)
 cosmos-transfer2.5/
 
-# Large files / Cosmos-Drive-Dreams & model weights
+# ============ Cosmos-Drive-Dreams large dirs ============
 Cosmos-Drive-Dreams/checkpoints/
 Cosmos-Drive-Dreams/outputs/
 Cosmos-Drive-Dreams/pipeline_outputs/
@@ -44,13 +59,8 @@ Cosmos-Drive-Dreams/assets/
 !Cosmos-Drive-Dreams/assets/sample_av_hdmap_multiview_spec.json
 !Cosmos-Drive-Dreams/assets/sample_av_lidar_spec.json
 Cosmos-Drive-Dreams/assets/example_from_hf/
-*.pt
-*.pth
-*.ckpt
-*.safetensors
-*.bin
-*.tar
 
-# OS
+# ============ OS ============
 .DS_Store
 Thumbs.db
+.pid

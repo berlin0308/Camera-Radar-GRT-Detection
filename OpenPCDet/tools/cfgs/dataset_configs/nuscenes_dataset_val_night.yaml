@@ -1,0 +1,8 @@
+_BASE_CONFIG_: cfgs/dataset_configs/nuscenes_dataset.yaml
+
+# Official nuScenes val samples whose scene.description contains whole-word "night".
+# Generate pkls: bash scripts/create_nuscenes_val_weather_subsets.sh
+INFO_PATH: {
+    'train': [nuscenes_infos_10sweeps_train.pkl],
+    'test': [nuscenes_infos_10sweeps_val_night.pkl],
+}

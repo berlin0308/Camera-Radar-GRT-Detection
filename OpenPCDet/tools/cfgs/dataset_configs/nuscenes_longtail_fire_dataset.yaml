@@ -1,0 +1,63 @@
+# Long-tail fire export (see data/OPENPCDET_REMOTE_SETUP_REPORT.md).
+# After empty sample_annotation.json: run tools/create_longtail_fire_infos_from_cosmos_gt.py
+# to write longtail_fire_infos_{train,val}.pkl (GT from Cosmos all_object_info + poses).
+#
+# VERSION must be '' so root_path == DATA_PATH (samples/ and pkls live next to v1.0-trainval/).
+DATASET: 'NuScenesDataset'
+DATA_PATH: '/home/nas/polin/cmu-berlin/MSCV-Capstone/data/nuscenes_longtail_fire'
+
+VERSION: ''
+MAX_SWEEPS: 10
+PRED_VELOCITY: True
+SET_NAN_VELOCITY_TO_ZEROS: True
+# Cosmos-style num_lidar_pts is placeholder 1; do not drop all GT
+FILTER_MIN_POINTS_IN_GT: False
+
+DATA_SPLIT: {
+    'train': train,
+    'test': val
+}
+
+INFO_PATH: {
+    'train': [longtail_fire_infos_train.pkl],
+    'test': [longtail_fire_infos_val.pkl],
+}
+
+POINT_CLOUD_RANGE: [-51.2, -51.2, -5.0, 51.2, 51.2, 3.0]
+
+# Small / long-tail subsets: disable class-balanced resampling
+BALANCED_RESAMPLING: False
+
+# No gt_sampling here — use cbgs_*_longtail_fire.yaml which omits DB-backed aug, or add gt_sampling
+# after generating nuscenes_dbinfos_* (see scripts/verify_openpcdet_plan.py).
+DATA_AUGMENTOR:
+    DISABLE_AUG_LIST: ['placeholder']
+    AUG_CONFIG_LIST:
+        - NAME: random_world_flip
+          ALONG_AXIS_LIST: ['x', 'y']
+        - NAME: random_world_rotation
+          WORLD_ROT_ANGLE: [-0.3925, 0.3925]
+        - NAME: random_world_scaling
+          WORLD_SCALE_RANGE: [0.95, 1.05]
+
+POINT_FEATURE_ENCODING: {
+    encoding_type: absolute_coordinates_encoding,
+    used_feature_list: ['x', 'y', 'z', 'intensity', 'timestamp'],
+    src_feature_list: ['x', 'y', 'z', 'intensity', 'timestamp'],
+}
+
+DATA_PROCESSOR:
+    - NAME: mask_points_and_boxes_outside_range
+      REMOVE_OUTSIDE_BOXES: True
+    - NAME: shuffle_points
+      SHUFFLE_ENABLED: {
+          'train': True,
+          'test': True
+      }
+    - NAME: transform_points_to_voxels
+      VOXEL_SIZE: [0.1, 0.1, 0.2]
+      MAX_POINTS_PER_VOXEL: 10
+      MAX_NUMBER_OF_VOXELS: {
+          'train': 60000,
+          'test': 60000
+      }

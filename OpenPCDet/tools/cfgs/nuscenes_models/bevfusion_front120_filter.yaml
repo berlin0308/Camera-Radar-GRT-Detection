@@ -1,0 +1,21 @@
+# NuScenes BEVFusion: front-camera horizontal FOV 120 deg.
+# Training: filter lidar points + GT outside FOV; eval: NuScenes metrics on FOV-filtered boxes.
+_BASE_CONFIG_: cfgs/nuscenes_models/bevfusion.yaml
+
+DATA_CONFIG:
+    CAMERA_CONFIG:
+        FILTER_GT_AND_POINTS_FRONT_FOV: True
+        EVAL_FRONT_FOV_ONLY: True
+        FRONT_FOV_DEG: 120
+        FRONT_FOV_MIN_X: 0.1
+        FRONT_FOV_MAX_RANGE: 50.0
+
+# Optional: nuScenes + Cosmos mixed batches per epoch (see tools/train.py when ENABLED: True).
+MIXED_DOMAIN_TRAINING:
+    ENABLED: False
+    COSMOS_DATA_PATH: '/home/nas/polin/cmu-berlin/MSCV-Capstone/data/cosmos_drive_dreams'
+    COSMOS_INFO_TRAIN: 'cosmos_infos_train.pkl'
+    # Probability each training batch is drawn from Cosmos (length should match NUM_EPOCHS; pad with last value if shorter).
+    COSMOS_BATCH_PROPORTION_BY_EPOCH: [0.5, 0.5, 0.25, 0.25, 0.0, 0.0]
+    # imgaug ROT_LIM tier on the nuScenes dataset stream only (strong | medium | weak).
+    NU_SCENE_IMG_AUG_TIER_BY_EPOCH: ['strong', 'strong', 'medium', 'medium', 'weak', 'weak']

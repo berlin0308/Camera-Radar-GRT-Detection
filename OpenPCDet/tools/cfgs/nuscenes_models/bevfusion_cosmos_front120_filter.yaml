@@ -1,0 +1,10 @@
+_BASE_CONFIG_: cfgs/nuscenes_models/bevfusion_cosmos.yaml
+
+DATA_CONFIG:
+    DATA_PATH: /home/nas/polin/cmu-berlin/MSCV-Capstone/data/cosmos_drive_dreams
+    CAMERA_CONFIG:
+        FILTER_GT_AND_POINTS_FRONT_FOV: True
+        EVAL_FRONT_FOV_ONLY: True
+        FRONT_FOV_DEG: 120
+        FRONT_FOV_MIN_X: 0.1
+        FRONT_FOV_MAX_RANGE: 50.0

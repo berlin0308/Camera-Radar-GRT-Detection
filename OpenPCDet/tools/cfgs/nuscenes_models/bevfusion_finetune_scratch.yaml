@@ -1,0 +1,10 @@
+# BEVFusion on nuScenes from random initialization:
+# - No --pretrained_model (full detector checkpoint).
+# - Swin image_backbone: INIT_CFG cleared so init_weights() uses trunc_normal (see swin.py).
+#
+# Use with scripts/run_bevfusion_train_nuscenes_from_scratch.sh
+_BASE_CONFIG_: cfgs/nuscenes_models/bevfusion_finetune.yaml
+
+MODEL:
+  IMAGE_BACKBONE:
+    INIT_CFG: null

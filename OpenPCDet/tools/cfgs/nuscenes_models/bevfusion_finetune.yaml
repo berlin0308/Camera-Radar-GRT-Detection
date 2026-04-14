@@ -1,0 +1,27 @@
+# NuScenes BEVFusion fine-tune with two-stage option: freeze Swin (image_backbone) for N epochs,
+# then train with a smaller LR on Swin. Requires OPTIMIZER: adam (see train_utils.optimization.build_optimizer).
+_BASE_CONFIG_: cfgs/nuscenes_models/bevfusion_front120_filter.yaml
+
+# Train pkl is chosen at runtime (scripts/run_bevfusion_finetune_two_stage.sh): point INFO_PATH.train to a subset pkl
+# built once via scripts/create_nuscenes_train_subset_infos.sh (or python -m ... --train_sample_ratio 0.1).
+
+OPTIMIZATION:
+    BATCH_SIZE_PER_GPU: 4
+    NUM_EPOCHS: 6
+    OPTIMIZER: adam
+    LR: 0.0001
+    WEIGHT_DECAY: 0.01
+    BETAS: [0.9, 0.999]
+    DECAY_STEP_LIST: [35, 45]
+    LR_DECAY: 0.1
+    LR_CLIP: 0.0000001
+    LR_WARMUP: False
+    WARMUP_EPOCH: 1
+    GRAD_NORM_CLIP: 35
+    LOSS_SCALE_FP16: 32
+
+    TWO_STAGE_FINETUNE:
+        ENABLED: True
+        FREEZE_IMAGE_BACKBONE_EPOCHS: 2
+        # LR for Swin after unfreeze (typically << LR). Body uses LR above.
+        LR_IMAGE_BACKBONE: 0.00001

@@ -1,0 +1,62 @@
+---
+description: BEVFusion Cosmos/nuScenes alignment, checkpoints, default train commands (GPU 2, batch 4)
+globs: "**/cfgs/**/*.yaml,**/scripts/**/*.sh,tools/train.py,tools/verify_bevfusion_augmentations.py"
+alwaysApply: true
+---
+
+# BEVFusion — Cosmos vs nuScenes (persistent project context)
+
+## Data pipeline alignment target
+
+Match Cosmos to nuScenes `bevfusion_front120_filter` + `bevfusion.yaml` data blocks when editing configs:
+
+- `POINT_CLOUD_RANGE`: `[-54, -54, -5, 54, 54, 3]`
+- Front cam only `CAM_FRONT`; `FILTER_GT_AND_POINTS_FRONT_FOV` + `EVAL_FRONT_FOV_ONLY` both `True` for strict front-120 parity
+- `IMAGE`: `FINAL_DIM [256,704]`, train resize `[0.38, 0.55]`, test `[0.48, 0.48]`
+- Same `DATA_AUGMENTOR` as BEVFusion (flip, rot ±0.785, scale 0.9–1.1, translation, imgaug)
+- Voxels: `0.075^2 x 0.2`, `MAX_NUMBER_OF_VOXELS` train 120k / test 160k; `image_calibrate` + `image_normalize`
+- `BALANCED_RESAMPLING`: `True` for full nuScenes-style training; for tiny smoke subsets set `False` via `--set`
+
+## Checkpoints (this repo)
+
+- Swin nuImages: `checkpoints/swint-nuimages-pretrained.pth`
+- TransFusion lidar (gdown):  
+  `gdown 'https://drive.google.com/uc?id=1cuZ2qdDnxSwTCsiXWwbqCGF-uoazTXbz' -O checkpoints/cbgs_transfusion_lidar.pth`  
+  (Drive link: https://drive.google.com/file/d/1cuZ2qdDnxSwTCsiXWwbqCGF-uoazTXbz/view )
+
+## Default local train settings
+
+- Single GPU: `CUDA_VISIBLE_DEVICES=2`, `torchrun --nproc_per_node=1`, `--batch_size 4` (total batch = per-GPU when 1 GPU)
+- No `--sync_bn` unless multi-GPU
+- Both: `--pretrained_model` → lidar `.pth`; `--set MODEL.IMAGE_BACKBONE.INIT_CFG.checkpoint` → Swin path
+
+## Config entry points
+
+- Cosmos: `cfgs/nuscenes_models/bevfusion_cosmos.yaml` + `cfgs/dataset_configs/cosmos_drive_dreams_dataset.yaml`
+- nuScenes front-120: `cfgs/nuscenes_models/bevfusion_front120_filter.yaml`
+
+## Scheduler edge case
+
+If training dies with `ZeroDivisionError` in `learning_schedules_fastai` on very small `total_step`, `CosineAnnealing` / `LRSchedulerStep` must guard `(end - start) <= 0` when stepping momentum (already fixed in this fork).
+
+## Augmentation pipeline order (train)
+
+1. `crop_image` (resize/crop) → `img_process_infos`
+2. `DataAugmentor`: `random_world_*` (LiDAR + boxes) then `imgaug` (PIL flip/rotate → `img_process_infos`)
+3. `set_lidar_aug_matrix` → `lidar_aug_matrix`
+4. Optional `FILTER_GT_AND_POINTS_FRONT_FOV` on points + GT
+5. `image_calibrate` → `img_aug_matrix` (used by `DepthLSSTransform`)
+
+Standalone `cosmos_drive_dreams_dataset.yaml` can differ from merged `bevfusion_cosmos.yaml`; training must use the model yaml so aug overrides apply.
+
+## Verify RGB/LiDAR aug
+
+From `OpenPCDet/tools` (conda env with pcdet):
+
+```bash
+python verify_bevfusion_augmentations.py
+python verify_bevfusion_augmentations.py --yaml-only
+python verify_bevfusion_augmentations.py --synthetic --monte-carlo 200
+python verify_bevfusion_augmentations.py --dataset both --nusc-root /data/nuscenes
+python verify_bevfusion_augmentations.py --cuda-forward
+```

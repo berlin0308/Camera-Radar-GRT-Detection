@@ -1,0 +1,31 @@
+# Data, checkpoints, training output (large, not tracked)
+data/
+checkpoints/
+output/
+logs/
+nohup.out
+
+# Compiled extensions & build artifacts
+__pycache__/
+build/
+*.egg-info/
+dist/
+*.pyc
+*.so
+version.py
+
+# Model weights & serialized data
+*.pth
+*.pkl
+*.pt
+*.bin
+*.onnx
+*.zip
+
+# Profiling & tracing output
+tools/torch_trace/
+tools/tl_out/
+
+# Env
+venv/
+.idea/
