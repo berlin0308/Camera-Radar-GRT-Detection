@@ -1,0 +1,6 @@
+# Base: install GRT deps first
+# cd models/grt && pip install -r requirements.txt
+
+# Additional deps for CFAR + fusion
+scikit-learn
+open3d

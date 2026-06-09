@@ -1,0 +1,5 @@
+# Single-trace prototype: enough batches with batch_size 16
+dataset:
+  batch_size: 8
+  ptrain: 0.85
+  pval: 0.15

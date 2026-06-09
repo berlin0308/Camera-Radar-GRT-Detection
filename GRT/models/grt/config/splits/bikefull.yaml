@@ -1,0 +1,11 @@
+# Full-bike comparison split.
+#
+# Uses all 16 training traces from data/bike (held-out eval = eval/bike:
+# edgewood.*, ptbreeze.*). The per-trace fractions are intentionally small so
+# that a 10-epoch, 4-run (R_CFAR / R_GRT / L / R+L) comparison fits the shared
+# GPU/time budget: at full-bike scale the fusion encoder runs at <1 it/s, so a
+# large ptrain would make even a single epoch exceed many hours. These
+# fractions keep every run comparable while sampling all 16 bike locations.
+dataset:
+  ptrain: 0.008
+  pval: 0.0015

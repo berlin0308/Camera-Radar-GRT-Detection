@@ -1,0 +1,14 @@
+metrics:
+  depth_loss: Depth
+
+splits:
+  all: ""
+  bike: ^bike
+
+comparisons:
+  repr:
+    baseline: tiny_amp_edgewood/version_3
+    methods:
+      tiny_amp_edgewood/version_3: {}
+      tiny_cfar_edgewood/version_1: {}
+      tiny_fourier_edgewood/version_0: {}

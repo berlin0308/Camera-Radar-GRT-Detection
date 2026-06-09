@@ -1,0 +1,4 @@
+# Paper-aligned per-trace split: first 90% train, last 10% val.
+dataset:
+  ptrain: 0.9
+  pval: 0.1

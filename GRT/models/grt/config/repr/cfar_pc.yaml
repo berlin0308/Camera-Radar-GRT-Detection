@@ -1,0 +1,22 @@
+# CFAR point cloud radar representation (video.py / cfar_points aligned)
+dataset:
+  channels:
+    radar:
+      args:
+        :transform:
+        - name: AssertTx2
+          args: {}
+        - name: IIQQtoIQ
+          args:
+            scale: 0.001
+        - name: CFARPointCloud
+          args:
+            max_points: 256
+            threshold: 0.001
+
+encoder:
+  name: PointRadarEncoder
+  args:
+    dim: 512
+    max_points: 256
+    feat_dim: 4
