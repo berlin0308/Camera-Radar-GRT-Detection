@@ -57,12 +57,24 @@ class _MixedEpochIterator:
         self._remaining -= 1
         p = self._p
         if p <= 0.0:
-            return next(self._it_n)
+            batch = next(self._it_n)
+            if isinstance(batch, dict):
+                batch['domain'] = 'nuscenes'
+            return batch
         if p >= 1.0:
-            return next(self._it_c)
+            batch = next(self._it_c)
+            if isinstance(batch, dict):
+                batch['domain'] = 'cosmos'
+            return batch
         if self._rng.random() < p:
-            return next(self._it_c)
-        return next(self._it_n)
+            batch = next(self._it_c)
+            if isinstance(batch, dict):
+                batch['domain'] = 'cosmos'
+            return batch
+        batch = next(self._it_n)
+        if isinstance(batch, dict):
+            batch['domain'] = 'nuscenes'
+        return batch
 
 
 class MixedDualDomainTrainingWrapper:

@@ -1,0 +1,20 @@
+{
+    "seg": {
+        "format": "lzma",
+        "type": "u1",
+        "shape": [
+            160,
+            160
+        ],
+        "desc": "Predicted segmentation maps."
+    },
+    "seg_gt": {
+        "format": "lzma",
+        "type": "u1",
+        "shape": [
+            160,
+            160
+        ],
+        "desc": "Ground truth segmentation maps."
+    }
+}

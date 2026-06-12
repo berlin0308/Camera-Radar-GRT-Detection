@@ -1,0 +1,100 @@
+dataset:
+  batch_size: 8
+  channels:
+    lidar:
+      args:
+        channel: rng
+        sensor: lidar
+        transform:
+        - args: {}
+          name: Destagger
+        - args:
+            crop_az: 0.25
+            decimate:
+            - 2
+            - 8
+            - 4
+          name: Map3D
+        - args:
+            pattern: t el az r -> t 1 el az r
+          name: Reshape
+        - args:
+            channels: 1
+          name: FloatChannels
+      indices: lidar
+      name: RawChannel
+    segment:
+      args:
+        channel: segment
+        sensor: _camera
+        transform:
+        - args: {}
+          name: CameraAugmentations
+      indices: camera
+      name: RawChannel
+  ptrain: 0.45
+  traces:
+  - bike/edgewood.back
+  val_samples: 16
+decoder:
+  args:
+    activation: GELU
+    dropout: 0.1
+    ff_ratio: 4.0
+    global_scale: 16.0
+    head_dim: 64
+    key: segment
+    layers: 4
+    out_dim: 8
+    patch:
+    - 5
+    - 5
+    - 1
+    pos_scale:
+    - 1.0
+    - 0.666
+    - 1.0
+    positions: nd
+    shape:
+    - 160
+    - 160
+    - 1
+  name: TransformerDecoder
+encoder:
+  args:
+    dim: 512
+    fusion_layers: 1
+    fusion_mode: concat
+    layers: 4
+    lidar:
+      args:
+        activation: GELU
+        dropout: 0.1
+        ff_ratio: 4.0
+        global_scale: 16.0
+        head_dim: 64
+        input_channels: 1
+        patch:
+        - 1
+        - 8
+        - 8
+        - 8
+        pos_scale:
+        - 1.0
+        - 1.0
+        - 1.0
+        - 1.0
+        positions: nd
+      name: TransformerEncoder
+    use_lidar: true
+    use_radar: false
+  name: FusionEncoder
+objectives:
+- args:
+    weight: 1.0
+  name: Segmentation
+optimizer:
+  default_lr: 0.0001
+  name: AdamW
+  subsets: {}
+  warmup: 100

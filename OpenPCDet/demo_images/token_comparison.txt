@@ -1,0 +1,25 @@
+================================================================================
+NORMAL  token=9851e24eeb8e40cf962e45b1975aff53
+threshold = 0.3
+Weak   : all_box_count=200, all_score_sum=15.9159, high_box_count=23, high_score_sum=11.5022
+Strong : all_box_count=200, all_score_sum=17.4484, high_box_count=26, high_score_sum=13.3094
+
+car            | weak_count= 2, weak_score_sum=1.2148 | strong_count= 3, strong_score_sum=1.7998 | diff_count= 1, diff_score=+0.5850
+bus            | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000
+pedestrian     | weak_count=10, weak_score_sum=4.5621 | strong_count=11, strong_score_sum=4.6719 | diff_count= 1, diff_score=+0.1098
+barrier        | weak_count=10, weak_score_sum=5.2841 | strong_count=11, strong_score_sum=6.3509 | diff_count= 1, diff_score=+1.0668
+traffic_cone   | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000
+truck          | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000
+
+================================================================================
+RAIN  token=497c804c355940f0b543631e7547cfb7
+threshold = 0.3
+Weak   : all_box_count=200, all_score_sum=13.8396, high_box_count=22, high_score_sum=12.6238
+Strong : all_box_count=200, all_score_sum=16.8899, high_box_count=24, high_score_sum=16.0444
+
+car            | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000
+bus            | weak_count= 2, weak_score_sum=0.6056 | strong_count= 3, strong_score_sum=1.7704 | diff_count= 1, diff_score=+1.1648
+pedestrian     | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000
+barrier        | weak_count=20, weak_score_sum=12.0182 | strong_count=21, strong_score_sum=14.2740 | diff_count= 1, diff_score=+2.2558
+traffic_cone   | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000
+truck          | weak_count= 0, weak_score_sum=0.0000 | strong_count= 0, strong_score_sum=0.0000 | diff_count= 0, diff_score=+0.0000

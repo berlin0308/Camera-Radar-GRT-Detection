@@ -93,6 +93,10 @@ python scripts/download.py --odir YOUR_DATASET_PATH --file_types synthetic --wor
 
 - Visualizing the structured labels [here](https://github.com/nv-tlabs/Cosmos-Drive-Dreams/tree/main/cosmos-drive-dreams-toolkits#visualize-dataset)
 
+### Dataset schema (prepared data for env-inference / fire)
+
+Target layout and manifest format for **env-inference input** (multi-input fire), **RGB + lidar pairs**, and **batch output** are defined in [docs/DATASET_SCHEMA.md](docs/DATASET_SCHEMA.md). Use it when preparing data on another machine or consuming manifests in this repo.
+
 ## Cosmos-Drive-Dreams Toolkits
 
 - Visualizing the structured labels [here](https://github.com/nv-tlabs/Cosmos-Drive-Dreams/tree/main/cosmos-drive-dreams-toolkits#visualize-dataset)

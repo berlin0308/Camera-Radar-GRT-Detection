@@ -30,6 +30,10 @@
 #   USE_AMP (default 0): set to 1 / true / yes for --use_amp.
 #   PYTHON (default python).
 #
+# When NUM_EPOCHS_TO_EVAL > 0, train.py runs full nuScenes val at the end; this script then runs
+# val_night and val_rain (same final checkpoint) so all metrics stream into the same stdout/stderr
+# (e.g. one nohup log). Requires val_night / val_rain pkls (see create_nuscenes_val_weather_subsets.sh).
+#
 # Mixed-domain (nuScenes + Cosmos) via --set (no need to edit yaml if keys exist under MIXED_DOMAIN_TRAINING):
 #   MIXED_TRAIN=1  COSMOS_DATA_PATH=/path/to/cosmos_drive_dreams  [COSMOS_INFO_TRAIN=cosmos_infos_train.pkl]
 #   Optional overrides (comma-separated, same length as EPOCHS recommended):
@@ -113,3 +117,25 @@ fi
   --num_epochs_to_eval "$NUM_EPOCHS_TO_EVAL" \
   "${AMP_ARGS[@]}" \
   --set "${SET_ARGS[@]}"
+
+# After built-in full val (when enabled), run weather val subsets on the latest saved epoch ckpt.
+# test.py maps --cuda_id to CUDA_VISIBLE_DEVICES; unset the train-time mask so CUDA_ID is the physical GPU index.
+if [ "${NUM_EPOCHS_TO_EVAL:-0}" -gt 0 ] 2>/dev/null; then
+  CKPT_DIR="$OPENPCDET_ROOT/output/nuscenes_models/bevfusion_front120_filter/$EXTRA_TAG/ckpt"
+  LATEST_CKPT="$(ls -1v "$CKPT_DIR"/checkpoint_epoch_*.pth 2>/dev/null | tail -n1 || true)"
+  if [ -z "$LATEST_CKPT" ] || [ ! -f "$LATEST_CKPT" ]; then
+    echo "Warning: no checkpoint_epoch_*.pth under $CKPT_DIR — skip val_night / val_rain" >&2
+  else
+    export BEVFUSION_CKPT="$LATEST_CKPT"
+    export NUSCENES_DATA="${NUSCENES_DATA:-$NUSCENES_DATA_ROOT}"
+    export SWIN_PRETRAINED
+    unset CUDA_VISIBLE_DEVICES || true
+    export CUDA_ID="${CUDA_DEVICE:-0}"
+    echo ""
+    echo "========== post-train val_night (nuScenes subset, ckpt=$LATEST_CKPT) =========="
+    bash "$SCRIPT_DIR/run_bevfusion_eval_nus_val_night.sh"
+    echo ""
+    echo "========== post-train val_rain (nuScenes subset, ckpt=$LATEST_CKPT) =========="
+    bash "$SCRIPT_DIR/run_bevfusion_eval_nus_val_rain.sh"
+  fi
+fi

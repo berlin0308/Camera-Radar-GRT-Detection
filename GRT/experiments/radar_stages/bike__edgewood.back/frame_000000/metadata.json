@@ -1,0 +1,37 @@
+{
+  "trace": "bike/edgewood.back",
+  "frame": 0,
+  "input_shape_iiqq": [
+    64,
+    3,
+    4,
+    512
+  ],
+  "iq_shape": [
+    64,
+    3,
+    4,
+    256
+  ],
+  "virtual_aperture_shape": [
+    64,
+    8,
+    2,
+    256
+  ],
+  "fft_cube_shape": [
+    64,
+    8,
+    2,
+    256
+  ],
+  "complexphase_shape": [
+    64,
+    8,
+    2,
+    256,
+    2
+  ],
+  "cfar_points_nonzero": 256,
+  "output_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/radar_stages/bike__edgewood.back/frame_000000"
+}

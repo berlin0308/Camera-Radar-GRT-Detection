@@ -1,0 +1,10 @@
+{
+    "depth": {
+        "control_weight": 0.5,
+        "input_control": "assets/sample_av_multi_control_input_hdmap.mp4"
+    },
+    "edge": {
+        "control_weight": 0.5,
+        "input_control": "assets/sample_av_multi_control_input_hdmap.mp4"
+    }
+}

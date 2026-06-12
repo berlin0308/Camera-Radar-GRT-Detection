@@ -1,0 +1,19 @@
+{
+    "occ3d": {
+        "format": "lzmaf",
+        "type": "u1",
+        "shape": [
+            1,
+            64,
+            128,
+            64
+        ],
+        "desc": "eval_render:occupancy3d/occ3d"
+    },
+    "ts": {
+        "format": "raw",
+        "type": "f8",
+        "shape": [],
+        "desc": "reference timestamps"
+    }
+}

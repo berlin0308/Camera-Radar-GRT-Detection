@@ -1,0 +1,34 @@
+{
+  "baseline": {
+    "acc": 0.7461690975142098,
+    "frames": 17318,
+    "loss": 0.6571638053768171,
+    "miou": 0.6425680207865785,
+    "miou_gap": -0.34618501937959095,
+    "top2": 0.9073442664332555
+  },
+  "criteria": {
+    "baseline_miou_max_drop": 0.03,
+    "max_loss": 0.8,
+    "min_acc": 0.72,
+    "min_frames": 200,
+    "min_miou": 0.6,
+    "min_top2": 0.9
+  },
+  "current": {
+    "acc": 0.37992928832769396,
+    "frames": 300,
+    "loss": 1.7415651337305704,
+    "miou": 0.29638300140698753,
+    "top2": 0.6106299335757891
+  },
+  "failures": [
+    "miou=0.2964 < min_miou=0.6000",
+    "acc=0.3799 < min_acc=0.7200",
+    "top2=0.6106 < min_top2=0.9000",
+    "loss=1.7416 > max_loss=0.8000",
+    "relative mIoU drop too large: -0.3462 < -0.0300"
+  ],
+  "metrics_file": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/grt_small_seg_edgewood_e20/version_0/eval/bike/edgewood.back.npz",
+  "result": "fail"
+}

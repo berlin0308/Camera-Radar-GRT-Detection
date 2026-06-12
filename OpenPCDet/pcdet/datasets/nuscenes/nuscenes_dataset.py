@@ -290,6 +290,20 @@ class NuScenesDataset(DatasetTemplate):
         if not self.dataset_cfg.PRED_VELOCITY and 'gt_boxes' in data_dict:
             data_dict['gt_boxes'] = data_dict['gt_boxes'][:, [0, 1, 2, 3, 4, 5, 6, -1]]
 
+        if self.training and self.dataset_cfg.get('BEV_ALIGN_DUAL_PREPARE', False):
+            data_dict_b = self.prepare_data(copy.deepcopy(input_dict))
+            for k, v in data_dict_b.items():
+                data_dict['bev_align_' + k] = v
+            if self.dataset_cfg.get('SET_NAN_VELOCITY_TO_ZEROS', False) and 'bev_align_gt_boxes' in data_dict:
+                gb2 = data_dict['bev_align_gt_boxes']
+                gb2[np.isnan(gb2)] = 0
+                data_dict['bev_align_gt_boxes'] = gb2
+            if not self.dataset_cfg.PRED_VELOCITY and 'bev_align_gt_boxes' in data_dict:
+                data_dict['bev_align_gt_boxes'] = data_dict['bev_align_gt_boxes'][:, [0, 1, 2, 3, 4, 5, 6, -1]]
+            data_dict['bev_align_has_view2'] = True
+        else:
+            data_dict['bev_align_has_view2'] = False
+
         return data_dict
 
     def evaluation(self, det_annos, class_names, **kwargs):

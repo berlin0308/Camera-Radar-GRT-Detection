@@ -237,12 +237,21 @@ class DatasetTemplate(torch_data.Dataset):
 
         for key, val in data_dict.items():
             try:
-                if key in ['voxels', 'voxel_num_points']:
+                # Optional second view for Cosmos BEV-align (keys stay prefixed in batch_dict)
+                if key == 'bev_align_has_view2':
+                    ret[key] = bool(np.all(val))
+                    continue
+                if key == 'domain':
+                    ret[key] = val[0]
+                    continue
+                eff_key = key[10:] if (key.startswith('bev_align_') and key != 'bev_align_has_view2') else key
+
+                if eff_key in ['voxels', 'voxel_num_points']:
                     if isinstance(val[0], list):
                         batch_size_ratio = len(val[0])
                         val = [i for item in val for i in item]
                     ret[key] = np.concatenate(val, axis=0)
-                elif key in ['points', 'voxel_coords']:
+                elif eff_key in ['points', 'voxel_coords']:
                     coors = []
                     if isinstance(val[0], list):
                         val =  [i for item in val for i in item]
@@ -250,28 +259,28 @@ class DatasetTemplate(torch_data.Dataset):
                         coor_pad = np.pad(coor, ((0, 0), (1, 0)), mode='constant', constant_values=i)
                         coors.append(coor_pad)
                     ret[key] = np.concatenate(coors, axis=0)
-                elif key in ['gt_boxes']:
+                elif eff_key in ['gt_boxes']:
                     max_gt = max([len(x) for x in val])
                     batch_gt_boxes3d = np.zeros((batch_size, max_gt, val[0].shape[-1]), dtype=np.float32)
                     for k in range(batch_size):
                         batch_gt_boxes3d[k, :val[k].__len__(), :] = val[k]
                     ret[key] = batch_gt_boxes3d
 
-                elif key in ['roi_boxes']:
+                elif eff_key in ['roi_boxes']:
                     max_gt = max([x.shape[1] for x in val])
                     batch_gt_boxes3d = np.zeros((batch_size, val[0].shape[0], max_gt, val[0].shape[-1]), dtype=np.float32)
                     for k in range(batch_size):
                         batch_gt_boxes3d[k,:, :val[k].shape[1], :] = val[k]
                     ret[key] = batch_gt_boxes3d
 
-                elif key in ['roi_scores', 'roi_labels']:
+                elif eff_key in ['roi_scores', 'roi_labels']:
                     max_gt = max([x.shape[1] for x in val])
                     batch_gt_boxes3d = np.zeros((batch_size, val[0].shape[0], max_gt), dtype=np.float32)
                     for k in range(batch_size):
                         batch_gt_boxes3d[k,:, :val[k].shape[1]] = val[k]
                     ret[key] = batch_gt_boxes3d
 
-                elif key in ['gt_boxes2d']:
+                elif eff_key in ['gt_boxes2d']:
                     max_boxes = 0
                     max_boxes = max([len(x) for x in val])
                     batch_boxes2d = np.zeros((batch_size, max_boxes, val[0].shape[-1]), dtype=np.float32)
@@ -279,7 +288,7 @@ class DatasetTemplate(torch_data.Dataset):
                         if val[k].size > 0:
                             batch_boxes2d[k, :val[k].__len__(), :] = val[k]
                     ret[key] = batch_boxes2d
-                elif key in ["images", "depth_maps"]:
+                elif eff_key in ["images", "depth_maps"]:
                     # Get largest image size (H, W)
                     max_h = 0
                     max_w = 0
@@ -295,9 +304,9 @@ class DatasetTemplate(torch_data.Dataset):
                         pad_width = (pad_h, pad_w)
                         pad_value = 0
 
-                        if key == "images":
+                        if eff_key == "images":
                             pad_width = (pad_h, pad_w, (0, 0))
-                        elif key == "depth_maps":
+                        elif eff_key == "depth_maps":
                             pad_width = (pad_h, pad_w)
 
                         image_pad = np.pad(image,
@@ -307,9 +316,9 @@ class DatasetTemplate(torch_data.Dataset):
 
                         images.append(image_pad)
                     ret[key] = np.stack(images, axis=0)
-                elif key in ['calib', 'img_process_infos', 'image_paths', 'ori_shape']:
+                elif eff_key in ['calib', 'img_process_infos', 'image_paths', 'ori_shape']:
                     ret[key] = val
-                elif key in ["points_2d"]:
+                elif eff_key in ["points_2d"]:
                     max_len = max([len(_val) for _val in val])
                     pad_value = 0
                     points = []
@@ -321,7 +330,7 @@ class DatasetTemplate(torch_data.Dataset):
                                 constant_values=pad_value)
                         points.append(points_pad)
                     ret[key] = np.stack(points, axis=0)
-                elif key in ['camera_imgs']:
+                elif eff_key in ['camera_imgs']:
                     ret[key] = torch.stack([torch.stack(imgs,dim=0) for imgs in val],dim=0)
                 else:
                     ret[key] = np.stack(val, axis=0)

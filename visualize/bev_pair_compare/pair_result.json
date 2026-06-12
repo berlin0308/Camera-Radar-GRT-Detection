@@ -1,0 +1,18 @@
+{
+  "token": "0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000_000000",
+  "dataset_index": 399,
+  "pair_group_id": "0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000",
+  "frame_id": "000000",
+  "lidar_path": "lidar_bin/0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000/000000.bin",
+  "camera_name_used": "CAM_FRONT",
+  "view_a_mp4": "/home/nas/polin/cmu-berlin/MSCV-Capstone/data/cosmos_drive_dreams/single_view_mp4/generation/0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000_1_Foggy.mp4",
+  "view_b_mp4": "/home/nas/polin/cmu-berlin/MSCV-Capstone/data/cosmos_drive_dreams/single_view_mp4/generation/0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000_1_Golden_hour.mp4",
+  "input_rgb_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare/input_rgb/view_a.png",
+  "input_rgb_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare/input_rgb/view_b.png",
+  "bev_view_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare/bev_png/bev_view_a.png",
+  "bev_view_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare/bev_png/bev_view_b.png",
+  "projector_cosine": 0.9999998807907104,
+  "infonce_loss": 1.1920928955078125e-07,
+  "infonce_note": "Current bev_align_infonce_loss implementation falls back to cosine-style loss when batch size is 1. So this value is B=1 fallback result.",
+  "temperature": 0.1
+}

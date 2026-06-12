@@ -1,0 +1,25 @@
+{
+  "trace": "bike/edgewood.back",
+  "L": {
+    "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_l_e10_20260607_100012/version_0",
+    "npz": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_l_e10_20260607_100012/version_0/eval/bike/edgewood.back.npz",
+    "render_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_l_e10_20260607_100012/version_0/eval/bike/edgewood.back",
+    "render_exists": true,
+    "miou": 0.5133007168769836,
+    "acc": 0.6213927268981934,
+    "loss": 1.0346027612686157,
+    "frames": 17408
+  },
+  "R+L": {
+    "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_rl_e10_20260607_100012/version_0",
+    "npz": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_rl_e10_20260607_100012/version_0/eval/bike/edgewood.back.npz",
+    "render_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_rl_e10_20260607_100012/version_0/eval/bike/edgewood.back",
+    "render_exists": true,
+    "miou": 0.5070410370826721,
+    "acc": 0.620740532875061,
+    "loss": 0.9977402687072754,
+    "frames": 17408
+  },
+  "RL_minus_L_miou": -0.0062596797943115234,
+  "note": "Open render overlays under each model_dir/eval/bike/edgewood.back/ (seg channel)."
+}

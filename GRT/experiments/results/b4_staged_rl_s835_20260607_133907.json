@@ -1,0 +1,37 @@
+{
+  "fair_max_steps": 835,
+  "base_lidar_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_l_e10_20260607_100012/version_0",
+  "staged_rl_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/b4_staged_rl_s835_20260607_133907/version_0",
+  "L_miou": 0.5456956624984741,
+  "staged_RL_miou": 0.5391810536384583,
+  "staged_minus_L": -0.006514608860015869,
+  "staged_per_trace": {
+    "bike/edgewood.back": {
+      "miou": 0.5237025022506714
+    },
+    "bike/edgewood.out": {
+      "miou": 0.5417776703834534
+    },
+    "bike/ptbreeze.back": {
+      "miou": 0.5407370924949646
+    },
+    "bike/ptbreeze.out": {
+      "miou": 0.5436210632324219
+    }
+  },
+  "L_per_trace": {
+    "bike/edgewood.back": {
+      "miou": 0.5133007168769836
+    },
+    "bike/edgewood.out": {
+      "miou": 0.5496803522109985
+    },
+    "bike/ptbreeze.back": {
+      "miou": 0.5538182854652405
+    },
+    "bike/ptbreeze.out": {
+      "miou": 0.5512948036193848
+    }
+  },
+  "strategy": "load_lidar_from_base + freeze_lidar; train radar+fusion+decoder"
+}

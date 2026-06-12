@@ -9,6 +9,70 @@ import glob
 from torch.nn.utils import clip_grad_norm_
 from pcdet.utils import common_utils, commu_utils
 
+try:
+    import numpy as np
+except Exception:  # pragma: no cover
+    np = None
+
+
+def _to_float_for_log(v):
+    if torch.is_tensor(v):
+        if v.numel() == 1:
+            return float(v.detach().cpu().item())
+        return float(v.detach().float().mean().cpu().item())
+    try:
+        return float(v)
+    except Exception:
+        return str(v)
+
+
+def _has_nonfinite(v):
+    if torch.is_tensor(v):
+        return not torch.isfinite(v).all()
+    try:
+        fv = float(v)
+        return not (fv == fv and fv != float('inf') and fv != float('-inf'))
+    except Exception:
+        return False
+
+
+def _short_repr(v, max_items=8):
+    if torch.is_tensor(v):
+        t = v.detach().cpu()
+        if t.numel() == 1:
+            return float(t.item())
+        flat = t.flatten()
+        n = min(flat.numel(), max_items)
+        return flat[:n].tolist()
+    if np is not None and isinstance(v, np.ndarray):
+        flat = v.reshape(-1)
+        n = min(flat.size, max_items)
+        return flat[:n].tolist()
+    if isinstance(v, (list, tuple)):
+        return list(v[:max_items])
+    if isinstance(v, dict):
+        out = {}
+        for idx, (k, val) in enumerate(v.items()):
+            if idx >= max_items:
+                break
+            out[k] = _short_repr(val, max_items=max_items // 2 if max_items > 2 else 1)
+        return out
+    return v
+
+
+def _find_nonfinite_in_batch(batch):
+    bad = {}
+    for k, v in batch.items():
+        if torch.is_tensor(v) and v.dtype.is_floating_point:
+            m = ~torch.isfinite(v)
+            if m.any():
+                bad[k] = int(m.sum().item())
+        elif np is not None and isinstance(v, np.ndarray) and np.issubdtype(v.dtype, np.floating):
+            m = ~np.isfinite(v)
+            if m.any():
+                bad[k] = int(m.sum())
+    return bad
+
 
 def apply_imgaug_tier_to_nuscenes_dataset(dataset, tier):
     """Mutate nuScenes-side imgaug ROT_LIM by tier (used with MIXED_DOMAIN_TRAINING)."""
@@ -59,6 +123,8 @@ def train_one_epoch(model, optimizer, train_loader, model_func, lr_scheduler, ac
 
     ckpt_save_cnt = 1
     start_it = accumulated_iter % total_it_each_epoch
+    nonfinite_skip_count = 0
+    max_nonfinite_skip = int(optim_cfg.get('MAX_NONFINITE_SKIP', 20))
 
     scaler = torch.cuda.amp.GradScaler(enabled=use_amp, init_scale=optim_cfg.get('LOSS_SCALE_FP16', 2.0**16))
     
@@ -104,6 +170,35 @@ def train_one_epoch(model, optimizer, train_loader, model_func, lr_scheduler, ac
 
         with torch.cuda.amp.autocast(enabled=use_amp):
             loss, tb_dict, disp_dict = model_func(model, batch)
+
+        bad_tb = {k: _to_float_for_log(v) for k, v in tb_dict.items() if _has_nonfinite(v)}
+        if _has_nonfinite(loss) or bad_tb:
+            if logger is not None and rank == 0:
+                frame = batch.get('frame_id', None)
+                metadata = batch.get('metadata', None)
+                bad_batch = _find_nonfinite_in_batch(batch)
+                logger.error(
+                    'Non-finite detected before backward at epoch=%s iter=%s acc_iter=%s domain=%s frame_id=%s metadata=%s '
+                    'loss=%s bad_tb=%s all_tb=%s bad_batch=%s skip=%s/%s',
+                    cur_epoch + 1 if cur_epoch is not None else '?',
+                    cur_it,
+                    accumulated_iter,
+                    batch.get('domain', None),
+                    _short_repr(frame),
+                    _short_repr(metadata),
+                    _to_float_for_log(loss),
+                    bad_tb,
+                    {k: _to_float_for_log(v) for k, v in tb_dict.items()},
+                    bad_batch,
+                    nonfinite_skip_count + 1,
+                    max_nonfinite_skip,
+                )
+            nonfinite_skip_count += 1
+            if nonfinite_skip_count > max_nonfinite_skip:
+                raise FloatingPointError('Non-finite loss/tb_dict encountered too many times')
+            batch.clear()
+            end = time.time()
+            continue
 
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)
@@ -240,7 +335,15 @@ def train_model(model, optimizer, train_loader, model_func, lr_scheduler, optim_
                     apply_imgaug_tier_to_nuscenes_dataset(train_loader.nuscenes_dataset, tiers[cur_epoch])
 
             ts = optim_cfg.get('TWO_STAGE_FINETUNE', None)
-            if ts is not None and ts.get('ENABLED', False):
+            # Cosmos BEV-align default: keep Swin frozen for the whole run (apply_cosmos_bev_align_partial_freeze).
+            # Do not let TWO_STAGE_FINETUNE re-enable image_backbone each epoch unless user opted out via
+            # --cosmos_bev_align_skip_swin_freeze.
+            skip_ts_swin = (
+                cfg is not None
+                and cfg.get('COSMOS_BEV_ALIGN_TRAIN', False)
+                and not cfg.get('COSMOS_BEV_ALIGN_SKIP_SWIN_FREEZE', False)
+            )
+            if ts is not None and ts.get('ENABLED', False) and not skip_ts_swin:
                 n_frz = int(ts.get('FREEZE_IMAGE_BACKBONE_EPOCHS', 0))
                 backbone_trainable = not (n_frz > 0 and cur_epoch < n_frz)
                 _set_image_backbone_trainable(

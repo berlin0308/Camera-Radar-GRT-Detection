@@ -1,0 +1,30 @@
+{
+  "tier": "DSP_CFAR_PC",
+  "trainable": 0,
+  "max_points": 256,
+  "threshold": 0.001,
+  "mean_miou_8class": 0.0010302857406805721,
+  "mean_occupancy_iou": 0.006755898377105183,
+  "per_trace": {
+    "bike/edgewood.back": {
+      "frames": 17451,
+      "miou_8class": 0.0010874020953174652,
+      "occupancy_iou": 0.0069797083619849865
+    },
+    "bike/edgewood.out": {
+      "frames": 23005,
+      "miou_8class": 0.0010340626156052522,
+      "occupancy_iou": 0.006934291684328534
+    },
+    "bike/ptbreeze.back": {
+      "frames": 33731,
+      "miou_8class": 0.0010214866732232647,
+      "occupancy_iou": 0.006670885434425996
+    },
+    "bike/ptbreeze.out": {
+      "frames": 35413,
+      "miou_8class": 0.001008067256846719,
+      "occupancy_iou": 0.006610695358177135
+    }
+  }
+}

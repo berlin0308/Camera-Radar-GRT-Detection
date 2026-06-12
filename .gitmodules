@@ -1,0 +1,3 @@
+[submodule "GRT/nrdk"]
+	path = GRT/nrdk
+	url = https://github.com/RadarML/nrdk.git

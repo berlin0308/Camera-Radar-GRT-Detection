@@ -1,0 +1,639 @@
+{
+  "setup": {
+    "experiment": "full-bike five-way R_CFAR_PC / R_GRT / L / RL_CFAR_PC / RL_GRT",
+    "layout": "five_way",
+    "epochs_cap": 10,
+    "seed": 3407,
+    "metric": "seg_loss/val",
+    "patience": 99999,
+    "val_interval": 0.5,
+    "num_checkpoints": 1,
+    "train_data_config": "data/bike",
+    "eval_data_config": "eval/bike",
+    "split_config": "splits/bikefull",
+    "fair_mode": "equal_epochs",
+    "fair_epochs": 2.0,
+    "fair_max_steps_legacy": null,
+    "eval_checkpoint": "last",
+    "workers": 0,
+    "eval_batch_size": 8,
+    "note": "Full-bike split = 16 train traces (data/bike) with held-out eval on 4 traces (eval/bike: edgewood.*, ptbreeze.*). Fair equal-epoch protocol: each run stops at steps_per_epoch * fair_epochs (batch-specific). Primary eval uses eval_checkpoint (default last@budget). Encoders trained from scratch unless noted otherwise.",
+    "per_run_max_steps": {
+      "L": 1114,
+      "RL_CFAR_PC": 2230,
+      "RL_GRT": 2230,
+      "R_CFAR_PC": 278,
+      "R_GRT": 278
+    },
+    "per_run_steps_per_epoch": {
+      "L": 557,
+      "RL_CFAR_PC": 1115,
+      "RL_GRT": 1115,
+      "R_CFAR_PC": 139,
+      "R_GRT": 139
+    },
+    "per_run_batch_size": {
+      "L": 8,
+      "RL_CFAR_PC": 4,
+      "RL_GRT": 4,
+      "R_CFAR_PC": 32,
+      "R_GRT": 32
+    }
+  },
+  "dataset": {
+    "train_traces": [
+      "bike/bloomfield.back",
+      "bike/bloomfield.out",
+      "bike/downtown.back",
+      "bike/downtown.out",
+      "bike/greenfield.back",
+      "bike/greenfield.out",
+      "bike/highland2.back",
+      "bike/highland2.out",
+      "bike/highland.back",
+      "bike/highland.out",
+      "bike/lawrenceville.back",
+      "bike/lawrenceville.out",
+      "bike/point.back",
+      "bike/point.out",
+      "bike/sqhill.back",
+      "bike/sqhill.out"
+    ],
+    "eval_traces": [
+      "bike/edgewood.back",
+      "bike/edgewood.out",
+      "bike/ptbreeze.back",
+      "bike/ptbreeze.out"
+    ],
+    "ptrain": 0.008,
+    "pval": 0.0015,
+    "train_frames_total": 4461,
+    "val_frames_total": 828,
+    "eval_frames_total": 109557,
+    "per_train_trace": {
+      "bike/bloomfield.back": {
+        "total_frames": 35853,
+        "train_frames": 286,
+        "val_frames": 53
+      },
+      "bike/bloomfield.out": {
+        "total_frames": 34639,
+        "train_frames": 277,
+        "val_frames": 51
+      },
+      "bike/downtown.back": {
+        "total_frames": 39890,
+        "train_frames": 319,
+        "val_frames": 59
+      },
+      "bike/downtown.out": {
+        "total_frames": 31459,
+        "train_frames": 251,
+        "val_frames": 47
+      },
+      "bike/greenfield.back": {
+        "total_frames": 34340,
+        "train_frames": 274,
+        "val_frames": 51
+      },
+      "bike/greenfield.out": {
+        "total_frames": 28271,
+        "train_frames": 226,
+        "val_frames": 42
+      },
+      "bike/highland2.back": {
+        "total_frames": 42263,
+        "train_frames": 338,
+        "val_frames": 63
+      },
+      "bike/highland2.out": {
+        "total_frames": 39249,
+        "train_frames": 313,
+        "val_frames": 58
+      },
+      "bike/highland.back": {
+        "total_frames": 27481,
+        "train_frames": 219,
+        "val_frames": 41
+      },
+      "bike/highland.out": {
+        "total_frames": 30517,
+        "train_frames": 244,
+        "val_frames": 45
+      },
+      "bike/lawrenceville.back": {
+        "total_frames": 41945,
+        "train_frames": 335,
+        "val_frames": 62
+      },
+      "bike/lawrenceville.out": {
+        "total_frames": 36450,
+        "train_frames": 291,
+        "val_frames": 54
+      },
+      "bike/point.back": {
+        "total_frames": 24576,
+        "train_frames": 196,
+        "val_frames": 36
+      },
+      "bike/point.out": {
+        "total_frames": 37320,
+        "train_frames": 298,
+        "val_frames": 55
+      },
+      "bike/sqhill.back": {
+        "total_frames": 38856,
+        "train_frames": 310,
+        "val_frames": 58
+      },
+      "bike/sqhill.out": {
+        "total_frames": 35578,
+        "train_frames": 284,
+        "val_frames": 53
+      }
+    },
+    "per_eval_trace": {
+      "bike/edgewood.back": {
+        "frames": 17408
+      },
+      "bike/edgewood.out": {
+        "frames": 23005
+      },
+      "bike/ptbreeze.back": {
+        "frames": 33731
+      },
+      "bike/ptbreeze.out": {
+        "frames": 35413
+      }
+    }
+  },
+  "runs": {
+    "R_CFAR_PC": {
+      "tier": "R_CFAR_PC",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_pc_e10_fair_e2_20260607_223910/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R_CFAR_PC_fair_e2_20260607_223910.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/r_cfar_pc",
+        "repr/cfar_pc",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "29.5 M",
+        "non_trainable": "0",
+        "total": "29.5 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "params_breakdown": {
+        "radar_enc": 12614656,
+        "lidar_enc": 0,
+        "camera_enc": 0,
+        "fusion_layers": 0,
+        "decoder": 16918728,
+        "objectives": 0,
+        "total": 29533384,
+        "formatted": {
+          "radar_enc": "12.6 M",
+          "lidar_enc": "0",
+          "camera_enc": "0",
+          "fusion_layers": "0",
+          "decoder": "16.9 M",
+          "objectives": "0",
+          "total": "29.5 M"
+        }
+      },
+      "training": {
+        "best_checkpoint": "epoch=1-step=239.ckpt",
+        "last_checkpoint": "last.ckpt",
+        "duration_sec": 12674.768851596862,
+        "epochs_reached": 2,
+        "max_steps": 278,
+        "steps_per_epoch": 139,
+        "global_step": 278,
+        "best_step": 239,
+        "last_step": null,
+        "batch_size": 32
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5291110277175903,
+        "acc": 0.634690523147583,
+        "top2": 0.8361656069755554,
+        "loss": 0.9309273362159729,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.4869696795940399,
+            "acc": 0.592618465423584,
+            "top2": 0.8002154231071472,
+            "loss": 1.0063796043395996
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.5352864265441895,
+            "acc": 0.6374107599258423,
+            "top2": 0.8416974544525146,
+            "loss": 0.9076654314994812
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5326436161994934,
+            "acc": 0.6397943496704102,
+            "top2": 0.8389047980308533,
+            "loss": 0.9329209923744202
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.5424500107765198,
+            "acc": 0.6487434506416321,
+            "top2": 0.8476348519325256,
+            "loss": 0.9070497751235962
+          }
+        }
+      }
+    },
+    "R_GRT": {
+      "tier": "R_GRT",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_grt_e10_fair_e2_20260607_223910/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R_GRT_fair_e2_20260607_223910.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/grt",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "29.7 M",
+        "non_trainable": "0",
+        "total": "29.7 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "params_breakdown": {
+        "radar_enc": 12741120,
+        "lidar_enc": 0,
+        "camera_enc": 0,
+        "fusion_layers": 0,
+        "decoder": 16918728,
+        "objectives": 0,
+        "total": 29659848,
+        "formatted": {
+          "radar_enc": "12.7 M",
+          "lidar_enc": "0",
+          "camera_enc": "0",
+          "fusion_layers": "0",
+          "decoder": "16.9 M",
+          "objectives": "0",
+          "total": "29.7 M"
+        }
+      },
+      "training": {
+        "best_checkpoint": "epoch=1-step=239.ckpt",
+        "last_checkpoint": "last.ckpt",
+        "duration_sec": 656.7697121761739,
+        "epochs_reached": 2,
+        "max_steps": 278,
+        "steps_per_epoch": 139,
+        "global_step": 278,
+        "best_step": 239,
+        "last_step": null,
+        "batch_size": 32
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5191418528556824,
+        "acc": 0.6216974854469299,
+        "top2": 0.8363324999809265,
+        "loss": 0.9583654999732971,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.5069116950035095,
+            "acc": 0.6130892634391785,
+            "top2": 0.8164940476417542,
+            "loss": 1.0131374597549438
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.500270664691925,
+            "acc": 0.5976492762565613,
+            "top2": 0.8252108693122864,
+            "loss": 0.9522346258163452
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5256471633911133,
+            "acc": 0.6295402646064758,
+            "top2": 0.8442564606666565,
+            "loss": 0.9638123512268066
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.531216561794281,
+            "acc": 0.6340809464454651,
+            "top2": 0.8457614779472351,
+            "loss": 0.930235743522644
+          }
+        }
+      }
+    },
+    "L": {
+      "tier": "L",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_l_e10_fair_e2_20260607_223910/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_L_fair_e2_20260607_223910.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/lidar_range_only",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "29.8 M",
+        "non_trainable": "0",
+        "total": "29.8 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "params_breakdown": {
+        "radar_enc": 12872192,
+        "lidar_enc": 0,
+        "camera_enc": 0,
+        "fusion_layers": 0,
+        "decoder": 16918728,
+        "objectives": 0,
+        "total": 29790920,
+        "formatted": {
+          "radar_enc": "12.9 M",
+          "lidar_enc": "0",
+          "camera_enc": "0",
+          "fusion_layers": "0",
+          "decoder": "16.9 M",
+          "objectives": "0",
+          "total": "29.8 M"
+        }
+      },
+      "training": {
+        "best_checkpoint": "epoch=1-step=657.ckpt",
+        "last_checkpoint": "last.ckpt",
+        "duration_sec": 769.4416173398495,
+        "epochs_reached": 2,
+        "max_steps": 1114,
+        "steps_per_epoch": 557,
+        "global_step": 1114,
+        "best_step": 657,
+        "last_step": null,
+        "batch_size": 8
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5326011180877686,
+        "acc": 0.6361258625984192,
+        "top2": 0.821986198425293,
+        "loss": 1.1470856666564941,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.49627527594566345,
+            "acc": 0.600340723991394,
+            "top2": 0.7985467314720154,
+            "loss": 1.2232403755187988
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.5385808348655701,
+            "acc": 0.6400509476661682,
+            "top2": 0.8214760422706604,
+            "loss": 1.1208518743515015
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5403422713279724,
+            "acc": 0.6439523100852966,
+            "top2": 0.8231267333030701,
+            "loss": 1.1556214094161987
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.5391998291015625,
+            "acc": 0.6437122821807861,
+            "top2": 0.8327534198760986,
+            "loss": 1.1185617446899414
+          }
+        }
+      }
+    },
+    "RL_CFAR_PC": {
+      "tier": "RL_CFAR_PC",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_rl_cfar_pc_e10_fair_e2_20260607_223910/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_RL_CFAR_PC_fair_e2_20260607_223910.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/fusion_rl_cfar_pc",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "45.6 M",
+        "non_trainable": "0",
+        "total": "45.6 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "params_breakdown": {
+        "radar_enc": 12614656,
+        "lidar_enc": 12872192,
+        "camera_enc": 0,
+        "fusion_layers": 3152384,
+        "decoder": 16918728,
+        "objectives": 0,
+        "total": 45557960,
+        "formatted": {
+          "radar_enc": "12.6 M",
+          "lidar_enc": "12.9 M",
+          "camera_enc": "0",
+          "fusion_layers": "3.2 M",
+          "decoder": "16.9 M",
+          "objectives": "0",
+          "total": "45.6 M"
+        }
+      },
+      "training": {
+        "best_checkpoint": "epoch=1-step=1315.ckpt",
+        "last_checkpoint": "last.ckpt",
+        "duration_sec": 31874.887366550043,
+        "epochs_reached": 2,
+        "max_steps": 2230,
+        "steps_per_epoch": 1115,
+        "global_step": 2115,
+        "best_step": 1315,
+        "last_step": null,
+        "batch_size": 4
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.13482017815113068,
+        "acc": 0.2233671247959137,
+        "top2": 0.4681549072265625,
+        "loss": 30.68421745300293,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.1362442970275879,
+            "acc": 0.22627292573451996,
+            "top2": 0.4631699323654175,
+            "loss": 30.95111083984375
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.13630060851573944,
+            "acc": 0.22552616894245148,
+            "top2": 0.4707501232624054,
+            "loss": 30.395830154418945
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.1328222006559372,
+            "acc": 0.22016607224941254,
+            "top2": 0.46451476216316223,
+            "loss": 31.127201080322266
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.13506145775318146,
+            "acc": 0.2235851138830185,
+            "top2": 0.47238677740097046,
+            "loss": 30.31840705871582
+          }
+        }
+      }
+    },
+    "RL_GRT": {
+      "tier": "RL_GRT",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_rl_e10_fair_e2_20260607_223910/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_RL_GRT_fair_e2_20260607_223910.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/fusion_rl",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "45.7 M",
+        "non_trainable": "0",
+        "total": "45.7 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "params_breakdown": {
+        "radar_enc": 12741120,
+        "lidar_enc": 12872192,
+        "camera_enc": 0,
+        "fusion_layers": 3152384,
+        "decoder": 16918728,
+        "objectives": 0,
+        "total": 45684424,
+        "formatted": {
+          "radar_enc": "12.7 M",
+          "lidar_enc": "12.9 M",
+          "camera_enc": "0",
+          "fusion_layers": "3.2 M",
+          "decoder": "16.9 M",
+          "objectives": "0",
+          "total": "45.7 M"
+        }
+      },
+      "training": {
+        "best_checkpoint": "epoch=1-step=1315.ckpt",
+        "last_checkpoint": "last.ckpt",
+        "duration_sec": 2705.4318087017164,
+        "epochs_reached": 2,
+        "max_steps": 2230,
+        "steps_per_epoch": 1115,
+        "global_step": 2230,
+        "best_step": 1315,
+        "last_step": null,
+        "batch_size": 4
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.560684323310852,
+        "acc": 0.6667333245277405,
+        "top2": 0.8573542833328247,
+        "loss": 0.9616743922233582,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.526955783367157,
+            "acc": 0.6353996992111206,
+            "top2": 0.8348969221115112,
+            "loss": 1.086531162261963
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.5621065497398376,
+            "acc": 0.6636950969696045,
+            "top2": 0.8563479781150818,
+            "loss": 0.9817821383476257
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5714965462684631,
+            "acc": 0.6782927513122559,
+            "top2": 0.8648562431335449,
+            "loss": 0.9218096733093262
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.5660418272018433,
+            "acc": 0.6730992197990417,
+            "top2": 0.8619019985198975,
+            "loss": 0.9252071976661682
+          }
+        }
+      }
+    }
+  },
+  "comparison": {
+    "R_CFAR_PC_minus_R_GRT_miou": 0.009969174861907959,
+    "R_CFAR_PC_minus_R_GRT_acc": 0.012993037700653076,
+    "R_CFAR_PC_minus_R_GRT_top2": -0.00016689300537109375,
+    "R_CFAR_PC_minus_R_GRT_loss": -0.02743816375732422,
+    "RL_CFAR_PC_minus_RL_GRT_miou": -0.4258641451597214,
+    "RL_CFAR_PC_minus_RL_GRT_acc": -0.4433661997318268,
+    "RL_CFAR_PC_minus_RL_GRT_top2": -0.3891993761062622,
+    "RL_CFAR_PC_minus_RL_GRT_loss": 29.72254306077957,
+    "RL_CFAR_PC_minus_L_miou": -0.3977809399366379,
+    "RL_CFAR_PC_minus_L_acc": -0.4127587378025055,
+    "RL_CFAR_PC_minus_L_top2": -0.35383129119873047,
+    "RL_CFAR_PC_minus_L_loss": 29.537131786346436,
+    "RL_CFAR_PC_minus_R_CFAR_PC_miou": -0.39429084956645966,
+    "RL_CFAR_PC_minus_R_CFAR_PC_acc": -0.4113233983516693,
+    "RL_CFAR_PC_minus_R_CFAR_PC_top2": -0.3680106997489929,
+    "RL_CFAR_PC_minus_R_CFAR_PC_loss": 29.753290116786957,
+    "RL_GRT_minus_R_GRT_miou": 0.04154247045516968,
+    "RL_GRT_minus_R_GRT_acc": 0.04503583908081055,
+    "RL_GRT_minus_R_GRT_top2": 0.021021783351898193,
+    "RL_GRT_minus_R_GRT_loss": 0.003308892250061035,
+    "RL_GRT_minus_L_miou": 0.028083205223083496,
+    "RL_GRT_minus_L_acc": 0.03060746192932129,
+    "RL_GRT_minus_L_top2": 0.03536808490753174,
+    "RL_GRT_minus_L_loss": -0.185411274433136
+  }
+}

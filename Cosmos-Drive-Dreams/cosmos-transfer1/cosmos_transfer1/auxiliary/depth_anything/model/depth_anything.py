@@ -32,16 +32,14 @@ class DepthAnythingModel:
         Initialize the Depth Anything model and its image processor.
         """
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        # Load image processor and model with half precision
+        # Load in float32 to avoid "Input type (float) and bias type (c10::Half)" in Depth Anything
         print(f"Loading Depth Anything model - {DEPTH_ANYTHING_MODEL_CHECKPOINT}...")
         self.image_processor = AutoImageProcessor.from_pretrained(
             DEPTH_ANYTHING_MODEL_CHECKPOINT,
-            torch_dtype=torch.float16,
             trust_remote_code=True,
         )
         self.model = AutoModelForDepthEstimation.from_pretrained(
             DEPTH_ANYTHING_MODEL_CHECKPOINT,
-            torch_dtype=torch.float16,
             trust_remote_code=True,
         ).to(self.device)
 
@@ -51,8 +49,8 @@ class DepthAnythingModel:
         """
         # Prepare inputs for the model
         inputs = self.image_processor(images=image, return_tensors="pt")
-        # Move all tensors to the proper device with half precision
-        inputs = {k: v.to(self.device, dtype=torch.float16) for k, v in inputs.items()}
+        # Move all tensors to the proper device
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
 
         with torch.no_grad():
             outputs = self.model(**inputs)
@@ -99,7 +97,7 @@ class DepthAnythingModel:
             # Convert frame from BGR to RGB and then to PIL Image
             image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
             inputs = self.image_processor(images=image, return_tensors="pt")
-            inputs = {k: v.to(self.device, dtype=torch.float16) for k, v in inputs.items()}
+            inputs = {k: v.to(self.device) for k, v in inputs.items()}
 
             with torch.no_grad():
                 outputs = self.model(**inputs)

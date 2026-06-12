@@ -1,0 +1,99 @@
+dataset:
+  batch_size: 8
+  channels:
+    depth:
+      args:
+        channel: rng
+        sensor: lidar
+        transform:
+        - args: {}
+          name: Destagger
+        - args:
+            crop_az: 0.25
+            crop_el: 0.0
+          name: Depth
+      indices: lidar
+      name: RawChannel
+    radar:
+      args:
+        channel: iq
+        sensor: radar
+        transform:
+        - args: {}
+          name: AssertTx2
+        - args:
+            scale: 0.001
+          name: IIQQtoIQ
+        - args:
+            axes:
+            - 0
+            - 1
+            - 2
+            - 3
+            pad: 0
+          name: FFTArray
+        - args:
+            cfar: true
+          name: ComplexAmplitude
+      indices: radar
+      name: RawChannel
+  ptrain: 0.85
+  pval: 0.15
+  traces:
+  - bike/edgewood.back
+  val_samples: 16
+decoder:
+  args:
+    activation: GELU
+    dropout: 0.1
+    ff_ratio: 4.0
+    global_scale: 16.0
+    head_dim: 64
+    key: depth
+    layers: 3
+    patch:
+    - 16
+    - 32
+    - 1
+    pos_scale:
+    - 1.0
+    - 1.0
+    - 1.0
+    positions: nd
+    shape:
+    - 128
+    - 1024
+    - 1
+  name: TransformerDecoder
+encoder:
+  args:
+    activation: GELU
+    dim: 384
+    dropout: 0.1
+    ff_ratio: 4.0
+    global_scale: 16.0
+    head_dim: 64
+    input_channels: 1
+    layers: 3
+    patch:
+    - 2
+    - 8
+    - 2
+    - 4
+    pos_scale:
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    positions: nd
+  name: TransformerEncoder
+objectives:
+- args:
+    loss_order: 1
+    weight: 1.0
+  name: Depth
+optimizer:
+  default_lr: 0.0001
+  name: AdamW
+  subsets: {}
+  warmup: 100

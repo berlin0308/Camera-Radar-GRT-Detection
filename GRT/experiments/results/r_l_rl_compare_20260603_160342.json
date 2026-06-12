@@ -1,0 +1,25 @@
+{
+  "runs": {
+    "R": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_r_edgewood_e1_20260603_153511/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5463641285896301,
+        "acc": 0.6575453281402588,
+        "top2": 0.8646537661552429,
+        "loss": 0.8398019075393677
+      }
+    },
+    "L": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_l_edgewood_e1_20260603_151744/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.540219783782959,
+        "acc": 0.6509913206100464,
+        "top2": 0.8876578211784363,
+        "loss": 0.8267003893852234
+      }
+    },
+    "RL": null
+  }
+}

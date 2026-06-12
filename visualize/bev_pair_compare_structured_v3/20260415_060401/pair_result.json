@@ -1,0 +1,38 @@
+{
+  "pair_group_id": "0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000",
+  "run_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401",
+  "run_folder": "20260415_060401",
+  "sample_name_a": "89428300000_1_Foggy",
+  "sample_name_b": "89428300000_1_Golden_hour",
+  "selected_count": 1,
+  "sequence_len_requested": 1,
+  "bev_image_size": 1024,
+  "temperature": 0.1,
+  "radar_note": "Cosmos val pair pipeline has no radar points here; input_radar uses LiDAR point visualization fallback.",
+  "mean_projector_cosine": 0.9999960660934448,
+  "mean_infonce_loss": 3.933906555175781e-06,
+  "infonce_note": "Current bev_align_infonce_loss implementation falls back to cosine-style loss when batch size is 1. So per-frame value is B=1 fallback result.",
+  "frames": [
+    {
+      "seq_index": 0,
+      "token": "0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000_000000",
+      "dataset_index": 399,
+      "frame_id": "000000",
+      "lidar_path": "lidar_bin/0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000/000000.bin",
+      "view_a_mp4": "/home/nas/polin/cmu-berlin/MSCV-Capstone/data/cosmos_drive_dreams/single_view_mp4/generation/0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000_1_Foggy.mp4",
+      "view_b_mp4": "/home/nas/polin/cmu-berlin/MSCV-Capstone/data/cosmos_drive_dreams/single_view_mp4/generation/0f272898-cb83-4936-af80-c95d716b19ae_89408300000_89428300000_1_Golden_hour.mp4",
+      "input_rgb_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/input_rgb/89428300000_1_Foggy/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "input_rgb_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/input_rgb/89428300000_1_Golden_hour/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "input_lidar_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/input_lidar/89428300000_1_Foggy/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "input_lidar_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/input_lidar/89428300000_1_Golden_hour/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "input_radar_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/input_radar/89428300000_1_Foggy/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "input_radar_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/input_radar/89428300000_1_Golden_hour/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "bev_map_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/bev_maps/89428300000_1_Foggy/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "bev_map_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/bev_maps/89428300000_1_Golden_hour/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "output_a_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/output/89428300000_1_Foggy/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "output_b_png": "/home/nas/polin/cmu-berlin/MSCV-Capstone/visualize/bev_pair_compare_structured_v3/20260415_060401/output/89428300000_1_Golden_hour/000000_000000_af80-c95d716b19ae_89408300000_89428300000_000000.png",
+      "projector_cosine": 0.9999960660934448,
+      "infonce_loss": 3.933906555175781e-06
+    }
+  ]
+}

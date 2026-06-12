@@ -1,0 +1,407 @@
+{
+  "setup": {
+    "experiment": "full-bike R_CFAR / R_GRT / L / R+L semantic segmentation",
+    "epochs_cap": 10,
+    "seed": 3407,
+    "metric": "seg_loss/val",
+    "patience": 5,
+    "val_interval": 0.5,
+    "num_checkpoints": 1,
+    "train_data_config": "data/bike",
+    "eval_data_config": "eval/bike",
+    "split_config": "splits/bikefull",
+    "note": "Full-bike split = 16 train traces (data/bike) with held-out eval on 4 traces (eval/bike: edgewood.*, ptbreeze.*). Reduced per-trace fractions keep all 4 runs comparable inside the shared GPU/time budget. Encoders trained from scratch: the official pretrained checkpoint (nrdk framework) is architecturally incompatible with the deepradar model (encoder name+shape overlap 0/50), so freeze-pretrained could not be applied without weight corruption or eval leakage."
+  },
+  "dataset": {
+    "train_traces": [
+      "bike/bloomfield.back",
+      "bike/bloomfield.out",
+      "bike/downtown.back",
+      "bike/downtown.out",
+      "bike/greenfield.back",
+      "bike/greenfield.out",
+      "bike/highland2.back",
+      "bike/highland2.out",
+      "bike/highland.back",
+      "bike/highland.out",
+      "bike/lawrenceville.back",
+      "bike/lawrenceville.out",
+      "bike/point.back",
+      "bike/point.out",
+      "bike/sqhill.back",
+      "bike/sqhill.out"
+    ],
+    "eval_traces": [
+      "bike/edgewood.back",
+      "bike/edgewood.out",
+      "bike/ptbreeze.back",
+      "bike/ptbreeze.out"
+    ],
+    "ptrain": 0.008,
+    "pval": 0.0015,
+    "train_frames_total": 4461,
+    "val_frames_total": 828,
+    "eval_frames_total": 109557,
+    "per_train_trace": {
+      "bike/bloomfield.back": {
+        "total_frames": 35853,
+        "train_frames": 286,
+        "val_frames": 53
+      },
+      "bike/bloomfield.out": {
+        "total_frames": 34639,
+        "train_frames": 277,
+        "val_frames": 51
+      },
+      "bike/downtown.back": {
+        "total_frames": 39890,
+        "train_frames": 319,
+        "val_frames": 59
+      },
+      "bike/downtown.out": {
+        "total_frames": 31459,
+        "train_frames": 251,
+        "val_frames": 47
+      },
+      "bike/greenfield.back": {
+        "total_frames": 34340,
+        "train_frames": 274,
+        "val_frames": 51
+      },
+      "bike/greenfield.out": {
+        "total_frames": 28271,
+        "train_frames": 226,
+        "val_frames": 42
+      },
+      "bike/highland2.back": {
+        "total_frames": 42263,
+        "train_frames": 338,
+        "val_frames": 63
+      },
+      "bike/highland2.out": {
+        "total_frames": 39249,
+        "train_frames": 313,
+        "val_frames": 58
+      },
+      "bike/highland.back": {
+        "total_frames": 27481,
+        "train_frames": 219,
+        "val_frames": 41
+      },
+      "bike/highland.out": {
+        "total_frames": 30517,
+        "train_frames": 244,
+        "val_frames": 45
+      },
+      "bike/lawrenceville.back": {
+        "total_frames": 41945,
+        "train_frames": 335,
+        "val_frames": 62
+      },
+      "bike/lawrenceville.out": {
+        "total_frames": 36450,
+        "train_frames": 291,
+        "val_frames": 54
+      },
+      "bike/point.back": {
+        "total_frames": 24576,
+        "train_frames": 196,
+        "val_frames": 36
+      },
+      "bike/point.out": {
+        "total_frames": 37320,
+        "train_frames": 298,
+        "val_frames": 55
+      },
+      "bike/sqhill.back": {
+        "total_frames": 38856,
+        "train_frames": 310,
+        "val_frames": 58
+      },
+      "bike/sqhill.out": {
+        "total_frames": 35578,
+        "train_frames": 284,
+        "val_frames": 53
+      }
+    },
+    "per_eval_trace": {
+      "bike/edgewood.back": {
+        "frames": 17408
+      },
+      "bike/edgewood.out": {
+        "frames": 23005
+      },
+      "bike/ptbreeze.back": {
+        "frames": 33731
+      },
+      "bike/ptbreeze.out": {
+        "frames": 35413
+      }
+    }
+  },
+  "runs": {
+    "R_CFAR": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260606_174904/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R_CFAR_20260606_174904.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/grt",
+        "repr/cfar",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "29.6 M",
+        "non_trainable": "0",
+        "total": "29.6 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "training": {
+        "best_checkpoint": "epoch=2-step=347.ckpt",
+        "duration_sec": 766.4813379831612,
+        "epochs_reached": 3
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5101750493049622,
+        "acc": 0.6133697032928467,
+        "top2": 0.8290959000587463,
+        "loss": 1.0385044813156128,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.42552468180656433,
+            "acc": 0.5125806331634521,
+            "top2": 0.7011573910713196,
+            "loss": 1.3202967643737793
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.5135421752929688,
+            "acc": 0.6138726472854614,
+            "top2": 0.8185672163963318,
+            "loss": 1.0027567148208618
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5337007641792297,
+            "acc": 0.6418280601501465,
+            "top2": 0.8635240197181702,
+            "loss": 1.0062254667282104
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.527191162109375,
+            "acc": 0.6354811787605286,
+            "top2": 0.8660332560539246,
+            "loss": 0.9539519548416138
+          }
+        }
+      }
+    },
+    "R_GRT": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_grt_e10_20260606_174904/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R_GRT_20260606_174904.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/grt",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "29.7 M",
+        "non_trainable": "0",
+        "total": "29.7 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "training": {
+        "best_checkpoint": "epoch=2-step=347.ckpt",
+        "duration_sec": 975.3403816670179,
+        "epochs_reached": 3
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5018342733383179,
+        "acc": 0.6041235327720642,
+        "top2": 0.8314520120620728,
+        "loss": 1.006840705871582,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.48163706064224243,
+            "acc": 0.5850467681884766,
+            "top2": 0.8011893033981323,
+            "loss": 1.0720717906951904
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.4716150462627411,
+            "acc": 0.568830668926239,
+            "top2": 0.808374285697937,
+            "loss": 1.033829927444458
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5202082395553589,
+            "acc": 0.623572051525116,
+            "top2": 0.8455586433410645,
+            "loss": 0.9944025278091431
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.5138924717903137,
+            "acc": 0.6179034113883972,
+            "top2": 0.8478832840919495,
+            "loss": 0.9690895080566406
+          }
+        }
+      }
+    },
+    "L": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_l_e10_20260607_100012/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_L_20260607_100012.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/lidar_range_only",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "29.8 M",
+        "non_trainable": "0",
+        "total": "29.8 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "training": {
+        "best_checkpoint": "epoch=1-step=835.ckpt",
+        "duration_sec": 1165.0786315491423,
+        "epochs_reached": 2
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5456956624984741,
+        "acc": 0.6512854099273682,
+        "top2": 0.8473994135856628,
+        "loss": 1.013169765472412,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.5133007168769836,
+            "acc": 0.6213927268981934,
+            "top2": 0.84307461977005,
+            "loss": 1.0346027612686157
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.5496803522109985,
+            "acc": 0.6520256996154785,
+            "top2": 0.8421415686607361,
+            "loss": 1.0012555122375488
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5538182854652405,
+            "acc": 0.6602945327758789,
+            "top2": 0.8489388227462769,
+            "loss": 1.018638014793396
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.5512948036193848,
+            "acc": 0.6569175124168396,
+            "top2": 0.8514748215675354,
+            "loss": 1.0051652193069458
+          }
+        }
+      }
+    },
+    "R+L": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_rl_e10_20260607_100012/version_0",
+      "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R+L_20260607_100012.log",
+      "encoder_init": "scratch",
+      "configs": [
+        "grt/fusion_rl",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ],
+      "params": {
+        "trainable": "45.7 M",
+        "non_trainable": "0",
+        "total": "45.7 M",
+        "encoder_load_log": null,
+        "encoder_frozen": false
+      },
+      "training": {
+        "best_checkpoint": "epoch=0-step=1114.ckpt",
+        "duration_sec": 2077.5295651685447,
+        "epochs_reached": 1
+      },
+      "metrics": {
+        "status": "ok",
+        "frames": 109557,
+        "miou": 0.5312705636024475,
+        "acc": 0.6388886570930481,
+        "top2": 0.8510849475860596,
+        "loss": 0.9307699799537659,
+        "per_trace": {
+          "bike/edgewood.back": {
+            "frames": 17408,
+            "miou": 0.5070410370826721,
+            "acc": 0.620740532875061,
+            "top2": 0.8259314298629761,
+            "loss": 0.9977402687072754
+          },
+          "bike/edgewood.out": {
+            "frames": 23005,
+            "miou": 0.526336133480072,
+            "acc": 0.6345720291137695,
+            "top2": 0.8439676761627197,
+            "loss": 0.9237786531448364
+          },
+          "bike/ptbreeze.back": {
+            "frames": 33731,
+            "miou": 0.5415884256362915,
+            "acc": 0.6474489569664001,
+            "top2": 0.8616851568222046,
+            "loss": 0.9167014360427856
+          },
+          "bike/ptbreeze.out": {
+            "frames": 35413,
+            "miou": 0.5365585088729858,
+            "acc": 0.642460286617279,
+            "top2": 0.8579766154289246,
+            "loss": 0.9157915115356445
+          }
+        }
+      }
+    }
+  },
+  "comparison": {
+    "R+L_minus_R_CFAR_miou": 0.02109551429748535,
+    "R+L_minus_R_CFAR_acc": 0.025518953800201416,
+    "R+L_minus_R_CFAR_top2": 0.021989047527313232,
+    "R+L_minus_R_CFAR_loss": -0.10773450136184692,
+    "R+L_minus_R_GRT_miou": 0.02943629026412964,
+    "R+L_minus_R_GRT_acc": 0.03476512432098389,
+    "R+L_minus_R_GRT_top2": 0.019632935523986816,
+    "R+L_minus_R_GRT_loss": -0.07607072591781616,
+    "R+L_minus_L_miou": -0.014425098896026611,
+    "R+L_minus_L_acc": -0.012396752834320068,
+    "R+L_minus_L_top2": 0.0036855340003967285,
+    "R+L_minus_L_loss": -0.08239978551864624
+  }
+}

@@ -1,0 +1,39 @@
+[Model setting]
+Weak model:
+- Training split: 10%
+- Run: berlin-nusc-scratch-cuda2-amp-20260411_033321
+- Epoch: 6
+- mAP: 0.590736
+- NDS: 0.668362
+
+Strong model:
+- Training split: 50%
+- Run: berlin-nusc-10pct-gpu0-20260413_154327
+- Epoch: 6
+- mAP: 0.599487
+- NDS: 0.677606
+
+[Selected demo cases]
+
+1) Rainy scene
+- Token: 497c804c355940f0b543631e7547cfb7
+- Scene: scene-0913
+- Description: Rain, parked cars, semi trailers, barriers, construction vehicle, parking lot, parked buses
+- Image file: demo_images/rain.jpg
+- Observation:
+  The strong model shows more informative high-confidence detections in the rainy scene.
+  In particular, it captures additional bus predictions, while the weak model is dominated by barrier predictions.
+
+2) Normal scene
+- Token: 9851e24eeb8e40cf962e45b1975aff53
+- Scene: scene-0276
+- Description: Intersection, peds, cars, scooter, parked bicycle
+- Image file: demo_images/normal.jpg
+- Observation:
+  Both models work on the normal scene, but the strong model gives stronger car confidence and overall more stable predictions.
+
+[Suggested slide titles]
+- Qualitative Demo: Normal vs Rainy Scene
+- Weak Model vs Strong Model
+- Rainy Scene: Stronger model is more robust
+- Normal Scene: Both models work, but the stronger model is more stable

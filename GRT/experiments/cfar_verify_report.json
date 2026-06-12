@@ -1,0 +1,43 @@
+{
+  "trace": "bike/edgewood.back",
+  "frames_checked": 5,
+  "cfar_channel_present": true,
+  "per_frame": [
+    {
+      "frame": 0,
+      "dense_nonzero_fraction": 1.0,
+      "cfar_nonzero_fraction": 0.08990478515625,
+      "cfar_loaded": true,
+      "reduction_ratio": 0.08990478515625
+    },
+    {
+      "frame": 1,
+      "dense_nonzero_fraction": 1.0,
+      "cfar_nonzero_fraction": 0.09259033203125,
+      "cfar_loaded": true,
+      "reduction_ratio": 0.09259033203125
+    },
+    {
+      "frame": 2,
+      "dense_nonzero_fraction": 1.0,
+      "cfar_nonzero_fraction": 0.09149169921875,
+      "cfar_loaded": true,
+      "reduction_ratio": 0.09149169921875
+    },
+    {
+      "frame": 3,
+      "dense_nonzero_fraction": 1.0,
+      "cfar_nonzero_fraction": 0.0931396484375,
+      "cfar_loaded": true,
+      "reduction_ratio": 0.0931396484375
+    },
+    {
+      "frame": 4,
+      "dense_nonzero_fraction": 1.0,
+      "cfar_nonzero_fraction": 0.090576171875,
+      "cfar_loaded": true,
+      "reduction_ratio": 0.090576171875
+    }
+  ],
+  "pass": true
+}

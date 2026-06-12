@@ -1,0 +1,65 @@
+{
+  "fair_epochs": 2.0,
+  "train_frames": 4461,
+  "data_cfg": "data/bike.yaml",
+  "ptrain": 0.008,
+  "per_run": {
+    "L": {
+      "batch_size": 8,
+      "train_frames": 4461,
+      "steps_per_epoch": 557,
+      "fair_epochs": 2.0,
+      "max_steps": 1114,
+      "configs": [
+        "grt/lidar_range_only",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ]
+    },
+    "R+L": {
+      "batch_size": 4,
+      "train_frames": 4461,
+      "steps_per_epoch": 1115,
+      "fair_epochs": 2.0,
+      "max_steps": 2230,
+      "configs": [
+        "grt/fusion_rl",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ]
+    },
+    "R_CFAR": {
+      "batch_size": 32,
+      "train_frames": 4461,
+      "steps_per_epoch": 139,
+      "fair_epochs": 2.0,
+      "max_steps": 278,
+      "configs": [
+        "grt/grt",
+        "repr/cfar",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ]
+    },
+    "R_GRT": {
+      "batch_size": 32,
+      "train_frames": 4461,
+      "steps_per_epoch": 139,
+      "fair_epochs": 2.0,
+      "max_steps": 278,
+      "configs": [
+        "grt/grt",
+        "grt/small",
+        "data/bike",
+        "obj/segment",
+        "splits/bikefull"
+      ]
+    }
+  }
+}

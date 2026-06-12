@@ -1,0 +1,26 @@
+{
+  "trace": "bike/edgewood.back",
+  "frame": 0,
+  "range_shape": [
+    128,
+    2048
+  ],
+  "destagger_shape": [
+    128,
+    2048
+  ],
+  "map2d_shape": [
+    1024,
+    256
+  ],
+  "map3d_shape": [
+    64,
+    128,
+    64
+  ],
+  "depth_shape": [
+    128,
+    1024
+  ],
+  "output_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/lidar_stages/bike__edgewood.back/frame_000000"
+}

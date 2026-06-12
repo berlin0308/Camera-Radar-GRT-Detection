@@ -1,0 +1,52 @@
+{
+  "setup": {
+    "trace": "bike/edgewood.back",
+    "epochs": 1,
+    "split_cfg": "splits/p50",
+    "seed": 3407,
+    "pretrained_head": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/history/t4x1_semseg_small",
+    "note": "R and L reuse existing eval results; RL was trained/evaluated on 2026-06-06 after FusionEncoder accepted the small config layers parameter."
+  },
+  "runs": {
+    "R": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_r_edgewood_e1_20260603_153511/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5463641285896301,
+        "acc": 0.6575453281402588,
+        "top2": 0.8646537661552429,
+        "loss": 0.8398019075393677
+      }
+    },
+    "L": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_l_edgewood_e1_20260603_151744/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.540219783782959,
+        "acc": 0.6509913206100464,
+        "top2": 0.8876578211784363,
+        "loss": 0.8267003893852234
+      }
+    },
+    "RL": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_rl_fusion_edgewood_e1_20260606_150014/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5543580055236816,
+        "acc": 0.6666738986968994,
+        "top2": 0.876545786857605,
+        "loss": 0.812610924243927
+      }
+    }
+  },
+  "comparison": {
+    "RL_minus_R_miou": 0.007993876934051514,
+    "RL_minus_L_miou": 0.014138221740722656,
+    "RL_minus_R_acc": 0.009128570556640625,
+    "RL_minus_L_acc": 0.015682578086853027,
+    "RL_minus_R_top2": 0.01189202070236206,
+    "RL_minus_L_top2": -0.011112034320831299,
+    "RL_minus_R_loss": -0.027190983295440674,
+    "RL_minus_L_loss": -0.014089465141296387
+  }
+}

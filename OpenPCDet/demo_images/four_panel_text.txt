@@ -1,0 +1,31 @@
+[Normal scene - Weak model]
+Token: 9851e24eeb8e40cf962e45b1975aff53
+Model: 10% training split, epoch 6
+Observation:
+- Detects the main objects in the scene.
+- Car and pedestrian predictions are present.
+- Confidence is acceptable, but less stable than the stronger model.
+
+[Normal scene - Strong model]
+Token: 9851e24eeb8e40cf962e45b1975aff53
+Model: 50% training split, epoch 6
+Observation:
+- Detects the same main objects as the weak model.
+- Car confidence is higher and predictions are more stable.
+- Better qualitative consistency in this normal scene.
+
+[Rainy scene - Weak model]
+Token: 497c804c355940f0b543631e7547cfb7
+Model: 10% training split, epoch 6
+Observation:
+- High-confidence predictions are dominated by barriers.
+- Less informative detections under rainy conditions.
+- Harder to recover other important objects.
+
+[Rainy scene - Strong model]
+Token: 497c804c355940f0b543631e7547cfb7
+Model: 50% training split, epoch 6
+Observation:
+- Produces more informative high-confidence detections.
+- Additional bus predictions appear in the rainy scene.
+- Qualitatively more robust than the weak model.

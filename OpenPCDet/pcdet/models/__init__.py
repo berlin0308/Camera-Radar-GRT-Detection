@@ -24,14 +24,22 @@ def load_data_to_gpu(batch_dict):
     for key, val in batch_dict.items():
         if key == 'camera_imgs':
             batch_dict[key] = val.cuda()
+        elif key == 'bev_align_camera_imgs':
+            batch_dict[key] = val.cuda()
         elif not isinstance(val, np.ndarray):
             continue
         elif key in ['frame_id', 'metadata', 'calib', 'image_paths','ori_shape','img_process_infos']:
             continue
         elif key in ['images']:
             batch_dict[key] = kornia.image_to_tensor(val).float().cuda().contiguous()
+        elif key.startswith('bev_align_') and key.endswith('images'):
+            batch_dict[key] = kornia.image_to_tensor(val).float().cuda().contiguous()
         elif key in ['image_shape']:
             batch_dict[key] = torch.from_numpy(val).int().cuda()
+        elif key.startswith('bev_align_') and key.endswith('image_shape'):
+            batch_dict[key] = torch.from_numpy(val).int().cuda()
+        elif key.startswith('bev_align_'):
+            batch_dict[key] = torch.from_numpy(val).float().cuda()
         else:
             batch_dict[key] = torch.from_numpy(val).float().cuda()
 

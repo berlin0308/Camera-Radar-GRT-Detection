@@ -321,9 +321,10 @@ class TransFusionHead(nn.Module):
         for idx in range(len(gt_bboxes_3d)):
             width = gt_bboxes_3d[idx][3]
             length = gt_bboxes_3d[idx][4]
+            height = gt_bboxes_3d[idx][5]
             width = width / self.voxel_size[0] / self.feature_map_stride
             length = length / self.voxel_size[1] / self.feature_map_stride
-            if width > 0 and length > 0:
+            if width > 0 and length > 0 and height > 0:
                 radius = centernet_utils.gaussian_radius(length.view(-1), width.view(-1), target_assigner_cfg.GAUSSIAN_OVERLAP)[0]
                 radius = max(target_assigner_cfg.MIN_RADIUS, int(radius))
                 x, y = gt_bboxes_3d[idx][0], gt_bboxes_3d[idx][1]
@@ -346,11 +347,13 @@ class TransFusionHead(nn.Module):
         loss_dict = dict()
         loss_all = 0
 
-        # compute heatmap loss
-        loss_heatmap = self.loss_heatmap(
-            clip_sigmoid(pred_dicts["dense_heatmap"]),
-            heatmap,
-        ).sum() / max(heatmap.eq(1).float().sum().item(), 1)
+        # compute heatmap loss in fp32 for numerical stability.
+        # Under AMP, summing all dense locations in fp16 can overflow to inf.
+        pred_dense_heatmap = clip_sigmoid(pred_dicts["dense_heatmap"]).float()
+        target_heatmap = heatmap.float().clamp_(min=0.0, max=1.0)
+        hm_loss_map = self.loss_heatmap(pred_dense_heatmap, target_heatmap)
+        num_pos = float(target_heatmap.eq(1).float().sum().item())
+        loss_heatmap = hm_loss_map.sum(dtype=torch.float32) / max(num_pos, 1.0)
         loss_dict["loss_heatmap"] = loss_heatmap.item() * self.loss_heatmap_weight
         loss_all += loss_heatmap * self.loss_heatmap_weight
 
@@ -386,7 +389,8 @@ class TransFusionHead(nn.Module):
         targets = torch.zeros([bboxes.shape[0], code_size]).to(bboxes.device)
         targets[:, 0] = (bboxes[:, 0] - self.point_cloud_range[0]) / (self.feature_map_stride * self.voxel_size[0])
         targets[:, 1] = (bboxes[:, 1] - self.point_cloud_range[1]) / (self.feature_map_stride * self.voxel_size[1])
-        targets[:, 3:6] = bboxes[:, 3:6].log()
+        # Guard against invalid/zero box sizes to avoid NaN in log().
+        targets[:, 3:6] = torch.clamp(bboxes[:, 3:6], min=1e-3).log()
         targets[:, 2] = bboxes[:, 2]
         targets[:, 6] = torch.sin(bboxes[:, 6])
         targets[:, 7] = torch.cos(bboxes[:, 6])

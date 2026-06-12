@@ -1,0 +1,83 @@
+{
+  "prior": {
+    "ts": "20260606_174904",
+    "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260606_174904/version_0",
+    "meta": {
+      "best": "epoch=2-step=347.ckpt",
+      "duration": 766.4813379831612
+    },
+    "metrics": {
+      "status": "ok",
+      "frames": 109557,
+      "miou": 0.5101750493049622,
+      "acc": 0.6133697032928467,
+      "top2": 0.8290959000587463,
+      "loss": 1.0385044813156128,
+      "per_trace": {
+        "bike/edgewood.back": {
+          "frames": 17408,
+          "miou": 0.42552468180656433,
+          "acc": 0.5125806331634521,
+          "top2": 0.7011573910713196,
+          "loss": 1.3202967643737793
+        },
+        "bike/edgewood.out": {
+          "frames": 23005,
+          "miou": 0.5135421752929688,
+          "acc": 0.6138726472854614,
+          "top2": 0.8185672163963318,
+          "loss": 1.0027567148208618
+        },
+        "bike/ptbreeze.back": {
+          "frames": 33731,
+          "miou": 0.5337007641792297,
+          "acc": 0.6418280601501465,
+          "top2": 0.8635240197181702,
+          "loss": 1.0062254667282104
+        },
+        "bike/ptbreeze.out": {
+          "frames": 35413,
+          "miou": 0.527191162109375,
+          "acc": 0.6354811787605286,
+          "top2": 0.8660332560539246,
+          "loss": 0.9539519548416138
+        }
+      }
+    }
+  },
+  "rerun": {
+    "ts": "20260607_100921",
+    "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260607_100921/version_0",
+    "log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R_CFAR_20260607_100921.log",
+    "meta": {},
+    "metrics": {
+      "status": "no_eval",
+      "per_trace": {
+        "bike/edgewood.back": {
+          "status": "missing",
+          "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260607_100921/version_0/eval/bike/edgewood.back.npz"
+        },
+        "bike/edgewood.out": {
+          "status": "missing",
+          "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260607_100921/version_0/eval/bike/edgewood.out.npz"
+        },
+        "bike/ptbreeze.back": {
+          "status": "missing",
+          "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260607_100921/version_0/eval/bike/ptbreeze.back.npz"
+        },
+        "bike/ptbreeze.out": {
+          "status": "missing",
+          "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260607_100921/version_0/eval/bike/ptbreeze.out.npz"
+        }
+      }
+    },
+    "train_exit": 1,
+    "eval_exit": 1
+  },
+  "comparison": {
+    "metrics_match_within_tol": false,
+    "tolerance": 0.0001,
+    "deltas_new_minus_prior": {},
+    "per_trace_deltas_miou": {}
+  }
+}

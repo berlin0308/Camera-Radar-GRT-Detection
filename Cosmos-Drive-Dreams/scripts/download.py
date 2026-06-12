@@ -17,7 +17,12 @@ Parallel downloader for
 """
 
 from __future__ import annotations
-import os, argparse, shutil, traceback, time
+import json
+import os
+import argparse
+import shutil
+import traceback
+import time
 from os.path import join
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
@@ -121,20 +126,52 @@ def download_files(rel_paths: list[str], odir: str, clean_cache: bool, num_worke
     return succ == len(rel_paths)
 
 
+def load_clip_ids(path: str) -> set[str]:
+    """Load clip IDs from JSON: either pairs_manifest.json [{\"clip_id\": \"...\"}] or [\"id1\", \"id2\"]."""
+    with open(path) as f:
+        data = json.load(f)
+    if not isinstance(data, list):
+        raise ValueError("clip_list JSON must be a list")
+    ids = set()
+    for item in data:
+        if isinstance(item, str):
+            ids.add(item)
+        elif isinstance(item, dict) and "clip_id" in item:
+            ids.add(item["clip_id"])
+        else:
+            raise ValueError("Each item must be a string or a dict with 'clip_id'")
+    return ids
+
+
+def apply_clip_list_filter(rel_paths: list[str], clip_ids: set[str]) -> list[str]:
+    """Keep only lidar_raw/<clip_id>.tar where clip_id is in clip_ids; other folders pass through."""
+    result = []
+    for path in rel_paths:
+        if path.startswith("lidar_raw/"):
+            name = path.split("/")[-1]
+            if name.endswith(".tar"):
+                clip_id = name[:-4]
+                if clip_id in clip_ids:
+                    result.append(path)
+        else:
+            result.append(path)
+    return result
+
+
 def apply_limit(rel_paths: list[str], limit: int | None) -> list[str]:
     """Keep only files from the first N unique examples (matched by base filename)."""
     if limit is None:
         return rel_paths
-    
+
     basename_to_files = {}
     for path in rel_paths:
-        filename = path.split('/')[-1]
-        basename = filename.rsplit('.', 1)[0] if '.' in filename else filename
+        filename = path.split("/")[-1]
+        basename = filename.rsplit(".", 1)[0] if "." in filename else filename
         basename_to_files.setdefault(basename, []).append(path)
-    
+
     if not basename_to_files:
-        return rel_paths[:limit * 10]
-    
+        return rel_paths[: limit * 10]
+
     selected_basenames = sorted(basename_to_files.keys())[:limit]
     return [f for basename in selected_basenames for f in basename_to_files[basename]]
 
@@ -160,6 +197,17 @@ def parse_args():
         default=None,
         help="Limit download to first N examples (for lightweight testing)",
     )
+    p.add_argument(
+        "--clip_list",
+        type=str,
+        default=None,
+        help="JSON file with clip IDs: pairs_manifest.json or [\"id1\", \"id2\"]. Only lidar_raw files for these clips are downloaded; other folders unchanged. Use with --no_common to download only those lidar tars.",
+    )
+    p.add_argument(
+        "--no_common",
+        action="store_true",
+        help="Skip common folders (use with --clip_list to download only lidar for listed clips).",
+    )
     return p.parse_args()
 
 
@@ -172,7 +220,7 @@ def main():
     if illegal:
         raise ValueError(f"Unknown file_type(s): {', '.join(sorted(illegal))}")
 
-    folders = set(COMMON_FOLDERS)
+    folders = set() if args.no_common else set(COMMON_FOLDERS)
     for t in requested:
         folders.update(EXTRA_FOLDERS[t])
 
@@ -184,12 +232,17 @@ def main():
         return
 
     rel_paths = list_files(DATASET_REPO, sorted(folders))
-    
+
+    if args.clip_list:
+        clip_ids = load_clip_ids(args.clip_list)
+        original_count = len(rel_paths)
+        rel_paths = apply_clip_list_filter(rel_paths, clip_ids)
+        print(f"Clip list: {len(clip_ids)} IDs → {len(rel_paths)} files (from {original_count} total)")
     if args.limit:
         original_count = len(rel_paths)
         rel_paths = apply_limit(rel_paths, args.limit)
         print(f"Will download {args.limit} examples: {len(rel_paths)} files (from {original_count} total)")
-    
+
     ok = download_files(rel_paths, args.odir, args.clean_cache, args.workers)
     print("\nDownload complete." if ok else "\nDownload finished with errors.")
 

@@ -1,0 +1,92 @@
+dataset:
+  batch_size: 32
+  channels:
+    radar:
+      args:
+        channel: iq
+        sensor: radar
+        transform:
+        - args: {}
+          name: AssertTx2
+        - args:
+            scale: 0.001
+          name: IIQQtoIQ
+        - args:
+            max_points: 256
+            threshold: 0.001
+          name: CFARPointCloud
+      indices: radar
+      name: RawChannel
+    segment:
+      args:
+        channel: segment
+        sensor: _camera
+        transform:
+        - args: {}
+          name: CameraAugmentations
+      indices: camera
+      name: RawChannel
+  ptrain: 0.008
+  pval: 0.0015
+  traces:
+  - bike/bloomfield.back
+  - bike/bloomfield.out
+  - bike/downtown.back
+  - bike/downtown.out
+  - bike/greenfield.back
+  - bike/greenfield.out
+  - bike/highland2.back
+  - bike/highland2.out
+  - bike/highland.back
+  - bike/highland.out
+  - bike/lawrenceville.back
+  - bike/lawrenceville.out
+  - bike/point.back
+  - bike/point.out
+  - bike/sqhill.back
+  - bike/sqhill.out
+  val_samples: 16
+decoder:
+  args:
+    activation: GELU
+    dropout: 0.1
+    ff_ratio: 4.0
+    global_scale: 16.0
+    head_dim: 64
+    key: segment
+    layers: 4
+    out_dim: 8
+    patch:
+    - 5
+    - 5
+    - 1
+    pos_scale:
+    - 1.0
+    - 0.666
+    - 1.0
+    positions: nd
+    shape:
+    - 160
+    - 160
+    - 1
+  name: TransformerDecoder
+encoder:
+  args:
+    activation: GELU
+    dim: 512
+    dropout: 0.1
+    feat_dim: 4
+    ff_ratio: 4.0
+    head_dim: 64
+    layers: 4
+    max_points: 256
+  name: PointRadarEncoder
+objectives:
+- args:
+    weight: 1.0
+  name: Segmentation
+optimizer:
+  default_lr: 0.0001
+  name: AdamW
+  subsets: {}
+  warmup: 100

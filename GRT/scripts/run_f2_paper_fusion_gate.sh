@@ -40,17 +40,31 @@ echo "=== F2 paper fusion start ${TS} GPU=${GPU} ==="
 train_and_eval() {
   local key="$1" name="$2" ebatch="$3"
   shift 3
-  local extra=("$@")
+  local -a cfg=()
+  local -a extra=()
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == --* ]]; then
+      extra+=("$1")
+      if [[ $# -gt 1 && "$2" != --* ]]; then
+        extra+=("$2")
+        shift
+      fi
+    else
+      cfg+=("$1")
+    fi
+    shift
+  done
   local log="${LOGS}/f2_${key}_${TAG}.log"
   {
     cd "${MODELS}"
-    echo "=== [$(date)] TRAIN ${key} name=${name} ==="
+    echo "=== [$(date)] TRAIN ${key} name=${name} cfg=${cfg[*]} extra=${extra[*]:-none} ==="
     CUDA_VISIBLE_DEVICES="${GPU}" python3 train.py \
-      -c "${extra[@]}" grt/small data/bike obj/segment "${SPLIT_CFG}" aug/full \
+      -c "${cfg[@]}" grt/small data/bike obj/segment "${SPLIT_CFG}" aug/full \
       -p "${DATA}" -o "${OUT}" -n "${name}" \
       --epochs "${EPOCHS}" --seed "${SEED}" \
       --metric seg_loss/val --patience "${PATIENCE}" --val_interval 0.5 \
-      --log_interval 50 --num_checkpoints 3
+      --log_interval 50 --num_checkpoints 3 \
+      "${extra[@]}"
     local version model_dir
     version="$(ls -1d "${OUT}/${name}"/version_* | sort -V | tail -1 | xargs basename)"
     model_dir="${OUT}/${name}/${version}"

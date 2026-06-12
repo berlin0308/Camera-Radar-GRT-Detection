@@ -1,0 +1,41 @@
+{
+  "phase": "edgewood",
+  "fair_max_steps": 120,
+  "seed": 3407,
+  "split_cfg": "splits/p50",
+  "runs": {
+    "A2a_L": {
+      "status": "ok",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_L_s120_20260607_140100/version_0",
+      "frames": 17408,
+      "miou": 0.5308229923248291,
+      "acc": 0.6402835249900818,
+      "loss": 0.8897807598114014
+    },
+    "A2b_fusion_l_only": {
+      "status": "ok",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_fusion_l_only_s120_20260607_140100/version_0",
+      "frames": 17408,
+      "miou": 0.522360622882843,
+      "acc": 0.6313376426696777,
+      "loss": 0.9154886603355408
+    },
+    "A2c_RL_fixed_steps": {
+      "status": "ok",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_RL_s120_20260607_140100/version_0",
+      "frames": 17408,
+      "miou": 0.3647969961166382,
+      "acc": 0.4165683090686798,
+      "loss": 1.402037262916565
+    }
+  },
+  "comparison": {
+    "fusion_l_only_minus_L": -0.008462369441986084,
+    "RL_minus_L": -0.16602599620819092
+  },
+  "logs": {
+    "L": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/a2_edgewood_L_20260607_140100.log",
+    "fusion_l_only": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/a2_edgewood_L_fusion_20260607_140100.log",
+    "R+L": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/a2_edgewood_R+L_20260607_140100.log"
+  }
+}

@@ -1,0 +1,11 @@
+{
+    "depth": {
+        "format": "lzma",
+        "type": "u1",
+        "shape": [
+            128,
+            1024
+        ],
+        "desc": "Predicted radar depth (elevation-azimuth)."
+    }
+}

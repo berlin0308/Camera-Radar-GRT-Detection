@@ -1,0 +1,1 @@
+{"best": "epoch=1-step=1315.ckpt", "last": "last.ckpt", "duration": 31874.887366550043, "max_steps": 2230, "global_step": 2115, "steps_per_epoch": 1115, "batch_size": 4, "best_step": 1315, "last_step": null}

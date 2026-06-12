@@ -1,0 +1,12 @@
+{
+  "base": "results:history/t4x1_amp/eval/bike/edgewood.back:depth",
+  "bev": "results:history/t4x1_occ2d/eval/bike/edgewood.back:bev",
+  "bev_gt": "placeholder:bev",
+  "camera": "dataset:camera/video.avi",
+  "cfar2": "derived:cfar2(radar)",
+  "cfar3": "derived:cfar3(radar)",
+  "lidar": "dataset:lidar/rng",
+  "radar": "dataset:radar/iq",
+  "seg": "results:history/t4x1_semseg/eval/bike/edgewood.back:semseg",
+  "seg_gt": "placeholder:seg"
+}

@@ -1,0 +1,107 @@
+{
+  "setup": {
+    "dataset_audit": {
+      "bike_trace_count": 20,
+      "status": "20 bike traces audited; required radar/lidar/camera channels, _camera segment metadata, and _fusion/indices.npz present after prepare_trace."
+    },
+    "actual_train_trace_config": "data/edgewood",
+    "actual_eval_trace_config": "eval/edgewood",
+    "trace": "bike/edgewood.back",
+    "epochs": 10,
+    "split_cfg": "splits/p50",
+    "seed": 3407,
+    "metric": "seg_loss/val",
+    "patience": 5,
+    "val_interval": 0.5,
+    "pretrained_head": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/history/t4x1_semseg_small",
+    "base_checkpoint": "epoch=0-step=21896.ckpt",
+    "init_strategy": "--load_full_decoder --skip_encoder_load",
+    "num_checkpoints": 1,
+    "note": "Phase A1 single-trace edgewood benchmark chosen per roadmap; full bike split was prepared/audited but not trained because 20-trace x 4-run x 10-epoch is outside the stable single-trace protocol scope."
+  },
+  "runs": {
+    "R_CFAR": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_r_cfar_edgewood_e10_20260606_152929/version_0",
+      "configs": [
+        "grt/grt",
+        "repr/cfar",
+        "grt/small",
+        "data/edgewood",
+        "obj/segment",
+        "splits/p50"
+      ],
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5653010010719299,
+        "acc": 0.6726837754249573,
+        "top2": 0.8725592494010925,
+        "loss": 0.8221676349639893
+      }
+    },
+    "R_GRT": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_r_grt_edgewood_e10_20260606_152929/version_0",
+      "configs": [
+        "grt/grt",
+        "grt/small",
+        "data/edgewood",
+        "obj/segment",
+        "splits/p50"
+      ],
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5475327372550964,
+        "acc": 0.6585206389427185,
+        "top2": 0.8648356795310974,
+        "loss": 0.8415666818618774
+      }
+    },
+    "L": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_l_edgewood_e10_20260606_152929/version_0",
+      "configs": [
+        "grt/lidar_range_only",
+        "grt/small",
+        "data/edgewood",
+        "obj/segment",
+        "splits/p50"
+      ],
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5414280891418457,
+        "acc": 0.6545124053955078,
+        "top2": 0.8915086388587952,
+        "loss": 0.8177698254585266
+      }
+    },
+    "R+L": {
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/compare_rl_fusion_edgewood_e10_20260606_152929/version_0",
+      "configs": [
+        "grt/fusion_rl",
+        "grt/small",
+        "data/edgewood",
+        "obj/segment",
+        "splits/p50"
+      ],
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5577099323272705,
+        "acc": 0.6691541075706482,
+        "top2": 0.8768937587738037,
+        "loss": 0.8079447746276855
+      }
+    }
+  },
+  "comparison": {
+    "R+L_minus_R_CFAR_miou": -0.007591068744659424,
+    "R+L_minus_R_CFAR_acc": -0.003529667854309082,
+    "R+L_minus_R_CFAR_top2": 0.004334509372711182,
+    "R+L_minus_R_CFAR_loss": -0.014222860336303711,
+    "R+L_minus_R_GRT_miou": 0.010177195072174072,
+    "R+L_minus_R_GRT_acc": 0.010633468627929688,
+    "R+L_minus_R_GRT_top2": 0.012058079242706299,
+    "R+L_minus_R_GRT_loss": -0.033621907234191895,
+    "R+L_minus_L_miou": 0.016281843185424805,
+    "R+L_minus_L_acc": 0.01464170217514038,
+    "R+L_minus_L_top2": -0.014614880084991455,
+    "R+L_minus_L_loss": -0.009825050830841064
+  }
+}

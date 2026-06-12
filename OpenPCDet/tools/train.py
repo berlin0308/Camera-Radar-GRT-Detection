@@ -69,7 +69,49 @@ def parse_config():
     parser.add_argument('--finetune_lr', '--lr', dest='finetune_lr', type=float, default=None,
                         help='Override OPTIMIZATION.LR for body (non-image_backbone) parameters')
 
+    parser.add_argument(
+        '--cosmos_bev_align_train',
+        action='store_true',
+        default=False,
+        help='Enable Cosmos dual-augment BEV spatial alignment (spatial_features_2d) + optional Swin freeze; requires mixed Cosmos loader and --cosmos_bev_align_train on command line.',
+    )
+    parser.add_argument(
+        '--cosmos_bev_align_lambda',
+        type=float,
+        default=0.1,
+        help='Weight for BEV cosine alignment loss when --cosmos_bev_align_train is set.',
+    )
+    parser.add_argument(
+        '--cosmos_bev_align_loss',
+        type=str,
+        default='infonce',
+        choices=['infonce', 'cosine'],
+        help='Alignment loss type for Cosmos dual-view BEV alignment.',
+    )
+    parser.add_argument(
+        '--cosmos_bev_align_temp',
+        type=float,
+        default=0.1,
+        help='Temperature for InfoNCE loss (used when --cosmos_bev_align_loss infonce).',
+    )
+    parser.add_argument(
+        '--cosmos_bev_align_skip_swin_freeze',
+        action='store_true',
+        default=False,
+        help='When training with --cosmos_bev_align_train, do NOT freeze Swin (default: freeze Swin for partial finetune).',
+    )
+    parser.add_argument(
+        '--cosmos_bev_align_pair_json',
+        type=str,
+        default=None,
+        help='Optional path to cosmos_single_view_pair_index.json (generation mp4 groups); reserved for RGB-pair training (see docs/COSMOS_BEV_ALIGN_TRAIN.md).',
+    )
+
     args = parser.parse_args()
+    # Optional env switch (same semantics as --cosmos_bev_align_train)
+    _align_env = os.environ.get('COSMOS_BEV_ALIGN_TRAIN', '').strip().lower()
+    if _align_env in ('1', 'true', 'yes', 'on'):
+        args.cosmos_bev_align_train = True
 
     cfg_from_yaml_file(args.cfg_file, cfg)
     cfg.TAG = Path(args.cfg_file).stem
@@ -96,6 +138,22 @@ def parse_config():
 
     if args.finetune_lr is not None:
         cfg.OPTIMIZATION.LR = args.finetune_lr
+
+    if getattr(args, 'cosmos_bev_align_train', False):
+        cfg.COSMOS_BEV_ALIGN_TRAIN = True
+        cfg.COSMOS_BEV_ALIGN_SKIP_SWIN_FREEZE = bool(getattr(args, 'cosmos_bev_align_skip_swin_freeze', False))
+        cfg.COSMOS_BEV_ALIGN_PAIR_JSON = getattr(args, 'cosmos_bev_align_pair_json', None)
+        if 'BEV_SPATIAL_ALIGN' not in cfg.MODEL:
+            cfg.MODEL.BEV_SPATIAL_ALIGN = EasyDict()
+        cfg.MODEL.BEV_SPATIAL_ALIGN.ENABLED = True
+        cfg.MODEL.BEV_SPATIAL_ALIGN.LAMBDA = float(args.cosmos_bev_align_lambda)
+        cfg.MODEL.BEV_SPATIAL_ALIGN.LOSS_TYPE = str(args.cosmos_bev_align_loss).lower()
+        cfg.MODEL.BEV_SPATIAL_ALIGN.TEMPERATURE = float(args.cosmos_bev_align_temp)
+        cfg.MODEL.BEV_SPATIAL_ALIGN.PROJ_DIM = 128
+    else:
+        cfg.COSMOS_BEV_ALIGN_TRAIN = False
+        cfg.COSMOS_BEV_ALIGN_SKIP_SWIN_FREEZE = False
+        cfg.COSMOS_BEV_ALIGN_PAIR_JSON = None
 
     return args, cfg
 
@@ -203,6 +261,8 @@ def main():
         elif info_train is None:
             raise ValueError('MIXED_DOMAIN_TRAINING.COSMOS_INFO_TRAIN must be set when ENABLED')
         cosmos_cfg.INFO_PATH = EasyDict({'train': list(info_train), 'test': list(info_train)})
+        if getattr(args, 'cosmos_bev_align_train', False):
+            cosmos_cfg.BEV_ALIGN_DUAL_PREPARE = True
 
         cosmos_train_set, cosmos_loader, _ = build_dataloader(
             dataset_cfg=cosmos_cfg,
@@ -226,6 +286,11 @@ def main():
     if args.sync_bn:
         model = torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)
     model.cuda()
+
+    if getattr(args, 'cosmos_bev_align_train', False) and not getattr(args, 'cosmos_bev_align_skip_swin_freeze', False):
+        from pcdet.utils.cosmos_bev_align_train_utils import apply_cosmos_bev_align_partial_freeze
+
+        apply_cosmos_bev_align_partial_freeze(model, freeze_image_backbone=True, logger=logger)
 
     optimizer = build_optimizer(model, cfg.OPTIMIZATION)
 
@@ -262,7 +327,7 @@ def main():
         freeze_swin_epochs = int(ts.get('FREEZE_IMAGE_BACKBONE_EPOCHS', 0)) if ts is not None else 0
         ddp_find_unused = (
             ts is not None and ts.get('ENABLED', False) and freeze_swin_epochs > 0
-        )
+        ) or bool(getattr(args, 'cosmos_bev_align_train', False))
         model = nn.parallel.DistributedDataParallel(
             model, device_ids=[local_rank], find_unused_parameters=ddp_find_unused
         )
@@ -302,7 +367,7 @@ def main():
         use_logger_to_record=not args.use_tqdm_to_record, 
         show_gpu_stat=not args.wo_gpu_stat,
         use_amp=args.use_amp,
-        cfg=cfg
+        cfg=cfg,
     )
 
     if hasattr(train_set, 'use_shared_memory') and train_set.use_shared_memory:

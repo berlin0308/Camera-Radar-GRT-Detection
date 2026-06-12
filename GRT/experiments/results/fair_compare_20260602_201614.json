@@ -1,0 +1,35 @@
+{
+  "setup": {
+    "trace": "bike/edgewood.back",
+    "epochs": 10,
+    "split_cfg": "splits/p50",
+    "pretrained_head": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/history/t4x1_semseg_small",
+    "note": "Both runs load the same decoder head from base_model (--load_full_decoder --skip_encoder_load)."
+  },
+  "runs": {
+    "a1_radar": {
+      "name": "fair_a1_edgewood_e10_20260602_201614",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/fair_a1_edgewood_e10_20260602_201614/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.5548278093338013,
+        "acc": 0.6655901074409485,
+        "top2": 0.8706550002098083,
+        "loss": 0.8279139995574951
+      }
+    },
+    "c_lidar": {
+      "name": "fair_c_lidar_edgewood_e10_20260602_201614",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/fair_c_lidar_edgewood_e10_20260602_201614/version_0",
+      "metrics": {
+        "frames": 17408,
+        "miou": 0.27779103561011825,
+        "acc": 0.65580213210162
+      }
+    }
+  },
+  "comparison": {
+    "miou_delta_c_minus_a1": -0.277036773723683,
+    "acc_delta_c_minus_a1": -0.009787975339328514
+  }
+}

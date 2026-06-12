@@ -1,0 +1,7 @@
+name,split,depth_loss,depth_loss.stderr
+tiny_amp_edgewood/version_3,all,0.19424263000488282,0.0
+tiny_amp_edgewood/version_3,bike,0.19424263000488282,0.0
+tiny_cfar_edgewood/version_1,all,0.19561646779378256,0.00031723449711234023
+tiny_cfar_edgewood/version_1,bike,0.19561646779378256,0.00031723449711234023
+tiny_fourier_edgewood/version_0,all,0.17428370157877604,0.0014577726052044078
+tiny_fourier_edgewood/version_0,bike,0.17428370157877604,0.0014577726052044078

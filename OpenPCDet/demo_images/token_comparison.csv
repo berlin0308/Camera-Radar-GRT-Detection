@@ -1,0 +1,13 @@
+scene,token,class,weak_count@0.30,weak_score_sum@0.30,strong_count@0.30,strong_score_sum@0.30,count_diff(strong-weak),score_diff(strong-weak)
+normal,9851e24eeb8e40cf962e45b1975aff53,car,2,1.2148,3,1.7998,1,0.585
+normal,9851e24eeb8e40cf962e45b1975aff53,bus,0,0.0,0,0.0,0,0.0
+normal,9851e24eeb8e40cf962e45b1975aff53,pedestrian,10,4.5621,11,4.6719,1,0.1098
+normal,9851e24eeb8e40cf962e45b1975aff53,barrier,10,5.2841,11,6.3509,1,1.0668
+normal,9851e24eeb8e40cf962e45b1975aff53,traffic_cone,0,0.0,0,0.0,0,0.0
+normal,9851e24eeb8e40cf962e45b1975aff53,truck,0,0.0,0,0.0,0,0.0
+rain,497c804c355940f0b543631e7547cfb7,car,0,0.0,0,0.0,0,0.0
+rain,497c804c355940f0b543631e7547cfb7,bus,2,0.6056,3,1.7704,1,1.1648
+rain,497c804c355940f0b543631e7547cfb7,pedestrian,0,0.0,0,0.0,0,0.0
+rain,497c804c355940f0b543631e7547cfb7,barrier,20,12.0182,21,14.274,1,2.2558
+rain,497c804c355940f0b543631e7547cfb7,traffic_cone,0,0.0,0,0.0,0,0.0
+rain,497c804c355940f0b543631e7547cfb7,truck,0,0.0,0,0.0,0,0.0

@@ -1,0 +1,32 @@
+{
+  "phase": "edgewood",
+  "fair_max_steps": 120,
+  "seed": 3407,
+  "split_cfg": "splits/p50",
+  "runs": {
+    "A2a_L": {
+      "status": "no_eval",
+      "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_L_s120_20260607_135500/version_0/eval/bike/edgewood.back.npz",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_L_s120_20260607_135500/version_0"
+    },
+    "A2b_fusion_l_only": {
+      "status": "no_eval",
+      "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_fusion_l_only_s120_20260607_135500/version_0/eval/bike/edgewood.back.npz",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_fusion_l_only_s120_20260607_135500/version_0"
+    },
+    "A2c_RL_fixed_steps": {
+      "status": "no_eval",
+      "path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_RL_s120_20260607_135500/version_0/eval/bike/edgewood.back.npz",
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/a2_edgewood_RL_s120_20260607_135500/version_0"
+    }
+  },
+  "comparison": {
+    "fusion_l_only_minus_L": null,
+    "RL_minus_L": null
+  },
+  "logs": {
+    "L": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/a2_edgewood_L_20260607_135500.log",
+    "fusion_l_only": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/a2_edgewood_L_fusion_20260607_135500.log",
+    "R+L": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/a2_edgewood_R+L_20260607_135500.log"
+  }
+}

@@ -251,13 +251,14 @@ def _main(args):
         args.cfg = [os.path.join(args.cfg_dir, c) for c in args.cfg]
 
     model_cfg = config.load_config(*args.cfg)
-    if args.checkpoint is None:
+    ckpt_path = args.checkpoint
+    if ckpt_path is None:
         model = DeepRadar(**model_cfg)
     else:
-        model = DeepRadar.load_from_checkpoint(
-            args.checkpoint, hparams_file=args.cfg[0])
+        # Resume via trainer.fit(ckpt_path=...); build architecture from -c configs.
+        model = DeepRadar(**model_cfg)
 
-    if args.base_model is not None:
+    if args.base_model is not None and args.checkpoint is None:
         base_state = _load_base_state(args)
 
         if not args.skip_encoder_load:
@@ -315,7 +316,7 @@ def _main(args):
         precision="16-mixed")
 
     start = time.perf_counter()
-    trainer.fit(model=model, datamodule=data)
+    trainer.fit(model=model, datamodule=data, ckpt_path=ckpt_path)
     duration = time.perf_counter() - start
 
     def _ckpt_step(path: str) -> int | None:

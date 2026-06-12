@@ -1,0 +1,110 @@
+{
+  "prior": {
+    "ts": "20260606_174904",
+    "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260606_174904/version_0",
+    "meta": {
+      "best": "epoch=2-step=347.ckpt",
+      "duration": 766.4813379831612
+    },
+    "metrics": {
+      "status": "ok",
+      "frames": 109557,
+      "miou": 0.5101750493049622,
+      "acc": 0.6133697032928467,
+      "top2": 0.8290959000587463,
+      "loss": 1.0385044813156128,
+      "per_trace": {
+        "bike/edgewood.back": {
+          "frames": 17408,
+          "miou": 0.42552468180656433,
+          "acc": 0.5125806331634521,
+          "top2": 0.7011573910713196,
+          "loss": 1.3202967643737793
+        },
+        "bike/edgewood.out": {
+          "frames": 23005,
+          "miou": 0.5135421752929688,
+          "acc": 0.6138726472854614,
+          "top2": 0.8185672163963318,
+          "loss": 1.0027567148208618
+        },
+        "bike/ptbreeze.back": {
+          "frames": 33731,
+          "miou": 0.5337007641792297,
+          "acc": 0.6418280601501465,
+          "top2": 0.8635240197181702,
+          "loss": 1.0062254667282104
+        },
+        "bike/ptbreeze.out": {
+          "frames": 35413,
+          "miou": 0.527191162109375,
+          "acc": 0.6354811787605286,
+          "top2": 0.8660332560539246,
+          "loss": 0.9539519548416138
+        }
+      }
+    }
+  },
+  "rerun": {
+    "ts": "20260607_102756",
+    "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/bikefull_r_cfar_e10_20260607_102756/version_0",
+    "log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/bikefull_R_CFAR_20260607_102756.log",
+    "meta": {
+      "best": "epoch=4-step=625.ckpt",
+      "duration": 4903.616396969184
+    },
+    "metrics": {
+      "status": "ok",
+      "frames": 109557,
+      "miou": 0.5401392579078674,
+      "acc": 0.6483065485954285,
+      "top2": 0.8567577600479126,
+      "loss": 0.956344723701477,
+      "per_trace": {
+        "bike/edgewood.back": {
+          "frames": 17408,
+          "miou": 0.5226950645446777,
+          "acc": 0.6345734000205994,
+          "top2": 0.834848940372467,
+          "loss": 0.9972615242004395
+        },
+        "bike/edgewood.out": {
+          "frames": 23005,
+          "miou": 0.536532461643219,
+          "acc": 0.6426743268966675,
+          "top2": 0.8477706909179688,
+          "loss": 0.9250206351280212
+        },
+        "bike/ptbreeze.back": {
+          "frames": 33731,
+          "miou": 0.5463929772377014,
+          "acc": 0.6536915898323059,
+          "top2": 0.8645185232162476,
+          "loss": 0.9782680869102478
+        },
+        "bike/ptbreeze.out": {
+          "frames": 35413,
+          "miou": 0.5451004505157471,
+          "acc": 0.6535868644714355,
+          "top2": 0.8659735321998596,
+          "loss": 0.9356977343559265
+        }
+      }
+    },
+    "train_exit": 0,
+    "eval_exit": 0
+  },
+  "comparison": {
+    "metrics_match_within_tol": false,
+    "tolerance": 0.0001,
+    "deltas_new_minus_prior": {
+      "miou": 0.029964208602905273
+    },
+    "per_trace_deltas_miou": {
+      "bike/edgewood.back": 0.0971703827381134,
+      "bike/edgewood.out": 0.022990286350250244,
+      "bike/ptbreeze.back": 0.01269221305847168,
+      "bike/ptbreeze.out": 0.01790928840637207
+    }
+  }
+}
