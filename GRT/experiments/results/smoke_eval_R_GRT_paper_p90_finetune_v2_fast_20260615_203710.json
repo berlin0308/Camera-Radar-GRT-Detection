@@ -1,0 +1,42 @@
+{
+  "protocol": "paper_p90_finetune_v2",
+  "lane": "R_GRT",
+  "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_grt_e1_paper_p90_finetune_v2_fast_20260615_203710/version_2",
+  "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/f1_R_GRT_paper_p90_finetune_v2_fast_20260615_203710.log",
+  "eval_traces": [
+    "edgewood.back"
+  ],
+  "per_trace": {
+    "edgewood.back": {
+      "miou": 0.4598596692085266,
+      "acc": 0.5657223463058472,
+      "top2": 0.7759642601013184,
+      "loss": 1.0486536026000977,
+      "frames": 17408
+    }
+  },
+  "pooled": {
+    "miou": 0.4598596692085266,
+    "acc": 0.5657223463058472,
+    "top2": 0.7759642601013184,
+    "loss": 1.0486536026000977,
+    "frames": 17408
+  },
+  "train_meta": {
+    "best": "none",
+    "last": "last.ckpt",
+    "duration": 1747.299608132802,
+    "max_steps": 200,
+    "global_step": 200,
+    "steps_per_epoch": 15712,
+    "batch_size": 32,
+    "best_step": null,
+    "last_step": null,
+    "monitor_metric": "loss/train_step",
+    "monitor_mode": "min",
+    "min_epochs": 0,
+    "stopped_reason": "max_epochs_or_steps",
+    "best_seg_miou_val": null,
+    "eval_bike_pending": true
+  }
+}

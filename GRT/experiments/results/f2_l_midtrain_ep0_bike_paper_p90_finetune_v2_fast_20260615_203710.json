@@ -1,0 +1,50 @@
+{
+  "protocol": "paper_p90_finetune_v2",
+  "lane": "L",
+  "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f2_l_e100_paper_p90_finetune_v2_fast_20260615_203710/version_0",
+  "log_path": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/midtrain_L_ep0_eval_bike_paper_p90_finetune_v2_fast_20260615_203710.log",
+  "eval_traces": [
+    "edgewood.back",
+    "edgewood.out",
+    "ptbreeze.back",
+    "ptbreeze.out"
+  ],
+  "per_trace": {
+    "edgewood.back": {
+      "miou": 0.6522097587585449,
+      "acc": 0.7576949596405029,
+      "top2": 0.9271132349967957,
+      "loss": 0.6165392994880676,
+      "frames": 17408
+    },
+    "edgewood.out": {
+      "miou": 0.6682040691375732,
+      "acc": 0.7697793245315552,
+      "top2": 0.9323086142539978,
+      "loss": 0.5836772322654724,
+      "frames": 23005
+    },
+    "ptbreeze.back": {
+      "miou": 0.6725541353225708,
+      "acc": 0.7723448872566223,
+      "top2": 0.9272049069404602,
+      "loss": 0.5815772414207458,
+      "frames": 33731
+    },
+    "ptbreeze.out": {
+      "miou": 0.6341650485992432,
+      "acc": 0.7362670302391052,
+      "top2": 0.9118686318397522,
+      "loss": 0.6729086637496948,
+      "frames": 35413
+    }
+  },
+  "pooled": {
+    "miou": 0.656783252954483,
+    "acc": 0.7590215504169464,
+    "top2": 0.9246238470077515,
+    "loss": 0.6136756092309952,
+    "frames": 109557
+  },
+  "train_meta": {}
+}

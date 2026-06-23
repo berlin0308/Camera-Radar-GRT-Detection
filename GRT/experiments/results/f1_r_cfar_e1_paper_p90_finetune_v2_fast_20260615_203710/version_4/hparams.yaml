@@ -1,0 +1,139 @@
+dataset:
+  augmentations:
+    azimuth_flip:
+      args:
+        p: 0.5
+      name: Bernoulli
+    doppler_flip:
+      args:
+        p: 0.5
+      name: Bernoulli
+    radar_phase:
+      args:
+        lower: -3.14159265
+        upper: 3.14159265
+      name: Uniform
+    radar_scale:
+      args:
+        clip: 0.0
+        std: 1.0
+      name: TruncatedLogNormal
+    range_scale:
+      args:
+        lower: 1.0
+        upper: 2.0
+      name: Uniform
+    speed_scale:
+      args:
+        clip: 2.0
+        std: 0.2
+      name: TruncatedLogNormal
+  batch_size: 32
+  channels:
+    radar:
+      args:
+        channel: iq
+        sensor: radar
+        transform:
+        - args: {}
+          name: AssertTx2
+        - args:
+            scale: 0.001
+          name: IIQQtoIQ
+        - args:
+            axes:
+            - 0
+            - 1
+            - 2
+            - 3
+            pad: 0
+          name: FFTArray
+        - args:
+            cfar: true
+          name: ComplexAmplitude
+      indices: radar
+      name: RawChannel
+    segment:
+      args:
+        channel: segment
+        sensor: _camera
+        transform:
+        - args: {}
+          name: CameraAugmentations
+      indices: camera
+      name: RawChannel
+  ptrain: 0.9
+  pval: 0.1
+  traces:
+  - bike/bloomfield.back
+  - bike/bloomfield.out
+  - bike/downtown.back
+  - bike/downtown.out
+  - bike/greenfield.back
+  - bike/greenfield.out
+  - bike/highland2.back
+  - bike/highland2.out
+  - bike/highland.back
+  - bike/highland.out
+  - bike/lawrenceville.back
+  - bike/lawrenceville.out
+  - bike/point.back
+  - bike/point.out
+  - bike/sqhill.back
+  - bike/sqhill.out
+  val_samples: 16
+decoder:
+  args:
+    activation: GELU
+    dropout: 0.1
+    ff_ratio: 4.0
+    global_scale: 16.0
+    head_dim: 64
+    key: segment
+    layers: 4
+    out_dim: 8
+    patch:
+    - 5
+    - 5
+    - 1
+    pos_scale:
+    - 1.0
+    - 0.666
+    - 1.0
+    positions: nd
+    shape:
+    - 160
+    - 160
+    - 1
+  name: TransformerDecoder
+encoder:
+  args:
+    activation: GELU
+    dim: 512
+    dropout: 0.1
+    ff_ratio: 4.0
+    global_scale: 16.0
+    head_dim: 64
+    input_channels: 1
+    layers: 4
+    patch:
+    - 2
+    - 8
+    - 2
+    - 4
+    pos_scale:
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    positions: nd
+  name: TransformerEncoder
+objectives:
+- args:
+    weight: 1.0
+  name: Segmentation
+optimizer:
+  default_lr: 0.0001
+  name: AdamW
+  subsets: {}
+  warmup: 100

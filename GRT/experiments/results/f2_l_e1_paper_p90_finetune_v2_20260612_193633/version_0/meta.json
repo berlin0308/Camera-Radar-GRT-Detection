@@ -1,0 +1,1 @@
+{"best": "none", "last": "none", "duration": 376.4830086780712, "max_steps": 200, "global_step": 200, "steps_per_epoch": 62851, "batch_size": 8, "best_step": null, "last_step": null, "monitor_metric": "seg_miou/val", "monitor_mode": "max", "min_epochs": 0, "stopped_reason": "max_epochs_or_steps", "best_seg_miou_val": null, "eval_bike_pending": true}

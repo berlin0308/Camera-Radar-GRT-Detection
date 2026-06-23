@@ -1,0 +1,41 @@
+{
+  "protocol": "paper_p90_finetune_v2",
+  "phase": "parallel_f1_f2_train_eval",
+  "tag": "paper_p90_finetune_v2_20260612_193633",
+  "epochs": 100,
+  "patience": 5,
+  "min_epochs": 8,
+  "workers": 0,
+  "started_at": "2026-06-12T22:44:58.508422",
+  "lanes": {
+    "R_GRT": {
+      "gpu": 0,
+      "log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/f1_R_GRT_paper_p90_finetune_v2_20260612_193633.log",
+      "launch_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/launch_R_GRT_paper_p90_finetune_v2_20260612_193633.log",
+      "watch_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/watch_R_GRT_paper_p90_finetune_v2_20260612_193633.log",
+      "launch_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_grt_e100_paper_p90_finetune_v2_20260612_193633.launch.json",
+      "model_dir_txt": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_grt_e100_paper_p90_finetune_v2_20260612_193633.model_dir.txt",
+      "report_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_grt_report_paper_p90_finetune_v2_20260612_193633.json"
+    },
+    "R_CFAR_PC": {
+      "gpu": 3,
+      "log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/f1_R_CFAR_PC_paper_p90_finetune_v2_20260612_193633.log",
+      "launch_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/launch_R_CFAR_PC_paper_p90_finetune_v2_20260612_193633.log",
+      "watch_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/watch_R_CFAR_PC_paper_p90_finetune_v2_20260612_193633.log",
+      "launch_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_cfar_pc_e100_paper_p90_finetune_v2_20260612_193633.launch.json",
+      "model_dir_txt": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_cfar_pc_e100_paper_p90_finetune_v2_20260612_193633.model_dir.txt",
+      "report_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f1_r_cfar_pc_report_paper_p90_finetune_v2_20260612_193633.json"
+    },
+    "L": {
+      "gpu": 2,
+      "log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/f2_L_paper_p90_finetune_v2_20260612_193633.log",
+      "launch_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/launch_L_paper_p90_finetune_v2_20260612_193633.log",
+      "watch_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/watch_L_paper_p90_finetune_v2_20260612_193633.log",
+      "launch_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f2_l_e100_paper_p90_finetune_v2_20260612_193633.launch.json",
+      "model_dir_txt": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f2_l_e100_paper_p90_finetune_v2_20260612_193633.model_dir.txt",
+      "report_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f2_l_report_paper_p90_finetune_v2_20260612_193633.json"
+    }
+  },
+  "summary_json": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/phase_f_parallel_summary_paper_p90_finetune_v2_20260612_193633.json",
+  "aggregate_log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/phase_f_parallel_aggregate_paper_p90_finetune_v2_20260612_193633.log"
+}

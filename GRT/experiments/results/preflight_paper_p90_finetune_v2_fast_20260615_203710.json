@@ -1,0 +1,42 @@
+{
+  "protocol": "paper_p90_finetune_v2",
+  "phase": "preflight",
+  "passed": true,
+  "checks": [
+    {
+      "name": "data_root",
+      "ok": true,
+      "detail": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/data/iq1m"
+    },
+    {
+      "name": "base_model_dir",
+      "ok": true,
+      "detail": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/history/t4x1_base_small"
+    },
+    {
+      "name": "base_checkpoint",
+      "ok": true,
+      "detail": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/history/t4x1_base_small/checkpoints/epoch=3-step=82101.ckpt"
+    },
+    {
+      "name": "f0_report",
+      "ok": true,
+      "detail": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f0_paper_calib_bike_20260608_152246.json"
+    },
+    {
+      "name": "train_py",
+      "ok": true,
+      "detail": "train.py"
+    },
+    {
+      "name": "lane_sh",
+      "ok": true,
+      "detail": "lane script"
+    },
+    {
+      "name": "torch_import",
+      "ok": true,
+      "detail": "2.8.0+cu126"
+    }
+  ]
+}

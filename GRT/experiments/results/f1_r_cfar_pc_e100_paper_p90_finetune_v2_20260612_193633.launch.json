@@ -1,0 +1,8 @@
+{
+  "lane": "R_CFAR_PC",
+  "tag": "paper_p90_finetune_v2_20260612_193633",
+  "gpu": 3,
+  "pid": 1562854,
+  "log": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/logs/f1_R_CFAR_PC_paper_p90_finetune_v2_20260612_193633.log",
+  "started_at": "2026-06-12T22:44:28.982897"
+}

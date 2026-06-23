@@ -1,0 +1,1 @@
+{"best": "none", "last": "last.ckpt", "duration": 1747.299608132802, "max_steps": 200, "global_step": 200, "steps_per_epoch": 15712, "batch_size": 32, "best_step": null, "last_step": null, "monitor_metric": "loss/train_step", "monitor_mode": "min", "min_epochs": 0, "stopped_reason": "max_epochs_or_steps", "best_seg_miou_val": null, "eval_bike_pending": true}

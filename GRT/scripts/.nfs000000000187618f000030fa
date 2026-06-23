@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Train and/or eval a single Phase F lane (v2: nohup-safe, MODE split).
+#
+# Usage:
+#   GPU=2 LANE=L TAG=paper_p90_finetune_v2_20260612 \
+#     bash GRT/scripts/run_phase_f_lane.sh
+#
+# Eval only:
+#   MODE=eval_only MODEL_DIR=.../version_0 LANE=L TAG=... bash ...
+
+set -euo pipefail
+
+GRT_ROOT="/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT"
+MODELS="${GRT_ROOT}/models/grt"
+DATA="${GRT_ROOT}/data/iq1m"
+OUT="${GRT_ROOT}/experiments/results"
+LOGS="${GRT_ROOT}/experiments/logs"
+
+LANE="${LANE:?Set LANE=R_GRT|R_CFAR|R_CFAR_PC|L|RL_GRT|RL_CFAR_PC}"
+TS="${TS:-$(date +%Y%m%d_%H%M%S)}"
+TAG="${TAG:-paper_p90_finetune_v2_${TS}}"
+EPOCHS="${EPOCHS:-100}"
+MAX_STEPS="${MAX_STEPS:-}"
+SEED="${SEED:-3407}"
+SPLIT_CFG="${SPLIT_CFG:-splits/p90}"
+PATIENCE="${PATIENCE:-5}"
+MIN_EPOCHS="${MIN_EPOCHS:-8}"
+METRIC="${METRIC:-seg_miou/val}"
+METRIC_MODE="${METRIC_MODE:-max}"
+GPU="${GPU:-0}"
+EBATCH="${EBATCH:-8}"
+WORKERS="${WORKERS:-}"
+EVAL_CFG="${EVAL_CFG:-eval/bike}"
+MODE="${MODE:-train_and_eval}"
+PROFILE="${PROFILE:-fast}"
+VAL_INTERVAL="${VAL_INTERVAL:-}"
+NO_PROGRESS_BAR="${NO_PROGRESS_BAR:-1}"
+RESUME_CHECKPOINT="${RESUME_CHECKPOINT:-}"
+MODEL_DIR="${MODEL_DIR:-}"
+CHECKPOINT="${CHECKPOINT:-}"
+NO_VIS="${NO_VIS:-1}"
+PRECISION="${PRECISION:-16-mixed}"
+
+BASE_MODEL="${BASE_MODEL:-${OUT}/history/t4x1_base_small}"
+BASE_CHECKPOINT="${BASE_CHECKPOINT:-epoch=3-step=82101.ckpt}"
+LIDAR_CFG="${LIDAR_CFG:-grt/lidar_range_only}"
+L_MODEL_DIR="${L_MODEL_DIR:-}"
+
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate grt
+export PYTHONPATH="${MODELS}/format/src:${PYTHONPATH:-}"
+
+case "${LANE}" in
+  R_GRT)
+    PREFIX="f1"
+    NAME="f1_r_grt_e${EPOCHS}_${TAG}"
+    CFG=(grt/grt)
+    EXTRA=(--base_model "${BASE_MODEL}" --base_checkpoint "${BASE_CHECKPOINT}")
+    ;;
+  R_CFAR)
+    PREFIX="f1"
+    NAME="f1_r_cfar_e${EPOCHS}_${TAG}"
+    CFG=(grt/r_cfar repr/cfar)
+    EXTRA=()
+    ;;
+  R_CFAR_PC)
+    PREFIX="f1"
+    NAME="f1_r_cfar_pc_e${EPOCHS}_${TAG}"
+    CFG=(grt/r_cfar_pc repr/cfar_pc)
+    EXTRA=()
+    ;;
+  L)
+    PREFIX="f2"
+    NAME="f2_l_e${EPOCHS}_${TAG}"
+    CFG=("${LIDAR_CFG}")
+    EXTRA=()
+    ;;
+  RL_GRT)
+    PREFIX="f2"
+    NAME="f2_rl_grt_e${EPOCHS}_${TAG}"
+    CFG=(grt/fusion_rl)
+    EXTRA=(
+      --base_model "${BASE_MODEL}" --base_checkpoint "${BASE_CHECKPOINT}"
+      --load_lidar_from_base --load_full_decoder --skip_encoder_load)
+    ;;
+  RL_CFAR_PC)
+    PREFIX="f2"
+    NAME="f2_rl_cfar_pc_e${EPOCHS}_${TAG}"
+    if [[ -z "${L_MODEL_DIR}" ]]; then
+      echo "RL_CFAR_PC requires L_MODEL_DIR" >&2
+      exit 1
+    fi
+    CFG=(grt/fusion_rl_cfar_pc)
+    EXTRA=(
+      --base_model "${L_MODEL_DIR}" --load_lidar_from_base
+      --load_full_decoder --skip_encoder_load)
+    ;;
+  *)
+    echo "Unknown LANE=${LANE}" >&2
+    exit 1
+    ;;
+esac
+
+LOG="${LOGS}/${PREFIX}_${LANE}_${TAG}.log"
+STATUS_DIR="${OUT}/.lane_status/${NAME}"
+mkdir -p "${LOGS}" "${STATUS_DIR}"
+
+# Profile defaults (override with explicit WORKERS / VAL_INTERVAL env).
+if [[ -z "${WORKERS}" ]]; then
+  if [[ "${PROFILE}" == "fast" ]]; then
+    case "${LANE}" in
+      L) WORKERS=4 ;;
+      R_GRT) WORKERS=2 ;;
+      *) WORKERS=0 ;;
+    esac
+  else
+    WORKERS=0
+  fi
+fi
+if [[ -z "${VAL_INTERVAL}" ]]; then
+  if [[ "${PROFILE}" == "fast" ]]; then
+    VAL_INTERVAL=1.0
+  else
+    VAL_INTERVAL=0.5
+  fi
+fi
+
+VIS_ARGS=()
+if [[ "${NO_VIS}" == "1" ]]; then
+  VIS_ARGS=(--no_vis)
+fi
+PROGRESS_ARGS=()
+if [[ "${NO_PROGRESS_BAR}" == "1" ]]; then
+  PROGRESS_ARGS=(--no_progress_bar)
+fi
+
+run_train() {
+  local -a resume_args=()
+  local -a extra_args=("${EXTRA[@]}")
+  if [[ -n "${RESUME_CHECKPOINT}" ]]; then
+    resume_args=(--checkpoint "${RESUME_CHECKPOINT}" -v version_0)
+    extra_args=()
+  fi
+  cd "${MODELS}"
+  echo "=== [$(date)] TRAIN LANE=${LANE} GPU=${GPU} name=${NAME} profile=${PROFILE} workers=${WORKERS} val_interval=${VAL_INTERVAL} ==="
+  local -a step_args=()
+  local -a precision_args=(--precision "${PRECISION}")
+  if [[ -n "${MAX_STEPS}" ]]; then
+    step_args=(--max_steps "${MAX_STEPS}")
+  fi
+  CUDA_VISIBLE_DEVICES="${GPU}" python3 train.py \
+    -c "${CFG[@]}" grt/small data/bike obj/segment "${SPLIT_CFG}" aug/full \
+    -p "${DATA}" -o "${OUT}" -n "${NAME}" \
+    --epochs "${EPOCHS}" --seed "${SEED}" \
+    --metric "${METRIC}" --metric_mode "${METRIC_MODE}" \
+    --patience "${PATIENCE}" --min_epochs "${MIN_EPOCHS}" \
+    --val_interval "${VAL_INTERVAL}" --log_interval 50 --num_checkpoints 3 \
+    --workers "${WORKERS}" \
+    "${step_args[@]}" \
+    "${VIS_ARGS[@]}" \
+    "${PROGRESS_ARGS[@]}" \
+    "${precision_args[@]}" \
+    "${resume_args[@]}" \
+    "${extra_args[@]}"
+  local version model_dir
+  version="$(ls -1d "${OUT}/${NAME}"/version_* | sort -V | tail -1 | xargs basename)"
+  model_dir="${OUT}/${NAME}/${version}"
+  echo "${model_dir}" > "${OUT}/${NAME}.model_dir.txt"
+  echo "${model_dir}" > "${STATUS_DIR}/model_dir.txt"
+  echo "=== [$(date)] TRAIN_DONE ${LANE} model_dir=${model_dir} ==="
+}
+
+run_eval() {
+  local model_dir="${MODEL_DIR}"
+  local ckpt="${CHECKPOINT}"
+  if [[ -z "${model_dir}" ]]; then
+    model_dir="$(cat "${OUT}/${NAME}.model_dir.txt")"
+  fi
+  if [[ -z "${ckpt}" ]]; then
+    ckpt="$(python3 "${GRT_ROOT}/tools/resolve_eval_checkpoint.py" --model-dir "${model_dir}")"
+  fi
+  cd "${MODELS}"
+  echo "=== [$(date)] EVAL ${LANE} dir=${model_dir} ckpt=${ckpt} trace_cfg=${EVAL_CFG} ==="
+  CUDA_VISIBLE_DEVICES="${GPU}" python3 evaluate.py \
+    -m "${model_dir}" -p "${DATA}" -t "${EVAL_CFG}" -b "${EBATCH}" \
+    -k "${ckpt}"
+  echo "=== [$(date)] EVAL_DONE ${LANE} model_dir=${model_dir} ckpt=${ckpt} ==="
+}
+
+{
+  echo "=== [$(date)] LANE=${LANE} MODE=${MODE} TAG=${TAG} LOG=${LOG} ==="
+  case "${MODE}" in
+    train_only) run_train ;;
+    eval_only)  run_eval ;;
+    train_and_eval)
+      run_train
+      MODEL_DIR="$(cat "${OUT}/${NAME}.model_dir.txt")"
+      run_eval
+      ;;
+    *)
+      echo "Unknown MODE=${MODE}" >&2
+      exit 1
+      ;;
+  esac
+  echo "=== [$(date)] DONE ${LANE} model_dir=$(cat "${OUT}/${NAME}.model_dir.txt" 2>/dev/null || echo unknown) ==="
+} >> "${LOG}" 2>&1
+
+echo "LOG=${LOG}"
+echo "MODEL_DIR=$(cat "${OUT}/${NAME}.model_dir.txt" 2>/dev/null || true)"

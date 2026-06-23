@@ -1,0 +1,25 @@
+{
+  "tag": "paper_p90_finetune_v2_20260612_193633",
+  "all_passed": false,
+  "lanes": {
+    "R_GRT": {
+      "passed": false,
+      "error": "missing report"
+    },
+    "R_CFAR_PC": {
+      "passed": false,
+      "error": "missing report"
+    },
+    "L": {
+      "protocol": "paper_p90_finetune_v2",
+      "lane": "L",
+      "tag": "paper_p90_finetune_v2_20260612_193633",
+      "passed": true,
+      "pooled_miou": 0.4946279525756836,
+      "pooled_acc": 0.6020761132240295,
+      "model_dir": "/home/nas/polin/cmu-berlin/MSCV-Capstone/GRT/experiments/results/f2_l_e1_paper_p90_finetune_v2_20260612_193633/version_1",
+      "checkpoint": "last.ckpt",
+      "threshold_miou": 0.35
+    }
+  }
+}
