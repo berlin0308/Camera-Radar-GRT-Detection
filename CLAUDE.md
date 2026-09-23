@@ -1,0 +1,97 @@
+# CLAUDE.md — MSCV Capstone Part II (Fall 2026)
+
+GRT radar fusion for adverse driving. Owner: Po-Lin Chen (3–6 h/week; coding is delegated to Claude Code).
+Source of truth: this file + `docs/plan.md` (mirrors Notion "Fall 26 Plan"). `docs/handoff.md` is historical.
+Po-Lin may write in Chinese; reply in his language, but write everything in the repo or Notion in English.
+
+## Goal
+Two-sentence claim, on GRT's I/Q-1M dataset (raw TI AWR1843 radar + LiDAR + fisheye camera; GT = clean single-frame LiDAR):
+- **C+R is best**: camera + radar beats either alone when there is no LiDAR.
+- **C+L+R is most robust**: best worst case when LiDAR fails.
+
+Task: BEV occupancy, metric: Chamfer distance in metres (GRT's definitions), all models cropped to the common FOV and ≤ 22.4 m.
+Deliverables: Tables 0–4 + Figure B (see `docs/plan.md`), poster / video / website by 12/7.
+
+## Non-goals
+No own training dataset · no 3D bbox detection · no in-vehicle mounting or radar config changes · no new SDG long-tail
+scenarios or VLM filtering · no training GRT from scratch · no fusion architecture novelty (no adaptive / uncertainty-aware
+fusion; feature-level fusion is stretch only) · no rain-intensity sensitivity curve · no C+L+R clean numbers as a claim.
+
+## Rules (do not break)
+1. **LiDAR oracle rule.** L and C+L+R are near-oracle on clean and night rows → reference only. They count as claims only in rain / snow / beam-dropout / full-dropout rows.
+2. **Split by sequence (trace), never by frame.** Use GRT's trace splits in `GRT/nrdk/grt/config/traces/*.yaml`.
+3. **Metric definitions come from GRT's code** (`GRT/nrdk/src/nrdk/metrics/pointcloud.py`, `objectives/occupancy.py`). Note: nrdk Chamfer is in *grid units*; convert to metres explicitly and document how.
+4. **Honest radar augmentation.** Record radar degradation parameters + sources in `docs/experiments.md`. Augmented-night R = clean by construction; label it so.
+5. **CP boundary (academic integrity).** Do NOT write code for Po-Lin's 15-663 CP project (`cp-radar-imaging/`, or a classical radar FFT → 3D imaging chain meant for CP) unless he confirms the CP AI-tool policy allows it. Never copy GRT / red-rover / TI SDK processing code into the CP repo. Capstone code is fine.
+6. **Notion safety.** Add rows, tick checkboxes, targeted edits: OK. Deleting pages/databases or rewriting whole pages: ask first.
+7. **Compute / storage.** Before anything > ~1 GPU-hour or > ~100 GB download: state the estimate and wait for OK.
+8. Commit / push only when Po-Lin asks.
+9. **Long jobs run detached.** Po-Lin turns his computer off. Launch downloads / eval / training in a named tmux session on the server with a log file, make them resumable, and tell him the session name + log path. At the start of every session: `tmux ls` and check logs first.
+
+## Layout
+```
+MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git — Fall work on branch `fall26` (Spring = `master`)
+├── CLAUDE.md
+├── docs/plan.md, experiments.md, handoff.md
+├── augment/     camera (Cosmos / physics), lidar weather + dropout, radar_degrade.py
+├── bev/         grt_to_bev, camera_to_bev, lidar_to_bev
+├── fusion/      small 2D CNN head + modality-dropout training
+├── eval/        chamfer_eval, make_tables (Tables 0–4)
+├── realworld/   red-rover capture notes + inference
+├── configs/
+├── data -> /home/nas/Personal/Berlin/data        (symlink, gitignored)
+│     ├── iq1m/               I/Q-1M traces (roverd format)
+│     └── iq1m-checkpoints/   OSN checkpoints: base (3D occ), occ2d (BEV), semseg, vel
+├── GRT/nrdk/    submodule RadarML/nrdk @682b4fb — the GRT code (GRT/nrdk/grt = reference impl). Don't edit; don't add a second copy.
+└── Spring (leave untouched): Cosmos-Drive-Dreams/, OpenPCDet/, GRT/{models,scripts,tools,experiments}, visualize/, carla-examples/
+```
+New Fall folders are created when their first code lands.
+
+## Environment
+- Server: 4× RTX A6000 48 GB, driver CUDA 13.2. NAS `/home/nas` (~36 TB free). System Python 3.12.3.
+- `uv` at `~/.local/bin/uv`. GRT venv lives **outside** the submodule: `/home/nas/Personal/Berlin/envs/grt` (torch 2.9.1 from `GRT/nrdk/grt/uv.lock`).
+- Verified 2026-09-23: torch 2.9.1+cu128 sees all 4 GPUs; `nrdk`, `roverd`, `xwr` import.
+- `rclone` v1.75.1 at `~/.local/bin/rclone`; config goes in `~/.config/rclone/rclone.conf`.
+- I/Q-1M download needs OSN keys in an rclone remote `osn-ro` (endpoint `https://uri.osn.mghpcc.org`, bucket `cmu-wiselab-iq1m`). See https://radarml.github.io/red-rover/iq1m/osn/.
+
+## Common commands
+```bash
+# Activate GRT env (or prefix with the env's python)
+export UV_PROJECT_ENVIRONMENT=/home/nas/Personal/Berlin/envs/grt
+cd GRT/nrdk/grt && ~/.local/bin/uv run --frozen python evaluate.py --help
+
+# Download (always check size first; >100 GB needs Po-Lin's OK)
+rclone size osn-ro:/cmu-wiselab-iq1m/data/outdoor/fifth
+bash scripts/download_iq1m_outdoor_test.sh            # 3 outdoor test traces incl. camera (resumable)
+
+# GRT official eval (writes data/results/grt_eval/<ckpt>/<trace>/metrics.npz)
+eval/run_grt_eval.sh base 1 60 outdoor/fifth           # <ckpt> <gpu> <timeout_min> <trace...>
+```
+Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/iq1m` (or hydra `meta.dataset=...` for train.py) instead of symlinking inside the submodule.
+
+## Known facts (from Session 1 inventory, 2026-09-23)
+- I/Q-1M splits are `indoor`, `outdoor` (handheld, ~1.2 TB) and `bike` (~1.05 TB); full dataset 3.2 TB. Outdoor test traces: `fifth`, `shadyside.central`, `shadyside.west`.
+- GRT ships an `occ2d` (BEV) checkpoint — no need to collapse 3D occupancy. Downloaded (weights + configs + official per-trace `eval/*/metrics.npz` + only the best `.ckpt` named in `checkpoints.yaml`) to `data/iq1m-checkpoints/{base,occ2d}/small`.
+- **Chamfer units.** nrdk Chamfer = (mean d1 + mean d2)/2 in *grid units*; `on_empty=64`. 3D (`base`): unit = 3D range bin = 4 × radar range res (paper: 8.7 cm outdoor/bike, 4.4 cm indoor → 34.8 cm outdoor bin). 2D (`occ2d`): unit = native radar range bin (8.7 cm outdoor). Verify range res from each trace's `radar/radar.json`.
+- **Official outdoor-test eval** (authors' metrics.npz, 132,187 frames): 3D chamfer mean 1.815 / median 1.772 bins (≈ 0.63 m); 2D chamfer mean 12.32 / median 8.92 bins (≈ 1.07 / 0.78 m), heavy-tailed (p99 62, max 315). Paper text: "3D chamfer 4.9 range bins ≈ 1.6 m outdoors" and Table 5 BEV 0.98 m (geometric mean) — the 3D paper number does NOT match the released eval files yet; unresolved.
+- Outdoor test trace sizes: fifth 35.2 / 58.8 GiB, shadyside.central 40.4 / 65.7, shadyside.west 31.6 / 55.3 (radar+lidar-rng only / +camera video). Full outdoor split: 622 GiB without camera, 996 GiB with. `lidar/nir`, `lidar/rfl` are single files: exclude with `--exclude lidar/nir --exclude lidar/rfl --exclude lidar/nir_i --exclude lidar/rfl_i`; camera = `--exclude _camera/video.avi`.
+- **Reproduction works (2026-09-24):** our `base` eval on outdoor/fifth matches the authors' metrics.npz exactly (mean 1.7013 bins). ~12 min/trace on one A6000.
+- **nrdk bug:** `Occupancy2D.render` carries the 3D type hint, so `occ2d` eval crashes under jaxtyping. Workaround: run with `JAXTYPING_DISABLE=1` (don't edit the submodule).
+- **Metric-definition fork:** pinned nrdk @682b4fb = 3D Chamfer on first-return depth map (matches released eval files); upstream `main` 992c384 (2026-09-14, 89 files changed) = Chamfer on full occupancy point cloud + swapped height/depth axes. Paper's "4.9 bins ≈ 1.6 m" probably uses the new definition. **Decided 2026-09-24 (Po-Lin): use the pinned definition for all tables; do not bump the submodule.**
+- Spring GRT work (`GRT/experiments/results/`) is **BEV semantic segmentation mIoU on the bike split**, not Chamfer; its "R_GRT" runs did not load pretrained GRT weights (legacy `GRT/models/grt` is architecture-incompatible with nrdk checkpoints). Don't reuse those numbers for Fall tables.
+- Spring's data / checkpoints / rclone config lived under `/home/nas/polin/...` (another machine); all links there are broken here.
+- Reusable: `GRT/nrdk/src/nrdk/vis/voxels.py` (polar → BEV), Cosmos `Cosmos-Drive-Dreams/scripts/run_env_inference_from_manifest.py` (depth + edge conditioned, takes arbitrary mp4; untested on I/Q-1M).
+- No fisheye undistortion or metric mono-depth code exists yet.
+
+## Update protocol
+- After each experiment: append to `docs/experiments.md` and add a row to Notion **Experiments Log** (data source `collection://1b06d95e-136d-4643-b003-89861ec565b9`; columns Experiment, Date, Table, Condition, Modality, BEV Chamfer (m), Commit, Takeaway).
+- Real-world captures: Notion **Real-world Captures** (`collection://5b07abb3-a30a-4256-b4b7-ad64b7b9563a`).
+- Plan changes: edit `docs/plan.md` (add a changelog line) + targeted edit of Notion Fall 26 Plan (https://app.notion.com/p/3e3503add8a68161a1a3cf75478cef08).
+- Milestones: tick checkboxes under `## Milestones` on the Capstone page (https://app.notion.com/p/adb503add8a682ce940d8180d1563f00).
+- Reports to Po-Lin are short: what I found · what I changed · numbers · the one decision needed · next step.
+
+## Current status
+- 2026-09-24: **Table 0 done** (10/12 milestone ticked in Notion). GRT `base` + `occ2d` reproduce the authors' released eval exactly on all 3 outdoor test traces (132,187 frames). R clean BEV baseline = 1.076 m mean / 0.779 m median (full ±90° grid). Results in `data/results/grt_eval/`, details in `docs/experiments.md`.
+- Data on disk: 3 outdoor test traces incl. camera (181 GB) + `base`/`occ2d` checkpoints. No train traces yet (needed for fusion training later; full outdoor ≈ 1 TB with camera — ask before downloading).
+- Next (after 9/28 kick-off): define the common camera/radar FOV crop and recompute the R baseline; camera baseline (fisheye undistort → Depth Anything V2 metric → BEV); LiDAR → BEV; Cosmos trial on one I/Q-1M clip.
+- Milestones: 10/12 Table 0 ✅ · 10/26 augmented split + Cosmos go/no-go · 11/9 baselines + rig stop-rule · 11/23 Tables 1–4 · 12/7 final.
