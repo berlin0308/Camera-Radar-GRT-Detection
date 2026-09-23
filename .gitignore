@@ -6,6 +6,7 @@ build/
 
 # ============ Data & large assets ============
 data/
+/data
 K-Radar/
 3rd_tools/
 checkpoints/
