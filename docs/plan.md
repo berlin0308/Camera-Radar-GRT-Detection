@@ -2,9 +2,10 @@
 
 Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a68161a1a3cf75478cef08). Keep both in sync: edit here with a changelog line, then make a targeted edit in Notion.
 
-> Status: Draft · Last updated: 2026-09-23
+> Status: Draft · Last updated: 2026-09-24
 
 ## Changelog
+- 2026-09-24 — Decided (Po-Lin): Chamfer definition = nrdk pinned @682b4fb (3D Chamfer on first-return depth map; matches the authors' released eval files). Do not bump the nrdk submodule. Upstream `main` (992c384) uses a full-occupancy Chamfer that likely explains the paper's "4.9 bins ≈ 1.6 m"; mention to Matt at kick-off. Table 0 smoke test reproduced the released eval exactly (outdoor/fifth 1.7013 bins = 0.595 m).
 - 2026-09-23 — Created from Notion (as of 2026-09-22). Resolved: server GPU/storage, repo location + layout, GRT BEV checkpoint exists (`occ2d`). Added facts from the Session 1 repo inventory (see "Session 1 findings").
 
 ## Problem
@@ -121,7 +122,7 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - `[Open]` Which camera baseline model (default: Depth Anything V2 metric outdoor; undistort fisheye first)
 - `[Open]` Which public dataset for the sanity check: K-Radar or Coloradar
 - `[Open]` I/Q-1M OSN access keys (Spring's rclone config was on another machine)
-- `[Open]` Paper's 3D Chamfer (~1.6 m): which split, and how nrdk grid units convert to metres (paper App C.2)
+- `[Resolved 2026-09-24]` Paper's 3D Chamfer (~1.6 m) vs released eval (~0.6 m): different Chamfer definitions across nrdk versions. We use the pinned version (matches released eval files). Units: 3D bin = 4 × 0.0874 m = 0.35 m outdoor; 2D bin = 0.0874 m.
 - `[Resolved 2026-09-23]` Repo location: existing repo `git@github.com:berlin0308/MSCV-Capstone.git`; Fall code in new top-level folders (see File structure). The GRT code is the existing submodule `GRT/nrdk`.
 - `[Resolved 2026-09-23]` Server GPU and storage: 4× RTX A6000 48 GB; NAS ~36 TB free. Claude Code runs on the server; GRT env via uv at `/home/nas/Personal/Berlin/envs/grt`.
 - `[Resolved 2026-09-23]` GRT BEV checkpoint: released as `occ2d`.
@@ -161,7 +162,7 @@ Shared setup: metric is BEV occupancy Chamfer distance (m, lower is better), GT 
 ### Table 0: Sanity check (before 10/12)
 | Item | Paper | Ours | Target |
 |---|---|---|---|
-| GRT 3D occupancy Chamfer, I/Q-1M outdoor | ≈ 1.6 m | ? | Within 10% of the paper |
+| GRT 3D occupancy Chamfer, I/Q-1M outdoor | ≈ 1.6 m (new Chamfer definition); released eval files 1.815 bins ≈ 0.63 m | ? | Match the released eval files (pinned nrdk definition) |
 | GRT BEV Chamfer (our eval pipeline, `occ2d`) | Paper's if reported | ? | Establish the clean baseline |
 
 ### Table 1: Main — C+R fusion, Augmented I/Q-1M outdoor

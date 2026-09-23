@@ -75,6 +75,9 @@ Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/
 - **Chamfer units.** nrdk Chamfer = (mean d1 + mean d2)/2 in *grid units*; `on_empty=64`. 3D (`base`): unit = 3D range bin = 4 × radar range res (paper: 8.7 cm outdoor/bike, 4.4 cm indoor → 34.8 cm outdoor bin). 2D (`occ2d`): unit = native radar range bin (8.7 cm outdoor). Verify range res from each trace's `radar/radar.json`.
 - **Official outdoor-test eval** (authors' metrics.npz, 132,187 frames): 3D chamfer mean 1.815 / median 1.772 bins (≈ 0.63 m); 2D chamfer mean 12.32 / median 8.92 bins (≈ 1.07 / 0.78 m), heavy-tailed (p99 62, max 315). Paper text: "3D chamfer 4.9 range bins ≈ 1.6 m outdoors" and Table 5 BEV 0.98 m (geometric mean) — the 3D paper number does NOT match the released eval files yet; unresolved.
 - Outdoor test trace sizes: fifth 35.2 / 58.8 GiB, shadyside.central 40.4 / 65.7, shadyside.west 31.6 / 55.3 (radar+lidar-rng only / +camera video). Full outdoor split: 622 GiB without camera, 996 GiB with. `lidar/nir`, `lidar/rfl` are single files: exclude with `--exclude lidar/nir --exclude lidar/rfl --exclude lidar/nir_i --exclude lidar/rfl_i`; camera = `--exclude _camera/video.avi`.
+- **Reproduction works (2026-09-24):** our `base` eval on outdoor/fifth matches the authors' metrics.npz exactly (mean 1.7013 bins). ~12 min/trace on one A6000.
+- **nrdk bug:** `Occupancy2D.render` carries the 3D type hint, so `occ2d` eval crashes under jaxtyping. Workaround: run with `JAXTYPING_DISABLE=1` (don't edit the submodule).
+- **Metric-definition fork:** pinned nrdk @682b4fb = 3D Chamfer on first-return depth map (matches released eval files); upstream `main` 992c384 (2026-09-14, 89 files changed) = Chamfer on full occupancy point cloud + swapped height/depth axes. Paper's "4.9 bins ≈ 1.6 m" probably uses the new definition. **Decided 2026-09-24 (Po-Lin): use the pinned definition for all tables; do not bump the submodule.**
 - Spring GRT work (`GRT/experiments/results/`) is **BEV semantic segmentation mIoU on the bike split**, not Chamfer; its "R_GRT" runs did not load pretrained GRT weights (legacy `GRT/models/grt` is architecture-incompatible with nrdk checkpoints). Don't reuse those numbers for Fall tables.
 - Spring's data / checkpoints / rclone config lived under `/home/nas/polin/...` (another machine); all links there are broken here.
 - Reusable: `GRT/nrdk/src/nrdk/vis/voxels.py` (polar → BEV), Cosmos `Cosmos-Drive-Dreams/scripts/run_env_inference_from_manifest.py` (depth + edge conditioned, takes arbitrary mp4; untested on I/Q-1M).
@@ -88,11 +91,7 @@ Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/
 - Reports to Po-Lin are short: what I found · what I changed · numbers · the one decision needed · next step.
 
 ## Current status
-- 2026-09-23 (Session 1): server checked, repo inventoried, layout approved, docs created, GRT env + rclone installed, Notion plan `[Open]` items updated.
-  OSN keys configured (`~/.config/rclone/rclone.conf`, never commit). Checkpoints `base` + `occ2d` downloaded incl. the best `.ckpt` (evaluate.py loads `checkpoints/<best>`, not `weights.pth`).
-  Running detached (check first next session: `tmux ls`, logs in `data/logs/`):
-  - `iq1m-dl`: outdoor/fifth radar + lidar (35 GiB), ~10 MiB/s.
-  - `iq1m-test`: waits for `iq1m-dl`, then `scripts/download_iq1m_outdoor_test.sh` (3 outdoor test traces incl. camera, ~180 GiB total, approved). Log `dl_outdoor_test_main.log`.
-  - `table0-smoke`: waits for `iq1m-dl`, then `eval/run_grt_eval.sh base 1 60 outdoor/fifth` (60-min cap, GPU 1). Output `data/results/grt_eval/base/outdoor/fifth/metrics.npz`; compare with the authors' file frame-by-frame. If it hit the timeout (exit 124), use the tqdm rate in the log to estimate full-eval GPU time and ask Po-Lin before running > 1 GPU-hour.
-  Next: Table 0 = reproduce authors' outdoor eval files (3D mean 1.815 bins, BEV mean 12.32 bins); resolve the paper "4.9 bins ≈ 1.6 m" mismatch; log to experiments.md + Notion.
-- Milestones: 10/12 Table 0 · 10/26 augmented split + Cosmos go/no-go · 11/9 baselines + rig stop-rule · 11/23 Tables 1–4 · 12/7 final.
+- 2026-09-24: **Table 0 done** (10/12 milestone ticked in Notion). GRT `base` + `occ2d` reproduce the authors' released eval exactly on all 3 outdoor test traces (132,187 frames). R clean BEV baseline = 1.076 m mean / 0.779 m median (full ±90° grid). Results in `data/results/grt_eval/`, details in `docs/experiments.md`.
+- Data on disk: 3 outdoor test traces incl. camera (181 GB) + `base`/`occ2d` checkpoints. No train traces yet (needed for fusion training later; full outdoor ≈ 1 TB with camera — ask before downloading).
+- Next (after 9/28 kick-off): define the common camera/radar FOV crop and recompute the R baseline; camera baseline (fisheye undistort → Depth Anything V2 metric → BEV); LiDAR → BEV; Cosmos trial on one I/Q-1M clip.
+- Milestones: 10/12 Table 0 ✅ · 10/26 augmented split + Cosmos go/no-go · 11/9 baselines + rig stop-rule · 11/23 Tables 1–4 · 12/7 final.
