@@ -1,6 +1,6 @@
 # Implementation Plan — after Table 0 (Fall 26 Capstone)
 
-> Status: Draft (grilled 9/24) · Last updated: 2026-09-24
+> Status: In progress (grilled 9/24) · Last updated: 2026-09-24
 
 ## Problem
 Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌跡上完全重現作者的 eval，R 的 clean BEV baseline = 1.076 m mean / 0.779 m median。
@@ -92,16 +92,16 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 | Cosmos 試跑 1 段影片 | 未知，先量 | ✅ |
 
 ## Assumptions
-- I/Q-1M 有 camera intrinsics 和 camera↔radar/LiDAR extrinsics，而且三個感測器時間同步（plan A9，還沒驗證）。
+- 相機 calibration 可以在 10/5 前拿到：向 Matt / Tianshu 要，或用 `lidar/rfl` 自我標定約 1 週（I/Q-1M 本身沒有，9/24 已確認）。時間同步已確認可用（~14 ms）。
 - Depth Anything V2 metric outdoor 在 undistorted 魚眼畫面上的尺度誤差夠小，C 的 Chamfer 在 clean 時比 R 差但同一個量級。
 - 每個 fold 約 19 萬 frames（每 4 frame 取 1 約 5 萬）足夠訓練一個小 fusion head。
 - bike 軌跡的相機 calibration / FOV 和 outdoor 一樣（同一台 rig，只是裝在腳踏車上），待驗證。
-- 相機的水平 FOV 小於 radar 的 ±90°，所以 FOV mask 會讓 R baseline 數字改變（可能變好，因為去掉邊緣最不準的 azimuth）。
+- 相機的水平 FOV（依規格推算約 83–85°）遠小於 radar 的 ±90°，所以 FOV mask 會讓 R baseline 數字明顯改變。
 - 下載速度維持 4–10 MiB/s。
 - Matt 在 9/28 會給 radar 天氣模型的方向。
 
 ## Risks & open questions
-- `[風險]` **沒有相機 calibration。** C 整條線卡住。緩解：第一件事就查；沒有的話用 LiDAR 投影到影像估 extrinsics（有 LiDAR range image，可做）。
+- `[風險→已確認 9/24]` **I/Q-1M 沒有公開相機 calibration**（資料、nrdk/roverd code、red-rover 文件都查過，見 `docs/calibration.md`）。緩解：9/28 先問 Matt / Tianshu；沒有就用 `lidar/rfl` 反射率影像對相機做自我標定（約 1 週）。依規格推算相機水平 FOV 約 83–85°，只涵蓋 radar ±90° 的一半不到。
 - `[風險]` **Depth Anything 的 metric scale 在魚眼 + 手持視角下偏差大。** 緩解：先 1 條軌跡驗證；必要時用每條軌跡一個 global scale 對 LiDAR 做 median scaling，並在 poster 註明（這會讓 C 看起來比實際好，要誠實標記）。
 - `[風險]` **LiDAR weather sim 需要 intensity。** 緩解：補下載 `lidar/rfl`（小）；如果方法不相容於 Ouster range image，退回簡化版（距離相關 dropout + 近距離 clutter 點），並記錄參數。
 - `[風險]` **Fusion 學會抄 LiDAR / 被夜間相機拖垮。** 緩解：modality dropout + 訓練資料含 night；每次訓練後先看兩個 sanity check：LiDAR-dropout 列 C+L+R ≈ C+R、night 列 C+R ≤ R。
@@ -136,7 +136,8 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 ### 1. Steps
 | # | 要做什麼 | 產出 | 誰 | 大概時間 |
 |---|---------|------|----|---------|
-| 1 | 查 I/Q-1M 的 camera intrinsics / extrinsics / 時間同步；讀出相機水平 FOV | calibration 筆記 + FOV 數字 | Claude Code | 9/25–9/27 |
+| 1 | ✅ 9/24 查完：沒有公開 calibration；時間同步 OK（~14 ms）；HFOV 估計 83–85°；LiDAR 全景圖和相機左右方向相反，要先確認 | `docs/calibration.md` | Claude Code | 9/24 |
+| 1b | 若 9/28 拿不到 calibration：用 `lidar/rfl` ↔ 相機自我標定 → `configs/calibration/red_rover.yaml` + `configs/fov.yaml` | calibration 檔 | Claude Code | 9/28–10/5 |
 | 2 | 背景下載 bike 4 條 test 軌跡（151 GiB）+ 7 條軌跡的 `lidar/rfl`；在 bike 上跑 GRT eval 驗證對上作者 | bike 資料 + 驗證 | Claude Code | 9/25–9/29 |
 | 3 | Kick-off：scope、radar 天氣模型、Chamfer 定義差異、借 rig | 會議紀錄（Notion） | Po-Lin | 9/28 |
 | 4 | 把「C+R 不比 R 差」和「rain/snow 標明模擬」的主張調整告訴 Matt | 會議紀錄 | Po-Lin | 9/28 |
@@ -270,3 +271,4 @@ gantt
 ## Changelog
 - 2026-09-24 — 初版。決定：先下載 6 條訓練軌跡子集；相機 augmentation 走 physics 保底 + Cosmos 限時試；所有 BEV 用 GRT 原生 polar 網格。
 - 2026-09-24 — grill-me 後修訂：不下載 GRT 訓練軌跡（in-sample 洩漏）；fusion 改用 GRT 沒看過的 7 條 test 軌跡（outdoor 3 + bike 4），按 5 個地點做 5-fold；加入 bike test 下載（151 GiB）與 bike 上的 GRT 驗證；clean 主張降級為「C+R 不比 R 差」；rain/snow 維持模擬並明確標示；headline 等結果再定（風險已記錄）。
+- 2026-09-24 — Step 1 完成：I/Q-1M 沒有相機 calibration（新增 Step 1b 自我標定）；HFOV 估計 83–85°；Step 2 bike 下載 + GRT eval 已在背景執行。
