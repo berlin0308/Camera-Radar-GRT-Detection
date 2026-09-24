@@ -1,6 +1,6 @@
 # Implementation Plan — after Table 0 (Fall 26 Capstone)
 
-> Status: Draft (grilled 9/24) · Last updated: 2026-09-24
+> Status: In progress (grilled 9/24) · Last updated: 2026-09-24
 
 ## Problem
 Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌跡上完全重現作者的 eval，R 的 clean BEV baseline = 1.076 m mean / 0.779 m median。
@@ -8,7 +8,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 剩下 ~10 週、Po-Lin 每週 3–6 小時，而且 11/30–12/7 不能再跑新實驗。這份計劃把 `docs/plan.md` 的 Step 5–12 拆成可以照順序執行的工作，並標出每個需要 Po-Lin 決定或批准的點。
 
 ## Goals
-1. **10/26：** augmented test split 完成（camera night/rain/snow、LiDAR rain/snow/beam dropout/full dropout、radar rain/snow），一個指令可重現；Cosmos go/no-go 有結論。
+1. **10/26：** augmented test split 完成（camera night/rain/snow、LiDAR rain/snow/sector occlusion/full dropout、radar rain/snow），一個指令可重現；Cosmos go/no-go 有結論。
 2. **11/9：** Table 1 / Table 3 的單一感測器欄位（C、R、L）全部有數字，同一套 eval code、同一個 FOV crop。
 3. **11/23：** fusion head 訓練完成，Tables 1–3 填滿；Table 4 有至少一次真實夜間拍攝的數字（或觸發 stop rule 改成 lab demo）。
 4. **12/7：** poster / video / website 用的 Figure B 和表格都能從 repo 一鍵產生。
@@ -32,7 +32,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 - 共同 FOV 定義 + R baseline 重算
 - C baseline：fisheye undistort → Depth Anything V2 metric (outdoor) → 3D 點 → polar BEV
 - L：single-frame LiDAR → polar BEV（用 nrdk `lidar2d` 同一套轉換，clean L = GT）
-- Augmentation：camera（physics 保底 + Cosmos 限時試）、LiDAR（rain/snow scattering、beam dropout、full dropout）、radar（rain/snow，參數等 Matt）
+- Augmentation：camera（physics 保底 + Cosmos 限時試）、LiDAR（rain/snow scattering、sector occlusion、full dropout）、radar（rain/snow，參數等 Matt）
 - Fusion head：polar BEV 上的小 2D CNN，modality dropout，一個 model 同時產出 C+R 和 C+L+R
 - `eval/`：統一的 Chamfer eval（mean + median）、`make_tables.py` 產生 Tables 0–4、Figure B
 - 真實拍攝的 inference pipeline（red-rover 資料是同一個 roverd 格式）
@@ -57,7 +57,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 ### C. Augmented split（7 條 held-out 軌跡：outdoor 3 + bike 4）
 - **Camera（physics 保底）：** night = 降曝光 + gamma + Poisson/read noise + 模糊；rain/snow = Koschmieder attenuation + airlight（用 C 的 depth 當距離）+ 雨絲/雪點 overlay。參數寫進 `configs/aug/*.yaml` 和 `docs/experiments.md`。
 - **Camera（Cosmos 限時試，≤ 1 週）：** 用 Spring 的 `run_env_inference_from_manifest.py`（depth + edge ControlNet），拿 1 段 I/Q-1M 影片試 night/rain。10/26 看三件事：VRAM / 速度、魚眼畫面品質、幾何有沒有被改動（改了 depth 就不能當同一個 GT）。不過關就只用 physics。
-- **LiDAR：** beam dropout（保留 1/2、1/4 beams）、full dropout（空輸入）；rain/snow 用 Hahner et al. 的 fog / snowfall simulation 的方法。`[風險]` 那些方法需要 intensity，我們下載時排除了 `lidar/rfl`，需要補下載 rfl（每條約 1.7 GB）。
+- **LiDAR：** 扇區遮擋（一個方位角扇區完全沒有回波，30° / 60°，模擬泥巴或灰塵蓋住感測器；9/24 取代 beam dropout，因為 beam dropout ×4 下 L 仍只有 0.12 m）、full dropout（空輸入）；rain/snow 用 Hahner et al. 的 fog / snowfall simulation 的方法。`[風險]` 那些方法需要 intensity，我們下載時排除了 `lidar/rfl`，需要補下載 rfl（每條約 1.7 GB）。
 - **Radar：** night = no-op（by construction，表格標註）。rain/snow 在 raw IQ 或 range-Doppler 上加 two-way attenuation（例如 ITU-R P.838 的 77 GHz specific attenuation）+ 雨滴 backscatter clutter / noise floor 提升。方法和參數等 9/28 Matt 建議後定，所有數值和出處寫進 `docs/experiments.md`。
 
 ### D. Fusion head
@@ -68,7 +68,8 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 - Eval：同一個 model，mask 掉 L = C+R；全開 = C+L+R。
 - 資料：只用 GRT **沒看過**的 7 條 test 軌跡（outdoor 3 條 + bike 4 條，約 24 萬 frames），**按地點做 5-fold**：fifth / shadyside.central / shadyside.west / edgewood（.back + .out）/ ptbreeze（.back + .out）。同一地點的來回兩趟一定放在同一個 fold。每個 fold 用其他 4 個地點訓練、在留下的地點測試；表格數字 = 各 fold 的測試結果合併。outdoor 和 bike 分開報。
 - R logits 和 C BEV **先預算好存檔**（每 4 frame 取 1 frame 用於訓練），訓練時只讀 polar tensor，所以訓練本身很便宜；5 個 fold 各訓練一次。
-- `[需先試]` 一次訓練要多久（預估 < 2 GPU-hour）。
+- 已實測（9/25 pilot）：20k 步每個 fold 92 分鐘；validation 在約 8k 步就停止下降，預設改成 8k 步（每個 fold 約 0.9 GPU-hour，5 folds 約 4.5 GPU-hour）。
+- **感測器健康檢查（9/25 決定）：** LiDAR 某一幀完全沒有回波，就把 L 標成不在。沒有這條規則時，全掉光的 L 讓 fusion 比 R 差 24%。
 
 ### E. Tables 與圖
 - `eval/make_tables.py` 讀 `data/results/**/metrics.npz`，輸出 Tables 0–4 的 markdown（貼進 poster / Notion）和 Table 2 的 Δ%。
@@ -88,22 +89,22 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 | C baseline 7 條軌跡（Depth Anything V2，~24 萬 frames） | ~4–5 GPU-hour | ✅ |
 | C 在 night/rain/snow × 7 條軌跡 | ~12–15 GPU-hour | ✅ |
 | R 在 rain/snow × 7 條軌跡 | ~2–3 GPU-hour | ✅ |
-| Fusion head 訓練（5 folds × 每次） | 每 fold < 2 GPU-hour（待試） | ✅ |
+| Fusion head 訓練（5 folds × 每次） | 每 fold 約 0.9 GPU-hour（8k 步，含測試）；5 folds 約 4.5 GPU-hour | ✅ |
 | Cosmos 試跑 1 段影片 | 未知，先量 | ✅ |
 
 ## Assumptions
-- I/Q-1M 有 camera intrinsics 和 camera↔radar/LiDAR extrinsics，而且三個感測器時間同步（plan A9，還沒驗證）。
+- 相機 calibration 可以在 10/5 前拿到：向 Matt / Tianshu 要，或用 `lidar/rfl` 自我標定約 1 週（I/Q-1M 本身沒有，9/24 已確認）。時間同步已確認可用（~14 ms）。
 - Depth Anything V2 metric outdoor 在 undistorted 魚眼畫面上的尺度誤差夠小，C 的 Chamfer 在 clean 時比 R 差但同一個量級。
 - 每個 fold 約 19 萬 frames（每 4 frame 取 1 約 5 萬）足夠訓練一個小 fusion head。
 - bike 軌跡的相機 calibration / FOV 和 outdoor 一樣（同一台 rig，只是裝在腳踏車上），待驗證。
-- 相機的水平 FOV 小於 radar 的 ±90°，所以 FOV mask 會讓 R baseline 數字改變（可能變好，因為去掉邊緣最不準的 azimuth）。
+- 相機的水平 FOV（依規格推算約 83–85°）遠小於 radar 的 ±90°，所以 FOV mask 會讓 R baseline 數字明顯改變。
 - 下載速度維持 4–10 MiB/s。
 - Matt 在 9/28 會給 radar 天氣模型的方向。
 
 ## Risks & open questions
-- `[風險]` **沒有相機 calibration。** C 整條線卡住。緩解：第一件事就查；沒有的話用 LiDAR 投影到影像估 extrinsics（有 LiDAR range image，可做）。
+- `[風險→已確認 9/24]` **I/Q-1M 沒有公開相機 calibration**（資料、nrdk/roverd code、red-rover 文件都查過，見 `docs/calibration.md`）。緩解：9/28 先問 Matt / Tianshu；沒有就用 `lidar/rfl` 反射率影像對相機做自我標定（約 1 週）。依規格推算相機水平 FOV 約 83–85°，只涵蓋 radar ±90° 的一半不到。
 - `[風險]` **Depth Anything 的 metric scale 在魚眼 + 手持視角下偏差大。** 緩解：先 1 條軌跡驗證；必要時用每條軌跡一個 global scale 對 LiDAR 做 median scaling，並在 poster 註明（這會讓 C 看起來比實際好，要誠實標記）。
-- `[風險]` **LiDAR weather sim 需要 intensity。** 緩解：補下載 `lidar/rfl`（小）；如果方法不相容於 Ouster range image，退回簡化版（距離相關 dropout + 近距離 clutter 點），並記錄參數。
+- `[風險]` **LiDAR weather sim 需要 intensity。** 緩解：`lidar/rfl` 已於 9/24 補下載完成（7 條軌跡）；如果方法不相容於 Ouster range image，退回簡化版（距離相關 dropout + 近距離 clutter 點），並記錄參數。
 - `[風險]` **Fusion 學會抄 LiDAR / 被夜間相機拖垮。** 緩解：modality dropout + 訓練資料含 night；每次訓練後先看兩個 sanity check：LiDAR-dropout 列 C+L+R ≈ C+R、night 列 C+R ≤ R。
 - `[風險]` **BEV Chamfer 長尾（empty map = 64 bins）主導平均值。** 緩解：所有表格同時報 mean / median；在 poster 說明。
 - `[風險]` **Cosmos 改動場景幾何。** 改了就不能和 clean GT 配對 → 直接 no-go。
@@ -136,7 +137,8 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 ### 1. Steps
 | # | 要做什麼 | 產出 | 誰 | 大概時間 |
 |---|---------|------|----|---------|
-| 1 | 查 I/Q-1M 的 camera intrinsics / extrinsics / 時間同步；讀出相機水平 FOV | calibration 筆記 + FOV 數字 | Claude Code | 9/25–9/27 |
+| 1 | ✅ 9/24 查完：沒有公開 calibration；時間同步 OK（~14 ms）；HFOV 估計 83–85°；LiDAR 全景圖和相機左右方向相反，要先確認 | `docs/calibration.md` | Claude Code | 9/24 |
+| 1b | 若 9/28 拿不到 calibration：用 `lidar/rfl` ↔ 相機自我標定 → `configs/calibration/red_rover.yaml` + `configs/fov.yaml` | calibration 檔 | Claude Code | 9/28–10/5 |
 | 2 | 背景下載 bike 4 條 test 軌跡（151 GiB）+ 7 條軌跡的 `lidar/rfl`；在 bike 上跑 GRT eval 驗證對上作者 | bike 資料 + 驗證 | Claude Code | 9/25–9/29 |
 | 3 | Kick-off：scope、radar 天氣模型、Chamfer 定義差異、借 rig | 會議紀錄（Notion） | Po-Lin | 9/28 |
 | 4 | 把「C+R 不比 R 差」和「rain/snow 標明模擬」的主張調整告訴 Matt | 會議紀錄 | Po-Lin | 9/28 |
@@ -180,7 +182,7 @@ MSCV-Capstone/
 ├── augment/
 │   ├── camera_physics.py        # night / rain / snow（保底）
 │   ├── camera_cosmos.py         # 限時試；10/26 決定去留
-│   ├── lidar_corrupt.py         # beam dropout, full dropout
+│   ├── lidar_corrupt.py         # sector occlusion, full dropout (beam dropout kept as reference)
 │   ├── lidar_weather.py         # rain / snow scattering
 │   └── radar_degrade.py         # rain / snow（參數等 Matt）
 ├── fusion/
@@ -270,3 +272,6 @@ gantt
 ## Changelog
 - 2026-09-24 — 初版。決定：先下載 6 條訓練軌跡子集；相機 augmentation 走 physics 保底 + Cosmos 限時試；所有 BEV 用 GRT 原生 polar 網格。
 - 2026-09-24 — grill-me 後修訂：不下載 GRT 訓練軌跡（in-sample 洩漏）；fusion 改用 GRT 沒看過的 7 條 test 軌跡（outdoor 3 + bike 4），按 5 個地點做 5-fold；加入 bike test 下載（151 GiB）與 bike 上的 GRT 驗證；clean 主張降級為「C+R 不比 R 差」；rain/snow 維持模擬並明確標示；headline 等結果再定（風險已記錄）。
+- 2026-09-24 — Step 1 完成：I/Q-1M 沒有相機 calibration（新增 Step 1b 自我標定）；HFOV 估計 83–85°；Step 2 bike 下載 + GRT eval 已在背景執行。
+- 2026-09-24 — 統一的 eval 驗證通過（R 對上作者 ≤ 0.008%，bike 也對上）；Table 3 的部分失效列改用扇區遮擋（beam dropout 太弱）。
+- 2026-09-25 — Fusion pilot（R+L，fold fifth）：遮擋 60° 時 LR 0.698 m，L 1.848 m、R 1.145 m；LiDAR 全掉光時加入感測器健康檢查（→ 1.179 m，只比 R 差 3%）；訓練步數改成 8k。剩下 4 個 fold 等 C 接上後再跑。

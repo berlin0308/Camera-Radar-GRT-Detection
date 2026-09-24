@@ -1,0 +1,35 @@
+# BEV late-fusion head (one training run = one fold of configs/fusion/folds.yaml).
+#
+# Each scenario names the cache variant each modality reads:
+#   radar  -> data/cache/radar_bev/<variant>/<trace>/prob.npy   (bev/grt_to_bev.py)
+#   lidar  -> data/cache/lidar_bev/<variant>/<trace>/occ.npy    (bev/export_lidar_bev.py)
+#   camera -> data/cache/camera_bev/<variant>/<trace>/occ.npy   (bev/camera_to_bev.py, not yet built)
+# GT is always data/cache/lidar_bev/clean. A scenario is skipped while its radar / LiDAR cache is
+# missing; a missing *clean* camera cache means "camera absent" (so R+L can be trained before C
+# exists), while a scenario needing a degraded camera variant is skipped until that cache exists.
+cache: /home/nas/Personal/Berlin/data/cache
+scenarios:
+  clean:         {radar: clean, lidar: clean,        camera: clean}
+  night:         {radar: clean, lidar: clean,        camera: night}   # radar / LiDAR unaffected by light
+  rain:          {radar: rain,  lidar: rain,         camera: rain}
+  snow:          {radar: snow,  lidar: snow,         camera: snow}
+  sector30:      {radar: clean, lidar: sector30,     camera: clean}
+  sector60:      {radar: clean, lidar: sector60,     camera: clean}
+  lidar_dropout: {radar: clean, lidar: full_dropout, camera: clean}
+
+# Probability of removing a modality for a training sample (its present-flag channel goes to 0).
+# LiDAR is dropped often so the head can't just copy it (LiDAR oracle rule); radar is never dropped.
+modality_dropout: {lidar: 0.5, camera: 0.3}
+
+model: {base_channels: 16, depth: 4}
+
+train:
+  steps: 8000         # 9/25: pilot val loss plateaued by ~8k of 20k steps
+  batch: 16
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  val_every: 1000
+  val_frames: 2000     # validation subset size (fixed, stride-sampled)
+  patience: 5          # early stop after this many validations without improvement
+  workers: 8
+  seed: 0

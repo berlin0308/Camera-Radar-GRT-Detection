@@ -1,0 +1,6 @@
+# Common camera ∩ radar horizontal FOV, in BEV azimuth degrees (nrdk grid: -90..90, 1024 columns).
+# PROVISIONAL: from the lens spec (Olympus 9 mm fisheye on a 13.06 mm-wide sensor → HFOV ≈ 83–85°),
+# see docs/calibration.md. Replace with the measured value after calibration, then re-run every eval.
+az_min: -42.0
+az_max: 42.0
+status: provisional

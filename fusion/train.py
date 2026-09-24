@@ -1,0 +1,249 @@
+"""Train one fold of the BEV fusion head, then predict + score the held-out location.
+
+Loss and metric are GRT's own `nrdk.objectives.Occupancy2D` (range-weighted BCE 0.9 + Dice 0.1;
+PolarChamfer2D), so fusion numbers are directly comparable with R / L from eval/chamfer_eval.py.
+
+For every available scenario the held-out location is predicted twice with the same model:
+  all modalities present (e.g. CLR), and with LiDAR removed (e.g. CR) — Tables 1 and 3.
+Predictions: data/cache/fusion_bev/<run>/<scenario>/<mode>/<trace>/{occ,ts}.npy
+Scores:      data/results/chamfer/fusion_<run>_<scenario>_<mode>/<trace>/metrics.npz (+ summary)
+Run dir:     data/results/fusion/<run>/fold_<location>/{best.pt,log.jsonl,test_summary.json}
+
+Usage (long runs go in tmux; > 1 GPU-hour needs Po-Lin's OK):
+  python fusion/train.py --run v1 --fold fifth
+  python fusion/train.py --run smoke --fold fifth --steps 200 --val-frames 64 --test-limit 256
+  python fusion/train.py --run pilot_rl --fold fifth --predict-only --scenarios sector30 sector60
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+import yaml  # noqa: E402
+from nrdk.objectives import Occupancy2D  # noqa: E402
+from nrdk.roverd.lidar import Occupancy2DData  # noqa: E402
+from torch.utils.data import DataLoader  # noqa: E402
+
+from eval.chamfer_eval import Source, chamfer, summary  # noqa: E402
+from fusion.dataset import (  # noqa: E402
+    MODALITIES, FusionEvalSet, FusionTrainSet, Item, MemoryCache, TraceCache, available_scenarios,
+    fov_columns, split_train_val)
+from fusion.model import FusionUNet  # noqa: E402
+
+DATA = Path("/home/nas/Personal/Berlin/data")
+
+
+def objective_loss(objective, logits, target):
+    y_true = Occupancy2DData(
+        occupancy=target[:, None],
+        timestamps=torch.zeros(target.shape[0], 1, dtype=torch.float64, device=target.device))
+    loss, _ = objective(y_true, logits[:, None].float(), train=True)
+    return loss.mean()
+
+
+def gpu_input(x: torch.Tensor, device) -> torch.Tensor:
+    return x.to(device, non_blocking=True).float().div_(255.0)
+
+
+def mode_name(spec: dict, drop: frozenset) -> str:
+    return "".join(m[0].upper() for m in ("camera", "lidar", "radar")
+                   if spec[m] is not None and m not in drop)
+
+
+@torch.no_grad()
+def validate(model, objective, loader, device) -> float:
+    model.eval()
+    losses = []
+    for x, y in loader:
+        x, y = gpu_input(x, device), y.to(device, non_blocking=True)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            logits = model(x)
+        losses.append(objective_loss(objective, logits, y).item())
+    model.train()
+    return float(np.mean(losses))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--run", required=True)
+    p.add_argument("--fold", required=True, help="held-out location, e.g. fifth")
+    p.add_argument("--config", default=str(REPO / "configs/fusion/default.yaml"))
+    p.add_argument("--folds", default=str(REPO / "configs/fusion/folds.yaml"))
+    p.add_argument("--fov", default=str(REPO / "configs/fov.yaml"))
+    p.add_argument("--steps", type=int, help="override train.steps")
+    p.add_argument("--val-frames", type=int, help="override train.val_frames")
+    p.add_argument("--test-limit", type=int, help="only score the first N test frames (smoke)")
+    p.add_argument("--device", default="cuda:0")
+    p.add_argument("--predict-only", action="store_true",
+                   help="skip training; load <run dir>/best.pt and re-score the held-out location")
+    p.add_argument("--scenarios", nargs="+", help="only predict / score these scenarios")
+    args = p.parse_args()
+
+    cfg = yaml.safe_load(open(args.config))
+    folds = yaml.safe_load(open(args.folds))
+    fov_cfg = yaml.safe_load(open(args.fov))
+    tcfg = cfg["train"]
+    steps = args.steps or tcfg["steps"]
+    val_frames = args.val_frames or tcfg["val_frames"]
+    torch.manual_seed(tcfg["seed"])
+    device = torch.device(args.device)
+    cache_root = Path(cfg["cache"])
+    fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
+
+    locations = folds["locations"]
+    if args.fold not in locations:
+        raise ValueError(f"unknown fold {args.fold!r}; choose from {list(locations)}")
+    test_traces = locations[args.fold]
+    train_traces = [t for loc, ts in locations.items() if loc != args.fold for t in ts]
+    caches = {t: TraceCache(cache_root, t) for t in train_traces + test_traces}
+    scenarios = available_scenarios(caches, cfg["scenarios"])
+    if not scenarios:
+        raise RuntimeError("no scenario has all its caches yet")
+
+    train_items, val_items = [], []
+    for t in train_traces:
+        tr, va = split_train_val(caches[t], folds["train_stride"], folds["val_fraction"],
+                                 folds["val_gap_s"])
+        train_items += [Item(t, i) for i in tr]
+        val_items += [Item(t, i) for i in va]
+    val_items = val_items[::max(1, len(val_items) // val_frames)][:val_frames]
+
+    run_dir = DATA / "results/fusion" / args.run / f"fold_{args.fold}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
+                            capture_output=True, text=True).stdout.strip()
+    header = {"run": args.run, "fold": args.fold, "train_traces": train_traces,
+              "test_traces": test_traces, "scenarios": scenarios, "train_frames": len(train_items),
+              "val_frames": len(val_items), "steps": steps, "fov": fov_cfg, "config": cfg,
+              "commit": commit}
+    print(json.dumps({k: header[k] for k in
+                      ("fold", "train_frames", "val_frames", "steps")}), list(scenarios))
+    model = FusionUNet(7, **cfg["model"]).to(device)
+    objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
+    best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
+                 objective, device, run_dir, header) if not args.predict_only else None
+    predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_dir, header, best)
+
+
+def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
+          objective, device, run_dir, header) -> float:
+    log = open(run_dir / "log.jsonl", "w")
+    log.write(json.dumps({"header": header}) + "\n")
+
+    t0 = time.perf_counter()
+    memory = MemoryCache(caches, train_items, scenarios)
+    print(f"loaded {len(train_items)} training frames into RAM: {memory.nbytes / 2**30:.1f} GiB "
+          f"in {time.perf_counter() - t0:.0f}s (freed on exit)")
+    train_set = FusionTrainSet(caches, train_items, scenarios, fov, cfg["modality_dropout"],
+                               tcfg["seed"], memory=memory)
+    loader = DataLoader(train_set, batch_size=tcfg["batch"], shuffle=True, drop_last=True,
+                        num_workers=tcfg["workers"], pin_memory=True, persistent_workers=True)
+    # validation: every scenario, all modalities present (early stopping only)
+    val_loaders = [DataLoader(FusionEvalSet(caches, val_items, spec, fov), batch_size=32,
+                              num_workers=tcfg["workers"]) for spec in scenarios.values()]
+
+    opt = torch.optim.AdamW(model.parameters(), lr=tcfg["lr"], weight_decay=tcfg["weight_decay"])
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=tcfg["lr"], total_steps=steps)
+    print(f"params: {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M")
+
+    best, bad, step, start = float("inf"), 0, 0, time.perf_counter()
+    model.train()
+    while step < steps:
+        for x, y in loader:
+            x, y = gpu_input(x, device), y.to(device, non_blocking=True)
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                logits = model(x)
+            loss = objective_loss(objective, logits, y)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            sched.step()
+            step += 1
+            if step % 50 == 0:
+                log.write(json.dumps({"step": step, "loss": loss.item()}) + "\n")
+            if step % tcfg["val_every"] == 0 or step == steps:
+                val = float(np.mean([validate(model, objective, vl, device) for vl in val_loaders]))
+                rate = step / (time.perf_counter() - start)
+                print(f"step {step}/{steps} loss {loss.item():.4f} val {val:.4f} ({rate:.1f} it/s)")
+                log.write(json.dumps({"step": step, "val_loss": val}) + "\n")
+                log.flush()
+                if val < best:
+                    best, bad = val, 0
+                    torch.save(model.state_dict(), run_dir / "best.pt")
+                else:
+                    bad += 1
+                if bad >= tcfg["patience"]:
+                    step = steps
+            if step >= steps:
+                break
+    return best
+
+
+def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_dir, header,
+            best) -> None:
+    """Predict + score the held-out location for every (selected) scenario."""
+    if args.scenarios:
+        scenarios = {k: v for k, v in scenarios.items() if k in args.scenarios}
+    model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device))
+    model.eval()
+    results = {}
+    for scen, spec in scenarios.items():
+        drops = [frozenset()] + ([frozenset({"lidar"})] if spec["lidar"] is not None else [])
+        for drop in drops:
+            mode = mode_name(spec, drop)
+            name = f"fusion_{args.run}_{scen}_{mode}"
+            per_trace, pooled = {}, []
+            for t in test_traces:
+                n = len(caches[t].ts) if args.test_limit is None else min(args.test_limit,
+                                                                         len(caches[t].ts))
+                items = [Item(t, i) for i in range(n)]
+                dl = DataLoader(FusionEvalSet(caches, items, spec, fov, drop), batch_size=32,
+                                num_workers=tcfg["workers"])
+                out = DATA / "cache/fusion_bev" / args.run / scen / mode / t
+                out.mkdir(parents=True, exist_ok=True)
+                occ = np.lib.format.open_memmap(out / "occ.npy", "w+", np.uint8, (n, 1024, 32))
+                i = 0
+                with torch.no_grad():
+                    for x, _ in dl:
+                        with torch.autocast("cuda", dtype=torch.bfloat16):
+                            logits = model(gpu_input(x, device))
+                        b = logits.shape[0]
+                        occ[i:i + b] = np.packbits((logits > 0).cpu().numpy(), axis=-1)
+                        i += b
+                occ.flush()
+                np.save(out / "ts.npy", caches[t].ts[:n])
+                # score with the shared eval code (same FOV mask as R / L)
+                pred = Source(f"bev:{DATA / 'cache/fusion_bev' / args.run / scen / mode}", t)
+                gt = Source(f"bev:{DATA / 'cache/lidar_bev/clean'}", t)
+                gt.ts = gt.ts[:n]
+                bins = chamfer(pred, gt, fov, str(device), 64)
+                res = json.load(open(DATA / "iq1m" / t / "radar/radar.json"))["range_resolution"]
+                sdir = DATA / "results/chamfer" / name / t
+                sdir.mkdir(parents=True, exist_ok=True)
+                np.savez_compressed(sdir / "metrics.npz", chamfer_bins=bins,
+                                    chamfer_m=bins * res, ts=caches[t].ts[:n])
+                per_trace[t] = summary(bins, res)
+                pooled.append(bins * res)
+            pooled = np.concatenate(pooled)
+            results[f"{scen}/{mode}"] = {"traces": per_trace, "mean_m": float(pooled.mean()),
+                                         "median_m": float(np.median(pooled))}
+            print(f"TEST {args.fold} {scen:14s} {mode:4s} mean {pooled.mean():.3f} m "
+                  f"median {np.median(pooled):.3f} m")
+    summary_path = run_dir / "test_summary.json"
+    old = json.load(open(summary_path)) if summary_path.exists() else {}
+    merged = old.get("test", {}) | results  # predict-only re-runs update, never drop, entries
+    json.dump({"header": old.get("header", header),
+               "best_val_loss": best if best is not None else old.get("best_val_loss"),
+               "test": merged}, open(summary_path, "w"), indent=2, default=str)
+
+
+if __name__ == "__main__":
+    main()
