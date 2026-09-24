@@ -9,8 +9,8 @@ through the identical projection.
 - `full_dropout`: no returns at all (LiDAR offline).
 - `sector_occlusion`: no returns inside one azimuth sector (mud / dust on the sensor
   window). Applied after BEV projection via `sector_mask`: every LiDAR point lands in its
-  own azimuth column, so clearing columns == removing those returns. The sector centre is
-  drawn per frame, seeded by the frame timestamp (random but reproducible).
+  own azimuth column, so clearing columns == removing those returns. The sector stays put
+  for 10 s, then moves (random but reproducible; see `sector_mask`).
 """
 
 import dataclasses
@@ -45,14 +45,17 @@ def corrupt_lidar(
 
 def sector_mask(
     timestamp: float, width_deg: float, center_min_deg: float = -42.0,
-    center_max_deg: float = 42.0, n_az: int = 1024,
+    center_max_deg: float = 42.0, n_az: int = 1024, period_s: float = 10.0,
 ) -> np.ndarray:
     """Boolean [n_az] mask of occluded BEV azimuth columns (grid: -90..90 deg, as nrdk).
 
-    The centre is uniform in [center_min_deg, center_max_deg] (default: the provisional
-    camera FOV, so the occlusion hits the region that is actually scored).
+    The occlusion persists: one centre per `period_s`-second segment of absolute time (mud or
+    dust stays on the window for a while), drawn uniform in [center_min_deg, center_max_deg]
+    (default: the provisional camera FOV, so the occlusion hits the region that is scored).
+    Changed 2026-09-25 from a new random centre every frame (v1, "perframe"), which was
+    physically implausible and flickered in videos.
     """
-    seed = int(round(timestamp * 1e6)) % (2**32)
+    seed = int(np.floor(timestamp / period_s)) % (2**32)
     center = np.random.default_rng(seed).uniform(center_min_deg, center_max_deg)
     az = np.linspace(-90.0, 90.0, n_az)
     return np.abs(az - center) <= width_deg / 2

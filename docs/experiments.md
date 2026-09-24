@@ -83,7 +83,7 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
   | L beam dropout ×4 | ±42° | 0.120 | 0.060 |
   | L full dropout | any | 5.592 | 5.592 (= `on_empty` 64 bins, by construction) |
 
-- Takeaway: (1) the eval stack reproduces GRT exactly, so all modalities can now be scored with one tool. (2) Restricting to the camera FOV helps R (median 0.78 → 0.59 m): the edge azimuths are the worst. (3) **Beam dropout is far too mild as designed**: GT uses only the middle 20% of beams (28 of 128) and collapses elevation, so even keeping 1 in 4 beams leaves L at ~0.1 m, ~10× better than R. With this corruption the beam-dropout row can't show anything; needs a stronger or different LiDAR failure model (decision pending).
+- Takeaway: (1) the eval stack reproduces GRT exactly, so all modalities can now be scored with one tool. (2) Restricting to the camera FOV helps R (median 0.78 → 0.59 m): the edge azimuths are the worst. (3) **Beam dropout is far too mild as designed**: GT uses only the middle 20% of beams (26 of 128) and collapses elevation, so even keeping 1 in 4 beams leaves L at ~0.1 m, ~10× better than R. With this corruption the beam-dropout row can't show anything; needs a stronger or different LiDAR failure model (decision pending).
 
 ### 2026-09-24 — GRT reproduction on bike test traces (held-out pool for fusion)
 - Table / Condition / Modality: Table 0 (extension) / clean / R
@@ -127,6 +127,31 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
   | LiDAR dropout, L flagged absent (= health-check rule) | — | 1.145 / 0.555 | **1.179 / 0.572** | +3% vs R |
 
 - Takeaway: partial LiDAR failure works as hoped (fusion fills the occluded sector from radar). Full dropout failed the "fall back to R" check while the empty LiDAR was still flagged present. Fix decided 2026-09-25: **sensor health check** — a LiDAR frame with no returns is flagged absent (in `fusion/dataset.py`, training and inference). The pilot model was trained before that rule; its flagged-absent number (1.179, +3% vs R) is what the rule gives at inference. Future runs also train with the rule. All numbers are without camera and with the provisional FOV; the real Table 3 needs C and the calibrated FOV.
+
+### 2026-09-25 — Kick-off figures + pilot sector-60 breakdown
+- Figures (`eval/figures.py`, output `data/figures/`, not in git): `gt_pipeline.png`, `table0_reproduction.png`, `bev_panel_sector60_{fan,polar}.png`, `orient_outdoor_fifth.png` (orientation check: BEV index 0 = left, camera not mirrored).
+- Panel frame rule (fixed before looking, Po-Lin 9/25): among frames whose blocked sector holds ≥ 10% of the frame's GT points, the one with LR error closest to their median → outdoor/fifth frame 7713 (R 0.374, L 5.592, LR 0.421 m). The all-frame median frame (2479) had an almost empty sector, so it showed nothing.
+- New number from the same pilot (fifth, sector 60°, FOV ±42° provisional): on the **29,671 of 43,628 frames** where the blocked sector holds ≥ 10% of GT, median Chamfer is **L 1.538 / R 0.548 / LR 0.421 m** — fusion beats both single sensors when the occlusion actually hides something. (Frame 7713 itself has LR slightly worse than R; the subset median is the claim, not the single frame.)
+
+### 2026-09-25 — Sector occlusion v2 (persistent), R_CFAR baseline, comparison video
+- **Benchmark change (Po-Lin, 9/25):** sector occlusion now persists for 10 s per position (`augment/lidar_corrupt.sector_mask`, seed = floor(t / 10 s)) instead of a new random centre every frame (v1). Reason: mud / dust stays on the window for a while (v1 was physically implausible) and v1 flickered in videos. Decided after seeing the pilot, so both versions are kept: v1 caches / results renamed `*_perframe_v1`; **all v1 sector numbers above are superseded.**
+- **R_CFAR:** `bev/cfar_to_bev.py` — xwr (RadarML's TI library) CFARCASO with library defaults + argmax angle FFT (arcsin mapping), no tuning, no height filter; azimuth sign fixed empirically (−1: 21.7% of CFAR cells within 3 cells of GT vs 6.5% for +1, 300 frames). The Spring video's "CFAR" was an ad-hoc approximation (`GRT/models/grt/video_compat.py`, linear bin→angle), not comparable. fifth: 43,628 frames in 41 min (12 low-priority CPU workers), median 401 detections/frame.
+- Commit: e88fc3a + uncommitted (`augment/lidar_corrupt.py`, `bev/cfar_to_bev.py`, `eval/video.py`, `fusion/train.py --predict-only`)
+- Result (outdoor/fifth, FOV ±42° provisional, metres mean / median; LR = pilot model re-predicted with `--predict-only`, not retrained):
+
+  | Modality / condition | v2 (persistent 10 s) | v1 (per-frame, superseded) |
+  |---|---|---|
+  | R_GRT clean | 1.145 / 0.555 | — |
+  | **R_CFAR clean** | **1.170 / 0.879** | — |
+  | L sector 30° | 0.376 / 0.140 | 0.433 / 0.174 |
+  | L sector 60° | 1.760 / 0.667 | 1.848 / 0.771 |
+  | LR sector 30° | **0.242 / 0.080** | 0.309 / 0.099 |
+  | LR sector 60° | **0.678 / 0.266** | 0.698 / 0.285 |
+
+  Pooled over the 3 outdoor traces (v2 L only): sector 30° 0.346 / 0.193, sector 60° 1.485 / 0.750 (±42°); full FOV 0.099 / 0.066 and 0.342 / 0.254.
+- Takeaway: v2 changes L and LR by < 20%; the story holds (sector 60°: LR 0.68 vs L 1.76 vs R 1.15). R_CFAR's mean is close to R_GRT's (both heavy-tailed) but its median is 58% worse (0.88 vs 0.56 m): GRT is much better on the typical frame.
+- Panel figure re-rendered on v2 (rule unchanged): 28,541 of 43,628 fifth frames hold ≥ 10% of GT in the blocked sector; on those, median **L 1.433 / R 0.519 / LR 0.394 m** (v1: 1.538 / 0.548 / 0.421). Panel frame now 16569.
+- Video: `data/figures/video_outdoor_fifth_10x.mp4` (1920×1224, 3:38, 353 MB) and `..._small.mp4` (1280 wide, 61 MB). All of fifth at 10×, no frame picking; tiles camera | GT | R_CFAR | R_GRT | L sector 60° | LR | C and CLR placeholders. Rendered by `eval/video.py` with 8 low-priority workers in ~3 min.
 
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

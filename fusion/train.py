@@ -12,6 +12,7 @@ Run dir:     data/results/fusion/<run>/fold_<location>/{best.pt,log.jsonl,test_s
 Usage (long runs go in tmux; > 1 GPU-hour needs Po-Lin's OK):
   python fusion/train.py --run v1 --fold fifth
   python fusion/train.py --run smoke --fold fifth --steps 200 --val-frames 64 --test-limit 256
+  python fusion/train.py --run pilot_rl --fold fifth --predict-only --scenarios sector30 sector60
 """
 
 import argparse
@@ -81,6 +82,9 @@ def main() -> None:
     p.add_argument("--val-frames", type=int, help="override train.val_frames")
     p.add_argument("--test-limit", type=int, help="only score the first N test frames (smoke)")
     p.add_argument("--device", default="cuda:0")
+    p.add_argument("--predict-only", action="store_true",
+                   help="skip training; load <run dir>/best.pt and re-score the held-out location")
+    p.add_argument("--scenarios", nargs="+", help="only predict / score these scenarios")
     args = p.parse_args()
 
     cfg = yaml.safe_load(open(args.config))
@@ -122,6 +126,15 @@ def main() -> None:
               "commit": commit}
     print(json.dumps({k: header[k] for k in
                       ("fold", "train_frames", "val_frames", "steps")}), list(scenarios))
+    model = FusionUNet(7, **cfg["model"]).to(device)
+    objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
+    best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
+                 objective, device, run_dir, header) if not args.predict_only else None
+    predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_dir, header, best)
+
+
+def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
+          objective, device, run_dir, header) -> float:
     log = open(run_dir / "log.jsonl", "w")
     log.write(json.dumps({"header": header}) + "\n")
 
@@ -137,8 +150,6 @@ def main() -> None:
     val_loaders = [DataLoader(FusionEvalSet(caches, val_items, spec, fov), batch_size=32,
                               num_workers=tcfg["workers"]) for spec in scenarios.values()]
 
-    model = FusionUNet(7, **cfg["model"]).to(device)
-    objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
     opt = torch.optim.AdamW(model.parameters(), lr=tcfg["lr"], weight_decay=tcfg["weight_decay"])
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=tcfg["lr"], total_steps=steps)
     print(f"params: {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M")
@@ -173,8 +184,14 @@ def main() -> None:
                     step = steps
             if step >= steps:
                 break
+    return best
 
-    # ---- predict + score the held-out location ----
+
+def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_dir, header,
+            best) -> None:
+    """Predict + score the held-out location for every (selected) scenario."""
+    if args.scenarios:
+        scenarios = {k: v for k, v in scenarios.items() if k in args.scenarios}
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device))
     model.eval()
     results = {}
@@ -220,8 +237,12 @@ def main() -> None:
                                          "median_m": float(np.median(pooled))}
             print(f"TEST {args.fold} {scen:14s} {mode:4s} mean {pooled.mean():.3f} m "
                   f"median {np.median(pooled):.3f} m")
-    json.dump({"header": header, "best_val_loss": best, "test": results},
-              open(run_dir / "test_summary.json", "w"), indent=2, default=str)
+    summary_path = run_dir / "test_summary.json"
+    old = json.load(open(summary_path)) if summary_path.exists() else {}
+    merged = old.get("test", {}) | results  # predict-only re-runs update, never drop, entries
+    json.dump({"header": old.get("header", header),
+               "best_val_loss": best if best is not None else old.get("best_val_loss"),
+               "test": merged}, open(summary_path, "w"), indent=2, default=str)
 
 
 if __name__ == "__main__":
