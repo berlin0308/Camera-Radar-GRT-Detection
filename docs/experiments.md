@@ -66,5 +66,32 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 
 - Takeaway: Table 0 done. GRT reproduces exactly; **R clean BEV baseline = 1.076 m mean / 0.779 m median** (full 22.4 m × ±90° radar grid). BEV Chamfer is heavy-tailed (frames with an empty prediction or GT score `on_empty=64` bins = 5.6 m), so report mean and median. This baseline will be re-computed once the common camera/radar FOV crop is defined (camera FOV is narrower than ±90°).
 
+### 2026-09-24 — Unified BEV eval validated; R with provisional FOV; L corruptions (outdoor test)
+- Table / Condition / Modality: Table 1 (R clean) and Table 3 (L beam dropout / full dropout)
+- Code: `bev/export_lidar_bev.py` (GT + corrupted L through GRT's own `Occupancy2D`), `bev/grt_to_bev.py` (R = `occ2d` logit > 0), `eval/chamfer_eval.py` (nrdk `PolarChamfer2D` + azimuth FOV mask). Uncommitted at time of run (on top of f7cc644).
+- Validation: exported GT == GRT's in-pipeline GT on 100% of checked frames. R via `eval/chamfer_eval.py` matches the authors' files per trace to ≤ 0.008% (fifth 15.0455 vs 15.0455, central 9.6063 vs 9.6065, west 12.7144 vs 12.7154 bins) — same level as GRT's own rerun. Scoring GRT's uint8 `bev` render instead gave +0.19% with per-frame errors up to ~14 bins (quantisation), so never use it for metrics.
+- Data: 3 outdoor test traces, 132,187 frames. FOV ±42° (478 of 1024 azimuth columns) is **provisional**, from the lens-spec estimate in `docs/calibration.md`.
+- Result (pooled, metres):
+
+  | Modality / condition | FOV | Mean | Median |
+  |---|---|---|---|
+  | R clean | full ±90° | 1.076 | 0.779 |
+  | R clean | ±42° (provisional) | 0.992 | 0.586 |
+  | L beam dropout ×2 (64 of 128 beams) | full | 0.026 | 0.017 |
+  | L beam dropout ×2 | ±42° | 0.037 | 0.016 |
+  | L beam dropout ×4 (32 of 128 beams) | full | 0.092 | 0.059 |
+  | L beam dropout ×4 | ±42° | 0.120 | 0.060 |
+  | L full dropout | any | 5.592 | 5.592 (= `on_empty` 64 bins, by construction) |
+
+- Takeaway: (1) the eval stack reproduces GRT exactly, so all modalities can now be scored with one tool. (2) Restricting to the camera FOV helps R (median 0.78 → 0.59 m): the edge azimuths are the worst. (3) **Beam dropout is far too mild as designed**: GT uses only the middle 20% of beams (28 of 128) and collapses elevation, so even keeping 1 in 4 beams leaves L at ~0.1 m, ~10× better than R. With this corruption the beam-dropout row can't show anything; needs a stronger or different LiDAR failure model (decision pending).
+
+### 2026-09-24 — GRT reproduction on bike test traces (held-out pool for fusion)
+- Table / Condition / Modality: Table 0 (extension) / clean / R
+- Command: `eval/run_grt_eval.sh {base,occ2d} ... bike/{edgewood,ptbreeze}.{back,out}` (occ2d with `JAXTYPING_DISABLE=1`)
+- Commit: f7cc644
+- Data: 4 bike test traces, 109,390 frames; range resolution 0.0874 m
+- Result: matches authors' files to ≤ 0.011% on every trace. 3D (`base`): 0.568–0.677 m. BEV (`occ2d`): 1.742–1.828 m mean per trace (19.9–20.9 bins).
+- Takeaway: all 7 held-out traces (outdoor 3 + bike 4) reproduce, so the 5-fold fusion pool is valid. R's BEV error on bike is ~1.7× outdoor (1.8 vs 1.08 m) — bike is the harder, faster setting; report outdoor and bike separately as planned.
+
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

@@ -66,7 +66,16 @@ bash scripts/download_iq1m_outdoor_test.sh            # 3 outdoor test traces in
 
 # GRT official eval (writes data/results/grt_eval/<ckpt>/<trace>/metrics.npz)
 eval/run_grt_eval.sh base 1 60 outdoor/fifth           # <ckpt> <gpu> <timeout_min> <trace...>
+# BEV caches (frame-aligned with GRT eval; packed bool [N, 1024 az, 256 rng] + radar ts)
+python bev/export_lidar_bev.py --variant clean --traces outdoor/fifth                       # GT (= clean L), CPU
+python bev/export_lidar_bev.py --variant beam_dropout_x2 --corruption beam_dropout --keep-every 2 --traces ...
+CUDA_VISIBLE_DEVICES=3 JAXTYPING_DISABLE=1 python bev/grt_to_bev.py --variant clean --traces ...  # R (logit > 0) + prob
+
+# Chamfer for any modality vs GT cache, optional FOV (degrees); writes data/results/chamfer/<name>/
+python eval/chamfer_eval.py --name R_clean_fullfov --pred bev:data/cache/radar_bev/clean --traces ...
+python eval/chamfer_eval.py --name R_clean_fov --pred bev:... --az-min -42 --az-max 42 --traces ...
 ```
+Always use the GRT env python (`/home/nas/Personal/Berlin/envs/grt/bin/python`). Never score R from `evaluate.py`'s uint8 `bev` render (quantisation flips cells; up to ~14 bins on a frame) — use `bev/grt_to_bev.py`.
 Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/iq1m` (or hydra `meta.dataset=...` for train.py) instead of symlinking inside the submodule.
 
 ## Known facts (from Session 1 inventory, 2026-09-23)
@@ -95,4 +104,5 @@ Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/
 - Data on disk: 3 outdoor test traces incl. camera (181 GB) + `base`/`occ2d` checkpoints. No train traces yet (needed for fusion training later; full outdoor ≈ 1 TB with camera — ask before downloading).
 - Next (after 9/28 kick-off): define the common camera/radar FOV crop and recompute the R baseline; camera baseline (fisheye undistort → Depth Anything V2 metric → BEV); LiDAR → BEV; Cosmos trial on one I/Q-1M clip.
 - 2026-09-24 (later): Plan in `docs/implementation-plan.md` (grilled). Step 1 done → `docs/calibration.md`: **no camera calibration in I/Q-1M**; ask Matt 9/28, else self-calibrate from `lidar/rfl`. Step 2 running in tmux: `iq1m-bike` (bike 4 test traces + rfl for all 7, `scripts/download_iq1m_bike_test.sh`), then `bike-base` / `bike-occ2d` evals (wait for download; GPU 1 / 2; logs in `data/logs/`). Compare bike results to authors' `eval/bike/*/metrics.npz` next session.
+- 2026-09-24 (night): unified eval stack done and validated (R matches authors to <= 0.008%). New code: `augment/lidar_corrupt.py`, `bev/{lidar_to_bev,export_lidar_bev,grt_to_bev}.py`, `eval/chamfer_eval.py`. Caches in `data/cache/{lidar_bev,radar_bev}/`, results in `data/results/chamfer/`. Beam dropout ×2/×4 is too mild (L 0.03–0.12 m) → LiDAR failure model needs a decision. **TODO: Notion Experiments Log rows for R clean FOV42 (0.992), L beam ×2 (0.037), ×4 (0.120), full dropout (5.592) were NOT written — Notion hook timed out; add them next session.**
 - Milestones: 10/12 Table 0 ✅ · 10/26 augmented split + Cosmos go/no-go · 11/9 baselines + rig stop-rule · 11/23 Tables 1–4 · 12/7 final.
