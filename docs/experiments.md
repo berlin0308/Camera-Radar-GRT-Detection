@@ -110,5 +110,23 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 
 - Takeaway: unlike beam dropout, sector occlusion makes L genuinely fail in the scored region: at 60° L is worse than R (1.54 vs 0.99 m mean), so this row can show C+L+R filling the gap. Use sector 60° as the main partial-failure row and 30° as the mild row. Numbers change once the real FOV is calibrated.
 
+### 2026-09-25 — Fusion pilot: R+L head, fold = fifth (no camera yet)
+- Table / Condition / Modality: Table 3 pilot / clean, sector 30°, sector 60°, LiDAR dropout / L+R (C absent until calibration)
+- Command: `fusion/train.py --run pilot_rl --fold fifth` (20k steps, batch 16, GPU 0)
+- Commit: 9ea01d7
+- Data: trained on shadyside.central, shadyside.west, edgewood (×2), ptbreeze (×2): 41,767 frames (stride 4, last 15% of each trace = validation). Tested on every frame of outdoor/fifth (43,628). FOV ±42° provisional. Training scenarios: clean, sector30, sector60, lidar_dropout; LiDAR modality dropout p = 0.5.
+- Cost: 92.5 min wall on one A6000 (RAM load 5 min, 20k steps ≈ 57 min at 5.9 it/s, test ≈ 30 min). 16.6 GiB RAM for the training frames, freed on exit. Validation loss plateaued by ~8k steps (0.0298 at 8k, 0.0293 at 20k) → default cut to 8k.
+- Result (fifth, metres, mean / median; single-sensor refs from `eval/chamfer_eval.py` on the same frames):
+
+  | Scenario | L alone | R alone | LR fusion | LR vs best single |
+  |---|---|---|---|---|
+  | clean (oracle, reference only) | 0 | 1.145 / 0.555 | 0.022 / 0.000 | — |
+  | sector 30° | 0.433 / 0.174 | 1.145 / 0.555 | **0.309 / 0.099** | −29% vs L |
+  | sector 60° | 1.848 / 0.771 | 1.145 / 0.555 | **0.698 / 0.285** | −39% vs R, −62% vs L |
+  | LiDAR dropout, L flagged present | 5.592 | 1.145 / 0.555 | 1.423 / 0.707 | +24% vs R ✗ |
+  | LiDAR dropout, L flagged absent (= health-check rule) | — | 1.145 / 0.555 | **1.179 / 0.572** | +3% vs R |
+
+- Takeaway: partial LiDAR failure works as hoped (fusion fills the occluded sector from radar). Full dropout failed the "fall back to R" check while the empty LiDAR was still flagged present. Fix decided 2026-09-25: **sensor health check** — a LiDAR frame with no returns is flagged absent (in `fusion/dataset.py`, training and inference). The pilot model was trained before that rule; its flagged-absent number (1.179, +3% vs R) is what the rule gives at inference. Future runs also train with the rule. All numbers are without camera and with the provisional FOV; the real Table 3 needs C and the calibrated FOV.
+
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

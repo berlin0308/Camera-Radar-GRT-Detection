@@ -68,7 +68,8 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 - Eval：同一個 model，mask 掉 L = C+R；全開 = C+L+R。
 - 資料：只用 GRT **沒看過**的 7 條 test 軌跡（outdoor 3 條 + bike 4 條，約 24 萬 frames），**按地點做 5-fold**：fifth / shadyside.central / shadyside.west / edgewood（.back + .out）/ ptbreeze（.back + .out）。同一地點的來回兩趟一定放在同一個 fold。每個 fold 用其他 4 個地點訓練、在留下的地點測試；表格數字 = 各 fold 的測試結果合併。outdoor 和 bike 分開報。
 - R logits 和 C BEV **先預算好存檔**（每 4 frame 取 1 frame 用於訓練），訓練時只讀 polar tensor，所以訓練本身很便宜；5 個 fold 各訓練一次。
-- `[需先試]` 一次訓練要多久（預估 < 2 GPU-hour）。
+- 已實測（9/25 pilot）：20k 步每個 fold 92 分鐘；validation 在約 8k 步就停止下降，預設改成 8k 步（每個 fold 約 0.9 GPU-hour，5 folds 約 4.5 GPU-hour）。
+- **感測器健康檢查（9/25 決定）：** LiDAR 某一幀完全沒有回波，就把 L 標成不在。沒有這條規則時，全掉光的 L 讓 fusion 比 R 差 24%。
 
 ### E. Tables 與圖
 - `eval/make_tables.py` 讀 `data/results/**/metrics.npz`，輸出 Tables 0–4 的 markdown（貼進 poster / Notion）和 Table 2 的 Δ%。
@@ -88,7 +89,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 | C baseline 7 條軌跡（Depth Anything V2，~24 萬 frames） | ~4–5 GPU-hour | ✅ |
 | C 在 night/rain/snow × 7 條軌跡 | ~12–15 GPU-hour | ✅ |
 | R 在 rain/snow × 7 條軌跡 | ~2–3 GPU-hour | ✅ |
-| Fusion head 訓練（5 folds × 每次） | 每 fold < 2 GPU-hour（待試） | ✅ |
+| Fusion head 訓練（5 folds × 每次） | 每 fold 約 0.9 GPU-hour（8k 步，含測試）；5 folds 約 4.5 GPU-hour | ✅ |
 | Cosmos 試跑 1 段影片 | 未知，先量 | ✅ |
 
 ## Assumptions
@@ -273,3 +274,4 @@ gantt
 - 2026-09-24 — grill-me 後修訂：不下載 GRT 訓練軌跡（in-sample 洩漏）；fusion 改用 GRT 沒看過的 7 條 test 軌跡（outdoor 3 + bike 4），按 5 個地點做 5-fold；加入 bike test 下載（151 GiB）與 bike 上的 GRT 驗證；clean 主張降級為「C+R 不比 R 差」；rain/snow 維持模擬並明確標示；headline 等結果再定（風險已記錄）。
 - 2026-09-24 — Step 1 完成：I/Q-1M 沒有相機 calibration（新增 Step 1b 自我標定）；HFOV 估計 83–85°；Step 2 bike 下載 + GRT eval 已在背景執行。
 - 2026-09-24 — 統一的 eval 驗證通過（R 對上作者 ≤ 0.008%，bike 也對上）；Table 3 的部分失效列改用扇區遮擋（beam dropout 太弱）。
+- 2026-09-25 — Fusion pilot（R+L，fold fifth）：遮擋 60° 時 LR 0.698 m，L 1.848 m、R 1.145 m；LiDAR 全掉光時加入感測器健康檢查（→ 1.179 m，只比 R 差 3%）；訓練步數改成 8k。剩下 4 個 fold 等 C 接上後再跑。

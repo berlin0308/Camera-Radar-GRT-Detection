@@ -24,7 +24,7 @@ modality_dropout: {lidar: 0.5, camera: 0.3}
 model: {base_channels: 16, depth: 4}
 
 train:
-  steps: 20000
+  steps: 8000         # 9/25: pilot val loss plateaued by ~8k of 20k steps
   batch: 16
   lr: 1.0e-3
   weight_decay: 1.0e-4

@@ -4,7 +4,8 @@ Input tensor per frame, [7, 1024 az, 256 rng] (float32 in `build_input`, shipped
   0 radar prob   (uint8 sigmoid*255 from bev/grt_to_bev.py, scaled to [0, 1])
   1 lidar occ    (0/1)
   2 camera occ   (0/1, or prob if the camera cache has prob.npy)
-  3-5 present flags for radar / lidar / camera (constant planes; 0 = modality absent, input zeroed)
+  3-5 present flags for radar / lidar / camera (constant planes; 0 = modality absent, input zeroed;
+      a LiDAR frame with no returns is reported absent — sensor health check)
   6 FOV mask     (1 inside the common camera∩radar FOV, configs/fov.yaml)
 Target: clean LiDAR GT occupancy (bool [1024, 256]).
 
@@ -103,7 +104,10 @@ def build_input(cache: TraceCache, i: int, spec: dict, fov: np.ndarray,
         if spec[m] is None or m in drop:
             continue
         x[c] = cache.read(m, spec[m], i)
-        x[3 + c] = 1.0
+        # Sensor health check (decided 2026-09-25): a LiDAR frame with no returns at all is
+        # reported as absent, as a real system would detect a dead / blocked sensor. Without
+        # this, "present but empty" LiDAR dragged fusion 24% below radar-only (pilot, fifth).
+        x[3 + c] = 0.0 if (m == "lidar" and not x[c].any()) else 1.0
     x[6, fov] = 1.0
     return x
 
