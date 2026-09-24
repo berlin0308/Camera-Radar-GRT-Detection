@@ -1,0 +1,183 @@
+<title>Fifth Trace Sensor Replay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --ground: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #16181d;
+  --muted: #5b6270;
+  --rule: #d9dde3;
+  --gt: #9ea3ab;
+  --cfar: #d21e1e;
+  --grt: #285ac8;
+  --lidar: #1e8c28;
+  --fusion: #8c2896;
+  --fov: #f08a00;
+  --pending: #a7adb7;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #0f1115;
+    --surface: #161920;
+    --ink: #e7e9ee;
+    --muted: #9aa1ad;
+    --rule: #2a2f38;
+    --gt: #7b818b;
+    --cfar: #ff5a52;
+    --grt: #6f97ff;
+    --lidar: #4cc257;
+    --fusion: #c46fd0;
+    --fov: #ffa733;
+    --pending: #5c636e;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0f1115;
+  --surface: #161920;
+  --ink: #e7e9ee;
+  --muted: #9aa1ad;
+  --rule: #2a2f38;
+  --gt: #7b818b;
+  --cfar: #ff5a52;
+  --grt: #6f97ff;
+  --lidar: #4cc257;
+  --fusion: #c46fd0;
+  --fov: #ffa733;
+  --pending: #5c636e;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 15px/1.55 "IBM Plex Sans", "Noto Sans TC", system-ui, sans-serif;
+}
+.wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding-inline: 16px;
+  padding-block: 28px 48px;
+  display: grid;
+  gap: 22px;
+}
+header { display: grid; gap: 6px; }
+.eyebrow {
+  font: 500 12px/1 "IBM Plex Mono", ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+h1 {
+  margin: 0;
+  font-size: clamp(22px, 3.2vw, 30px);
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.lede { margin: 0; color: var(--muted); max-width: 68ch; }
+figure { margin: 0; display: grid; gap: 10px; }
+video {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  background: #000;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+figcaption { font-size: 13px; color: var(--muted); }
+h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cols { display: grid; gap: 22px; grid-template-columns: 1fr; }
+@media (min-width: 820px) { .cols { grid-template-columns: 1.1fr 1fr; } }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.legend li {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.sw { width: 14px; height: 14px; border-radius: 3px; margin-top: 4px; background: var(--c); }
+.sw.line { height: 3px; margin-top: 10px; border-radius: 2px; }
+.sw.wedge { background: var(--gt); opacity: 0.45; }
+.legend b { font-weight: 600; }
+.legend span { color: var(--muted); }
+.table-box { overflow-x: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--rule); }
+th { font-weight: 500; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; }
+td.num, th.num {
+  text-align: right;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+tr:last-child td { border-bottom: 0; }
+td .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 8px; }
+tr.best td.num { font-weight: 500; color: var(--ink); }
+.notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+.notes code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+</style>
+
+<main class="wrap">
+  <header>
+    <div class="eyebrow">I/Q-1M · outdoor/fifth · 36 min at 10×</div>
+    <h1>Fifth Trace Sensor Replay</h1>
+    <p class="lede">Every radar and LiDAR view of the same walk, side by side in the radar's bird's-eye grid. Each tile is scored against clean LiDAR. The replay covers the whole trace in order, with no frames picked.</p>
+  </header>
+
+  <figure>
+    <video id="replay" controls muted autoplay loop playsinline preload="metadata" src="video.mp4"></video>
+    <figcaption>3 min 38 s · 1 frame shown per 1/3 s of walk · 960 px preview (the 1920 px original is on the server at <code>data/figures/video_outdoor_fifth_10x.mp4</code>)</figcaption>
+  </figure>
+
+  <div class="cols">
+    <section>
+      <h2>Reading the tiles</h2>
+      <ul class="legend">
+        <li><i class="sw" style="--c: var(--gt)"></i><div><b>GT: clean LiDAR.</b> <span>Shown black in its own tile, light grey under every other tile for comparison.</span></div></li>
+        <li><i class="sw" style="--c: var(--cfar)"></i><div><b>R_CFAR.</b> <span>Classical radar: CFAR-CASO detections from RadarML's xwr library, default settings.</span></div></li>
+        <li><i class="sw" style="--c: var(--grt)"></i><div><b>R_GRT.</b> <span>Learned radar: the released GRT 2D-occupancy model.</span></div></li>
+        <li><i class="sw" style="--c: var(--lidar)"></i><div><b>L, 60° sector blocked.</b> <span>LiDAR with one wedge blanked, like mud on the window; the wedge moves every 10 s.</span></div></li>
+        <li><i class="sw" style="--c: var(--fusion)"></i><div><b>LR fusion.</b> <span>Pilot fusion head on radar + blocked LiDAR. It has no camera yet.</span></div></li>
+        <li><i class="sw" style="--c: var(--pending)"></i><div><b>C, CLR.</b> <span>Camera and camera-fusion slots, empty until camera calibration is done.</span></div></li>
+        <li><i class="sw line" style="--c: var(--fov)"></i><div><b>Orange lines.</b> <span>Provisional camera field of view, ±42°. Scores count only inside it.</span></div></li>
+        <li><i class="sw wedge"></i><div><b>Shaded wedge.</b> <span>The LiDAR sector that is blocked right now.</span></div></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Whole-trace Chamfer, inside ±42°</h2>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Tile</th><th class="num">Mean (m)</th><th class="num">Median (m)</th></tr></thead>
+          <tbody>
+            <tr><td><i class="dot" style="--c: var(--cfar)"></i>R_CFAR</td><td class="num">1.170</td><td class="num">0.879</td></tr>
+            <tr><td><i class="dot" style="--c: var(--grt)"></i>R_GRT</td><td class="num">1.145</td><td class="num">0.555</td></tr>
+            <tr><td><i class="dot" style="--c: var(--lidar)"></i>L, 60° blocked</td><td class="num">1.760</td><td class="num">0.667</td></tr>
+            <tr class="best"><td><i class="dot" style="--c: var(--fusion)"></i>LR fusion</td><td class="num">0.678</td><td class="num">0.266</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="notes">
+        <li>43,628 frames. Lower is better. Each tile's title in the replay shows that frame's score.</li>
+        <li>On frames where the blocked wedge actually hides something (65% of frames), the medians are LiDAR 1.43, GRT radar 0.52 and fusion 0.39 m.</li>
+        <li>These numbers are provisional: the FOV comes from the lens spec, and the fusion head is a single-fold pilot without the camera.</li>
+      </ul>
+    </section>
+  </div>
+</main>

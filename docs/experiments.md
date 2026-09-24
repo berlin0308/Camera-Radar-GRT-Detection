@@ -152,6 +152,7 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 - Takeaway: v2 changes L and LR by < 20%; the story holds (sector 60°: LR 0.68 vs L 1.76 vs R 1.15). R_CFAR's mean is close to R_GRT's (both heavy-tailed) but its median is 58% worse (0.88 vs 0.56 m): GRT is much better on the typical frame.
 - Panel figure re-rendered on v2 (rule unchanged): 28,541 of 43,628 fifth frames hold ≥ 10% of GT in the blocked sector; on those, median **L 1.433 / R 0.519 / LR 0.394 m** (v1: 1.538 / 0.548 / 0.421). Panel frame now 16569.
 - Video: `data/figures/video_outdoor_fifth_10x.mp4` (1920×1224, 3:38, 353 MB) and `..._small.mp4` (1280 wide, 61 MB). All of fifth at 10×, no frame picking; tiles camera | GT | R_CFAR | R_GRT | L sector 60° | LR | C and CLR placeholders. Rendered by `eval/video.py` with 8 low-priority workers in ~3 min.
+- Shareable replay (private Artifact, owner only until shared): https://claude.ai/artifact/16t4iSWxewRTMJZsr9KJoS — page source `eval/replay_page/index.html` + a 960 px, crf 35 re-encode (< 15 MB Artifact file limit) published as `video.mp4` next to it. Republish to the same URL after C / CLR land.
 
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.
