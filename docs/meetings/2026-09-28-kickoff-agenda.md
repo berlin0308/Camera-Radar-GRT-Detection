@@ -1,6 +1,6 @@
 # 9/28 Kick-off — agenda draft
 
-Draft for the Notion page "9/28 Kick-off" (Meeting Notes (Fall)); written 2026-09-25 while the Notion connector was unreachable. Replaces that page's Agenda section only.
+Source of the Agenda section on the Notion page "9/28 Kick-off" (Meeting Notes (Fall)); pasted 2026-09-25.
 
 ## Before the meeting (Po-Lin)
 - [ ] Share the replay page with Matt (Share menu on https://claude.ai/artifact/16t4iSWxewRTMJZsr9KJoS), or play the 1920 px video from the laptop (`data/figures/video_outdoor_fifth_10x.mp4`)
@@ -16,7 +16,7 @@ Draft for the Notion page "9/28 Kick-off" (Meeting Notes (Fall)); written 2026-0
 - **Table 0 done (9/24):** GRT `base` / `occ2d` reproduce the authors' released eval exactly on all 7 held-out test traces (outdoor 3: 3D 0.634 m, BEV 1.076 m mean; bike 4 also ≤ 0.011%).
 - **One eval stack for every sensor:** GT from GRT's own LiDAR transform, nrdk Chamfer, a camera-FOV mask, mean + median.
 - **Camera FOV measured:** the official fisheye intrinsics (red-rover `iq1m/camera.json`) give HFOV 112° → all numbers are now scored inside −56°…+56°.
-- **Pilot fusion (radar + LiDAR, no camera yet, fold = fifth):** LiDAR with a 60° sector blocked 1.065 m, GRT radar 0.999 m, **fusion 0.403 m** (mean). With LiDAR fully gone, fusion falls back to radar (1.027 m, +3%).
+- **Pilot fusion (radar + LiDAR, no camera yet, fold = fifth):** LiDAR with a 60° sector blocked 1.065 m, GRT radar 0.999 m, **fusion 0.403 m** (mean). On frames where the blocked sector hides something (65%), medians are LiDAR 0.79 / radar 0.52 / **fusion 0.29 m**. With LiDAR fully gone, fusion falls back to radar (1.027 m, +3%).
 - **Classical radar baseline (xwr CFAR-CASO, defaults):** median 0.93 m vs GRT 0.54 m on fifth.
 
 ### 3. Fall scope to confirm (5 min)
