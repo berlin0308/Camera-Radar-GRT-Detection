@@ -29,13 +29,15 @@ sys.path.insert(0, str(REPO))
 import cv2  # noqa: E402
 import imageio_ffmpeg  # noqa: E402
 import numpy as np  # noqa: E402
+import yaml  # noqa: E402
 
 from augment.lidar_corrupt import sector_mask  # noqa: E402
 
 DATA = Path("/home/nas/Personal/Berlin/data")
 N_AZ, N_RNG = 1024, 256
 RES = 0.0874
-FOV = (-42.0, 42.0)  # provisional, configs/fov.yaml
+_FOV_CFG = yaml.safe_load(open(REPO / "configs/fov.yaml"))
+FOV = (float(_FOV_CFG["az_min"]), float(_FOV_CFG["az_max"]))
 W, H = 1920, 1224
 GREY = (190, 190, 190)  # BGR
 ORANGE = (0, 140, 255)
@@ -43,12 +45,12 @@ ORANGE = (0, 140, 255)
 # name, cache dir (relative to data/cache), results name (data/results/chamfer), colour (BGR)
 TILES = {
     "GT": ("lidar_bev/clean", None, (0, 0, 0)),
-    "R_CFAR (xwr CFAR)": ("radar_bev/cfar", "R_cfar_fov42_provisional", (30, 30, 210)),
-    "R_GRT (occ2d)": ("radar_bev/clean", "R_clean_fov42_provisional", (200, 90, 40)),
-    "L, {w} deg sector blocked": ("lidar_bev/sector{w}", "L_sector{w}_fov42_provisional",
+    "R_CFAR (xwr CFAR)": ("radar_bev/cfar", "R_cfar_fov56", (30, 30, 210)),
+    "R_GRT (occ2d)": ("radar_bev/clean", "R_clean_fov56", (200, 90, 40)),
+    "L, {w} deg sector blocked": ("lidar_bev/sector{w}", "L_sector{w}_fov56",
                                   (40, 140, 30)),
     "LR fusion (pilot, no camera)": ("fusion_bev/{run}/sector{w}/LR",
-                                     "fusion_{run}_sector{w}_LR", (150, 40, 140)),
+                                     "fusion_{run}_sector{w}_LR_fov56", (150, 40, 140)),
     "C (pending camera calibration)": ("camera_bev/clean", None, (0, 120, 200)),
     "CLR fusion (pending)": ("fusion_bev/{run}/sector{w}/CLR", None, (90, 30, 90)),
 }
@@ -209,7 +211,7 @@ def main() -> None:
             ox, oy = x + (tw - fw) // 2, y + TITLE
             canvas[oy:oy + fh, ox:ox + fw] = tile
             text(canvas, title, (x + 12, y + 25), 0.6)
-        text(canvas, "orange = provisional camera FOV +/-42 deg   shaded = blocked LiDAR sector   "
+        text(canvas, f"orange = camera FOV {FOV[0]:+.0f}..{FOV[1]:+.0f} deg   shaded = blocked LiDAR sector   "
              "Chamfer on frames inside the FOV", (972, 530), 0.45, (90, 90, 90))
         enc.stdin.write(canvas.tobytes())
         if k % 500 == 0:

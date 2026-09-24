@@ -154,5 +154,25 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 - Video: `data/figures/video_outdoor_fifth_10x.mp4` (1920×1224, 3:38, 353 MB) and `..._small.mp4` (1280 wide, 61 MB). All of fifth at 10×, no frame picking; tiles camera | GT | R_CFAR | R_GRT | L sector 60° | LR | C and CLR placeholders. Rendered by `eval/video.py` with 8 low-priority workers in ~3 min.
 - Shareable replay (private Artifact, owner only until shared): https://claude.ai/artifact/16t4iSWxewRTMJZsr9KJoS — page source `eval/replay_page/index.html` + a 960 px, crf 35 re-encode (< 15 MB Artifact file limit) published as `video.mp4` next to it. Republish to the same URL after C / CLR land.
 
+### 2026-09-25 — Re-score everything with the measured FOV ±56° (−55.9° … +56.3°)
+- Why: the official I/Q-1M fisheye intrinsics (red-rover `iq1m/camera.json`) give HFOV 112.2°; the earlier ±42° was a wrong lens-spec guess. `configs/fov.yaml` updated; camera yaw still assumed 0 (extrinsics unknown). **All ±42° numbers above are superseded** (kept on disk as `*_fov42_provisional`).
+- Metric only, no model reruns (`eval/chamfer_eval.py --az-min -55.9 --az-max 56.3`; outputs `*_fov56`). Sector-occlusion centres stay drawn in [−42°, 42°] (a benchmark parameter; the sector still falls inside the scored FOV). The pilot fusion model was trained with a ±42° FOV input channel; its predictions are only re-scored here.
+- Commit: fbc2fc3 + uncommitted (`configs/fov.yaml`, figures / video read it)
+- Result (metres, mean / median):
+
+  | | outdoor (3 traces) | bike (4 traces) | fifth |
+  |---|---|---|---|
+  | R_GRT clean | 0.890 / 0.585 | 2.021 / 1.298 | 0.999 / 0.535 |
+  | R_CFAR clean | — | — | 1.217 / 0.928 |
+  | L sector 30° | 0.200 / 0.128 | 0.322 / 0.125 | 0.217 / 0.091 |
+  | L sector 60° | 0.940 / 0.535 | 1.494 / 0.653 | 1.065 / 0.453 |
+  | L full dropout | 5.592 | 5.592 | 5.592 |
+  | LR pilot, sector 30° | | | **0.153 / 0.055** |
+  | LR pilot, sector 60° | | | **0.403 / 0.206** |
+  | LR pilot, LiDAR dropout (health check → L absent) | | | 1.027 / 0.554 |
+  | LR pilot, LiDAR dropout (empty L flagged present) | | | 1.181 / 0.656 |
+
+- Takeaway: conclusions unchanged — on fifth, LR beats both single sensors under sector occlusion (60°: −60% vs R, −62% vs L on the mean) and falls back to R (+3%) under full dropout. With the wider FOV a 60° sector hides a smaller share of the scored region, so pooled outdoor L-sector60 (0.940) is now close to R (0.890); the "sector holds ≥ 10% of GT" subset stays the fair view of the occlusion effect. R_CFAR vs R_GRT median gap: 0.93 vs 0.54 m (+73%). Bike R error is ~2.3× outdoor.
+
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

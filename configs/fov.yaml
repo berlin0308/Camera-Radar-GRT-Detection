@@ -1,6 +1,9 @@
-# Common camera ∩ radar horizontal FOV, in BEV azimuth degrees (nrdk grid: -90..90, 1024 columns).
-# PROVISIONAL: from the lens spec (Olympus 9 mm fisheye on a 13.06 mm-wide sensor → HFOV ≈ 83–85°),
-# see docs/calibration.md. Replace with the measured value after calibration, then re-run every eval.
-az_min: -42.0
-az_max: 42.0
-status: provisional
+# Common camera ∩ radar horizontal FOV, in BEV azimuth degrees (nrdk grid: -90..90, 1024 columns;
+# negative = left, verified 9/25).
+# 2026-09-25: measured from the official I/Q-1M fisheye intrinsics (red-rover iq1m/camera.json,
+# copy in configs/calibration/iq1m_camera.json): image edges map to -55.9° / +56.3° (HFOV 112.2°).
+# Still provisional in one respect: camera↔LiDAR extrinsics are unknown, so the camera yaw is
+# assumed 0 (laterally aligned rig). Replaces the earlier lens-spec guess of ±42°.
+az_min: -55.9
+az_max: 56.3
+status: intrinsics-measured, extrinsic yaw assumed 0
