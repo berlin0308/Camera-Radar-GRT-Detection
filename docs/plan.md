@@ -5,6 +5,7 @@ Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a681
 > Status: Draft · Last updated: 2026-09-24
 
 ## Changelog
+- 2026-09-24 — Decided (Po-Lin): Table 3's partial-LiDAR-failure row uses **sector occlusion** (one azimuth sector with no returns, e.g. 30° / 60°, mud or dust on the sensor window) instead of beam dropout. Reason: GT only uses the middle 28 of 128 beams, so beam dropout ×4 still leaves L at 0.12 m (~10× better than R) and the row shows nothing. Full LiDAR dropout stays.
 - 2026-09-24 — Decided (Po-Lin): Chamfer definition = nrdk pinned @682b4fb (3D Chamfer on first-return depth map; matches the authors' released eval files). Do not bump the nrdk submodule. Upstream `main` (992c384) uses a full-occupancy Chamfer that likely explains the paper's "4.9 bins ≈ 1.6 m"; mention to Matt at kick-off. Table 0 smoke test reproduced the released eval exactly (outdoor/fifth 1.7013 bins = 0.595 m).
 - 2026-09-23 — Created from Notion (as of 2026-09-22). Resolved: server GPU/storage, repo location + layout, GRT BEV checkpoint exists (`occ2d`). Added facts from the Session 1 repo inventory (see "Session 1 findings").
 
@@ -155,7 +156,7 @@ Shared setup: metric is BEV occupancy Chamfer distance (m, lower is better), GT 
 | Clean | = GT | ❌ Near oracle, reference only |
 | Night (aug) | = GT (active sensor) | ❌ Near oracle |
 | Rain / Snow (aug) | LiDAR with scattering added | ✅ |
-| Beam dropout | Only some beams left | ✅ |
+| Sector occlusion (was: beam dropout) | No returns in one azimuth sector | ✅ |
 | Full LiDAR dropout | None | ✅ (L has no output; C+L+R should fall back to C+R) |
 | Real night | Is the GT itself | ❌ Can't be evaluated |
 
@@ -192,7 +193,7 @@ Success: C+R beats C and R on clean; C+R no worse than the best single sensor in
 | Clean | ≈ oracle | ? | ≈ L (reference) | C+L+R isn't worse than L |
 | Rain (aug) | ↑ | = Table 1 | Lowest | C and R fill in |
 | Snow (aug) | ↑↑ | = Table 1 | Lowest | Same |
-| Beam dropout | ↑ | = clean C+R | Lowest | C and R fill in sparse LiDAR |
+| Sector occlusion (30° / 60°) | ↑ | = clean C+R | Lowest | C and R fill in the blocked sector |
 | Full LiDAR dropout | No output | = clean C+R | ≈ C+R | Falls back instead of collapsing |
 | **Worst case** | Fails | ? | **Lowest** | Best worst case |
 

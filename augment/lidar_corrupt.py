@@ -7,6 +7,10 @@ through the identical projection.
 - `beam_dropout`: keep every `keep_every`-th beam (e.g. 2 → emulate a 64-beam sensor from
   the 128-beam OS0, 4 → 32-beam). Dropped beams return nothing.
 - `full_dropout`: no returns at all (LiDAR offline).
+- `sector_occlusion`: no returns inside one azimuth sector (mud / dust on the sensor
+  window). Applied after BEV projection via `sector_mask`: every LiDAR point lands in its
+  own azimuth column, so clearing columns == removing those returns. The sector centre is
+  drawn per frame, seeded by the frame timestamp (random but reproducible).
 """
 
 import dataclasses
@@ -15,7 +19,7 @@ from typing import Literal
 import numpy as np
 from roverd import types
 
-Corruption = Literal["none", "beam_dropout", "full_dropout"]
+Corruption = Literal["none", "beam_dropout", "full_dropout", "sector_occlusion"]
 
 
 def corrupt_lidar(
@@ -23,7 +27,7 @@ def corrupt_lidar(
     keep_every: int = 2,
 ) -> types.OSDepth[np.ndarray]:
     """Return a corrupted copy of an Ouster depth sample (input is not modified)."""
-    if corruption == "none":
+    if corruption in ("none", "sector_occlusion"):  # sector: see `sector_mask`
         return lidar
     rng = np.array(lidar.rng, copy=True)
     if corruption == "beam_dropout":
@@ -37,3 +41,18 @@ def corrupt_lidar(
     else:
         raise ValueError(f"unknown corruption {corruption!r}")
     return dataclasses.replace(lidar, rng=rng)
+
+
+def sector_mask(
+    timestamp: float, width_deg: float, center_min_deg: float = -42.0,
+    center_max_deg: float = 42.0, n_az: int = 1024,
+) -> np.ndarray:
+    """Boolean [n_az] mask of occluded BEV azimuth columns (grid: -90..90 deg, as nrdk).
+
+    The centre is uniform in [center_min_deg, center_max_deg] (default: the provisional
+    camera FOV, so the occlusion hits the region that is actually scored).
+    """
+    seed = int(round(timestamp * 1e6)) % (2**32)
+    center = np.random.default_rng(seed).uniform(center_min_deg, center_max_deg)
+    az = np.linspace(-90.0, 90.0, n_az)
+    return np.abs(az - center) <= width_deg / 2

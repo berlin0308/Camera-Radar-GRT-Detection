@@ -1,0 +1,21 @@
+# Leave-one-location-out folds over the GRT held-out test traces (outdoor 3 + bike 4).
+# GRT never trained on any of these, so R's inputs are out-of-sample everywhere.
+# Both directions of the same bike route stay in the same location (never split).
+# Decided 2026-09-24 (grill + Po-Lin); see docs/implementation-plan.md.
+locations:
+  fifth: [outdoor/fifth]
+  shadyside.central: [outdoor/shadyside.central]
+  shadyside.west: [outdoor/shadyside.west]
+  edgewood: [bike/edgewood.back, bike/edgewood.out]
+  ptbreeze: [bike/ptbreeze.back, bike/ptbreeze.out]
+# fold k tests on folds[k] and trains on every other location
+folds: [fifth, shadyside.central, shadyside.west, edgewood, ptbreeze]
+report_groups:
+  outdoor: [fifth, shadyside.central, shadyside.west]
+  bike: [edgewood, ptbreeze]
+# Inside each fold: train on every `train_stride`-th frame of the training locations; the last
+# `val_fraction` (by time) of each training trace is validation (early stopping only), with a
+# `val_gap_s` gap so adjacent frames don't leak. Test = every frame of the held-out location.
+train_stride: 4
+val_fraction: 0.15
+val_gap_s: 10.0

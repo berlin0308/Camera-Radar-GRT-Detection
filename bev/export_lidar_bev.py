@@ -14,6 +14,7 @@ Usage:
   python bev/export_lidar_bev.py --variant clean --traces outdoor/fifth
   python bev/export_lidar_bev.py --variant beam_dropout_x2 --corruption beam_dropout --keep-every 2 \
       --traces outdoor/fifth outdoor/shadyside.central outdoor/shadyside.west
+  python bev/export_lidar_bev.py --variant sector45 --corruption sector_occlusion --sector-deg 45 --traces ...
 """
 
 import argparse
@@ -48,8 +49,11 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--variant", required=True, help="output folder name, e.g. clean")
     p.add_argument("--corruption", default="none",
-                   choices=["none", "beam_dropout", "full_dropout"])
+                   choices=["none", "beam_dropout", "full_dropout", "sector_occlusion"])
     p.add_argument("--keep-every", type=int, default=2)
+    p.add_argument("--sector-deg", type=float, default=45.0, help="occluded sector width")
+    p.add_argument("--sector-center", type=float, nargs=2, default=[-42.0, 42.0],
+                   help="range for the sector centre, degrees (default: provisional FOV)")
     p.add_argument("--traces", nargs="+", required=True, help="e.g. outdoor/fifth")
     p.add_argument("--ckpt", default=str(DATA / "iq1m-checkpoints/occ2d/small"))
     p.add_argument("--data-root", default=str(DATA / "iq1m"))
@@ -67,6 +71,8 @@ def main() -> None:
     occ["_target_"] = "bev.lidar_to_bev.CorruptedOccupancy2D"
     occ["corruption"] = args.corruption
     occ["keep_every"] = args.keep_every
+    occ["sector_deg"] = args.sector_deg
+    occ["sector_center"] = list(args.sector_center)
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
 
@@ -90,7 +96,8 @@ def main() -> None:
         np.save(out / "lidar_ts.npy", np.concatenate(lidar_ts))
         json.dump({
             "variant": args.variant, "corruption": args.corruption,
-            "keep_every": args.keep_every, "trace": trace, "frames": len(ts),
+            "keep_every": args.keep_every, "sector_deg": args.sector_deg,
+            "sector_center": args.sector_center, "trace": trace, "frames": len(ts),
             "occ2d_transform": {k: v for k, v in occ.items()},
             "ckpt": args.ckpt, "commit": commit,
         }, open(out / "meta.json", "w"), indent=2, default=str)

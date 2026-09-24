@@ -93,5 +93,22 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 - Result: matches authors' files to ≤ 0.011% on every trace. 3D (`base`): 0.568–0.677 m. BEV (`occ2d`): 1.742–1.828 m mean per trace (19.9–20.9 bins).
 - Takeaway: all 7 held-out traces (outdoor 3 + bike 4) reproduce, so the 5-fold fusion pool is valid. R's BEV error on bike is ~1.7× outdoor (1.8 vs 1.08 m) — bike is the harder, faster setting; report outdoor and bike separately as planned.
 
+### 2026-09-24 — L sector occlusion (replaces beam dropout as Table 3's partial-failure row)
+- Table / Condition / Modality: Table 3 / sector occlusion (Notion condition: "beam dropout" until a new option is added) / L
+- Command: `bev/export_lidar_bev.py --corruption sector_occlusion --sector-deg {30,60}` then `eval/chamfer_eval.py` (full FOV and provisional ±42°)
+- Commit: 1e4739a + uncommitted sector-occlusion code
+- Corruption: one azimuth sector with no LiDAR returns (mud / dust on the window). Centre uniform in the provisional camera FOV [−42°, 42°], drawn per frame and seeded by the frame timestamp (reproducible). Implemented by clearing BEV azimuth columns after projection, which equals removing those returns.
+- Data: 3 outdoor test traces, 132,187 frames
+- Result (pooled, metres; R clean at ±42° for reference: 0.992 mean / 0.586 median):
+
+  | L condition | FOV | Mean | Median |
+  |---|---|---|---|
+  | sector 30° | full ±90° | 0.103 | 0.071 |
+  | sector 30° | ±42° | 0.374 | 0.205 |
+  | sector 60° | full ±90° | 0.360 | 0.268 |
+  | sector 60° | ±42° | **1.542** | **0.799** |
+
+- Takeaway: unlike beam dropout, sector occlusion makes L genuinely fail in the scored region: at 60° L is worse than R (1.54 vs 0.99 m mean), so this row can show C+L+R filling the gap. Use sector 60° as the main partial-failure row and 30° as the mild row. Numbers change once the real FOV is calibrated.
+
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

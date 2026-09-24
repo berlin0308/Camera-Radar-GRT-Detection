@@ -11,7 +11,7 @@ from typing import Any, Mapping
 
 from nrdk.roverd import Occupancy2D
 
-from augment.lidar_corrupt import Corruption, corrupt_lidar
+from augment.lidar_corrupt import Corruption, corrupt_lidar, sector_mask
 
 
 class CorruptedOccupancy2D(Occupancy2D):
@@ -19,12 +19,24 @@ class CorruptedOccupancy2D(Occupancy2D):
 
     def __init__(
         self, corruption: Corruption = "none", keep_every: int = 2,
+        sector_deg: float = 45.0, sector_center: tuple[float, float] = (-42.0, 42.0),
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.corruption = corruption
         self.keep_every = keep_every
+        self.sector_deg = sector_deg
+        self.sector_center = tuple(sector_center)
 
     def __call__(self, lidar, radar, aug: Mapping[str, Any] = {}):
         lidar = corrupt_lidar(lidar, self.corruption, self.keep_every)
-        return super().__call__(lidar, radar, aug)
+        out = super().__call__(lidar, radar, aug)
+        if self.corruption == "sector_occlusion":
+            occ = out.occupancy.copy()  # [batch, t, az, rng]
+            for b in range(occ.shape[0]):
+                for t in range(occ.shape[1]):
+                    mask = sector_mask(float(out.timestamps[b, t]), self.sector_deg,
+                                       *self.sector_center, n_az=occ.shape[2])
+                    occ[b, t, mask] = False
+            out = type(out)(occupancy=occ, timestamps=out.timestamps)
+        return out
