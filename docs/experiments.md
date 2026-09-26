@@ -174,5 +174,23 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 
 - Takeaway: conclusions unchanged — on fifth, LR beats both single sensors under sector occlusion (60°: −60% vs R, −62% vs L on the mean) and falls back to R (+3%) under full dropout. With the wider FOV a 60° sector hides a smaller share of the scored region, so pooled outdoor L-sector60 (0.940) is now close to R (0.890); the "sector holds ≥ 10% of GT" subset stays the fair view of the occlusion effect. R_CFAR vs R_GRT median gap: 0.93 vs 0.54 m (+73%). Bike R error is ~2.3× outdoor.
 
+### 2026-09-27 — C baseline pilot: monocular metric depth gets the scale wrong; ground-plane scale fixes most of it
+- Setup: outdoor/fifth, radar frames 24000–25199 (1 min); nearest camera frame (median |dt| 9.5 ms); official fisheye intrinsics → pinhole; depth → 3D → LiDAR frame with **assumed** extrinsics (`configs/calibration/camera_lidar.yaml`: axis swap only, t = 0) → GT height/elevation band → polar BEV. Code: `bev/camera_depth.py` (env `envs/depth`: torch 2.9.1 + transformers; weights in `data/hf`), `bev/camera_to_bev.py`. Chamfer inside ±56°. Bake-off on every 20th frame (60 frames); scratch scripts, not committed.
+- Result (metres, mean / median; R_GRT on the same 60 frames 0.336 / 0.267):
+
+  | Depth | raw | ground-scaled, H = 0.8 | H = 1.0 | H = 1.2 | implied camera height (raw) |
+  |---|---|---|---|---|---|
+  | DA V2 Metric-Outdoor-L, one 113° pinhole | 8.12 / 7.80 | 1.35 / 1.29 | 1.35 / 1.15 | 1.53 / 1.45 | 5.10 m |
+  | DA V2 Metric-Outdoor-L, 3 × 60° virtual views | 3.45 / 3.08 | 1.52 / 1.35 | 1.59 / 1.54 | 1.69 / 1.53 | 1.84 m |
+  | Depth Pro, 113° pinhole, true focal | 1.98 / 1.80 | 1.13 / 1.02 | **1.03 / 1.03** | 1.28 / 1.11 | 0.21 m |
+
+  (Depth Pro with its own focal estimate: 1.88 / 1.73; it guesses f = 292 px vs the true 212 px. On all 1200 frames, raw DA V2 wide scores 8.01 / 7.78.)
+- Ground-scaled = per frame, take the median height of pixels 12–35° below the horizon within ±25° azimuth (mostly road / sidewalk) and rescale depth so that height equals H. H is one physical constant (camera height above ground), not per-frame LiDAR; the sweep here is on test frames and only shows sensitivity. H must come from the rig / Matt, or from the LiDAR ground height on training traces.
+- Takeaway: raw monocular metric depth is unusable on this low, 113° fisheye camera: DA V2 (trained on KITTI-like cameras) overestimates ~5×, Depth Pro underestimates ~4×. The error is almost all global scale: ground-plane rescaling brings every model to 1.0–1.5 m. Extrinsic sensitivity with raw DA V2 (every 5th frame): yaw / pitch / roll ±2–4° move the mean by ~1 m, but that is noise next to the scale error; re-check sensitivity after scaling. Next: pick Depth Pro + ground scale (H from calibration), run 1 min again with the H estimate, then all of fifth.
+- Decision (Po-Lin, 9/27): camera baseline = Depth Pro + ground-plane scale. He asked to make sure it holds for handheld, bike and our own capture, whose heights differ → measured the LiDAR height above ground on every outdoor and bike trace (60 frames each; mode of z over forward points 1.5–6 m away and > 12° below the horizon; scratch script):
+  - Handheld (outdoor, 22 traces): per-trace medians 0.93–1.17 m; the 19 train traces' median = 1.00 m. The 3 test traces sit higher: fifth 1.09, shadyside.central 1.10, shadyside.west 1.17. Within a trace, p10–p90 ≈ ±15%.
+  - Bike (20 traces): 1.07–1.16 m; train median 1.12 m (test edgewood 1.11 / 1.15, ptbreeze 1.10 / 1.15). Within a trace ±10%.
+  - Rule: H = the platform's train-trace median; own capture = measured rig height. Expected bias on the outdoor test traces: C too near by 9–17%. The H sweep above says ±20% in H costs ~0.1–0.25 m. Still to do: fit a ground *plane* (handheld tilt), and hold the last good scale when no ground is visible.
+
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

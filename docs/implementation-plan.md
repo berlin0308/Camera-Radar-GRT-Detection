@@ -1,6 +1,6 @@
 # Implementation Plan — after Table 0 (Fall 26 Capstone)
 
-> Status: In progress (grilled 9/24) · Last updated: 2026-09-24
+> Status: In progress (grilled 9/24) · Last updated: 2026-09-27
 
 ## Problem
 Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌跡上完全重現作者的 eval，R 的 clean BEV baseline = 1.076 m mean / 0.779 m median。
@@ -16,7 +16,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 ## Non-goals
 - **不用 GRT 訓練軌跡訓練 fusion**：它們對 GRT 是 in-sample，會讓 fusion 過度信任 R（grill 9/24）。9/26 Po-Lin 決定仍把整個 I/Q-1M 下載下來（含 indoor），留作相機標定、Cosmos 試跑，或 fusion 資料不夠時用 train 軌跡最後 20% 的 GRT validation 段（要另外決定）。
 - 不做 indoor。bike 只用它的 4 條 test 軌跡。
-- 不 fine-tune GRT、不訓練 depth model（Depth Anything V2 直接 zero-shot 用）。
+- 不 fine-tune GRT、不訓練 depth model（Depth Pro 直接 zero-shot 用，只加地面尺度校正）。
 - 不改 GRT 的 Chamfer 定義、不升級 nrdk submodule（9/24 已決定）。
 - 不做 Cartesian BEV 版本（9/24 決定只用 GRT 原生 polar 網格）。
 - 不寫任何 CP（15-663）專案的 code，包括 classical radar FFT → 3D chain。
@@ -30,7 +30,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 ## Scope
 **In scope:**
 - 共同 FOV 定義 + R baseline 重算
-- C baseline：fisheye undistort → Depth Anything V2 metric (outdoor) → 3D 點 → polar BEV
+- C baseline：fisheye undistort → Depth Pro（給真實焦距）→ 地面尺度校正 → 3D 點 → polar BEV
 - L：single-frame LiDAR → polar BEV（用 nrdk `lidar2d` 同一套轉換，clean L = GT）
 - Augmentation：camera（physics 保底 + Cosmos 限時試）、LiDAR（rain/snow scattering、sector occlusion、full dropout）、radar（rain/snow，參數等 Matt）
 - Fusion head：polar BEV 上的小 2D CNN，modality dropout，一個 model 同時產出 C+R 和 C+L+R
@@ -50,9 +50,12 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 ### B. 單一感測器 baselines
 - **R：** 直接用 `occ2d` checkpoint 的 logits（eval 時存下 `bev` 輸出），套 FOV mask 重算 → Table 1 R clean。
 - **L：** 對（可能被 augment 過的）LiDAR 跑同一個 `lidar2d` transform。clean / night 時 L = GT → Chamfer ≈ 0，只當 reference（oracle rule）。
-- **C：** 每個 radar frame 取時間最近的相機 frame → undistort → Depth Anything V2 metric outdoor → 反投影成 3D 點 → 用 extrinsics 轉到 radar 座標 → 同一個 height band → polar binning。
+- **C：** 每個 radar frame 取時間最近的相機 frame → undistort 成 113° pinhole → **Depth Pro**（給真實焦距）→ **地面尺度校正** → 反投影成 3D 點 → 用 extrinsics 轉到 LiDAR 座標 → 同一個 height band → polar binning。
+  - 9/27 改（原本是 Depth Anything V2）：在 fifth 1 分鐘上，單眼 metric depth 的尺度整個錯（DA V2 高估約 5 倍、Depth Pro 低估約 4 倍，C = 8.0 m）。每幀用畫面下方的路面把「相機離地高度」縮放成 H 之後，Depth Pro 降到約 1.0 m、DA V2 約 1.35 m。見 `docs/experiments.md` 9/27。
+  - **H 是每個平台一個常數，不是每幀用 LiDAR。** 9/27 用 LiDAR 量了 42 條軌跡的離地高度：手持 0.93–1.17 m（各軌跡中位數），腳踏車 1.07–1.16 m。規則：H 取該平台**訓練軌跡**的中位數（手持約 1.00 m、腳踏車約 1.12 m），不碰測試軌跡；我們自己拍的資料用捲尺量 rig 高度（或用 rig 的 LiDAR 同樣方法量）。相機相對 LiDAR 的高度差（extrinsics 的 t_z）9/28 一起問。
+  - 手持時 rig 會傾斜：地面要擬合平面（含法向量），不能假設相機正對水平；看不到地面的幀（前面有車、人）沿用前幾幀的尺度。
   - `[需先試]` I/Q-1M 是否有 camera intrinsics + camera↔radar extrinsics（plan 的 A9）。沒有的話要自己標定或用 LiDAR↔camera 對齊估，這是整份計劃最大的未知。
-  - `[需先試]` Depth Anything V2 在 undistorted 魚眼畫面上的 metric scale 是否可信；先在 1 條軌跡上和 LiDAR 深度比對。
+  - `[已試 9/27]` 單眼 metric scale 不可信 → 改地面尺度校正（上面）。
 
 ### C. Augmented split（7 條 held-out 軌跡：outdoor 3 + bike 4）
 - **Camera（physics 保底）：** night = 降曝光 + gamma + Poisson/read noise + 模糊；rain/snow = Koschmieder attenuation + airlight（用 C 的 depth 當距離）+ 雨絲/雪點 overlay。參數寫進 `configs/aug/*.yaml` 和 `docs/experiments.md`。
@@ -86,7 +89,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 | 7 條 test 軌跡補 `lidar/rfl` | ~12 GB | 否 |
 | GRT `base`/`occ2d` 在 bike test 上的 eval（驗證對上作者） | ~1.5 GPU-hour | ✅ |
 | R 重算（FOV mask，只重算 metric，不重跑 GRT） | 分鐘級 | 否 |
-| C baseline 7 條軌跡（Depth Anything V2，~24 萬 frames） | ~4–5 GPU-hour | ✅ |
+| C baseline 7 條軌跡（Depth Pro，~24 萬 frames；速度 9/27 待量） | 約 4–8 GPU-hour（待量） | ✅ |
 | C 在 night/rain/snow × 7 條軌跡 | ~12–15 GPU-hour | ✅ |
 | R 在 rain/snow × 7 條軌跡 | ~2–3 GPU-hour | ✅ |
 | Fusion head 訓練（5 folds × 每次） | 每 fold 約 0.9 GPU-hour（8k 步，含測試）；5 folds 約 4.5 GPU-hour | ✅ |
@@ -94,7 +97,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 
 ## Assumptions
 - 相機 calibration 可以在 10/5 前拿到：向 Matt / Tianshu 要，或用 `lidar/rfl` 自我標定約 1 週（I/Q-1M 本身沒有，9/24 已確認）。時間同步已確認可用（~14 ms）。
-- Depth Anything V2 metric outdoor 在 undistorted 魚眼畫面上的尺度誤差夠小，C 的 Chamfer 在 clean 時比 R 差但同一個量級。
+- 地面尺度校正後，C 的 Chamfer 在 clean 時比 R 差但同一個量級（fifth 1 分鐘：C 約 1.0 m vs R 0.34 m，9/27）。每個平台一個 H 常數夠用：H 差 20% 時 Chamfer 只變約 0.1–0.25 m（9/27 敏感度測試）。
 - 每個 fold 約 19 萬 frames（每 4 frame 取 1 約 5 萬）足夠訓練一個小 fusion head。
 - bike 軌跡的相機 calibration / FOV 和 outdoor 一樣（同一台 rig，只是裝在腳踏車上），待驗證。
 - 相機的水平 FOV（依規格推算約 83–85°）遠小於 radar 的 ±90°，所以 FOV mask 會讓 R baseline 數字明顯改變。
@@ -103,7 +106,8 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 
 ## Risks & open questions
 - `[風險→已確認 9/24]` **I/Q-1M 沒有公開相機 calibration**（資料、nrdk/roverd code、red-rover 文件都查過，見 `docs/calibration.md`）。緩解：9/28 先問 Matt / Tianshu；沒有就用 `lidar/rfl` 反射率影像對相機做自我標定（約 1 週）。依規格推算相機水平 FOV 約 83–85°，只涵蓋 radar ±90° 的一半不到。
-- `[風險]` **Depth Anything 的 metric scale 在魚眼 + 手持視角下偏差大。** 緩解：先 1 條軌跡驗證；必要時用每條軌跡一個 global scale 對 LiDAR 做 median scaling，並在 poster 註明（這會讓 C 看起來比實際好，要誠實標記）。
+- `[風險→已確認 9/27]` **單眼 metric depth 的尺度在低位置 + 113° 魚眼上完全不對。** 緩解（已採用）：地面尺度校正，H 每個平台一個常數、取自訓練軌跡。不用 LiDAR 對每條測試軌跡做 median scaling（那會讓 C 看起來比實際好）。
+- `[風險]` **H 在平台之間、同一條軌跡內都會變。** 手持：不同軌跡 0.93–1.17 m，軌跡內 p10–p90 約 ±15%；腳踏車較穩（±10%）。三條 outdoor 測試軌跡是 1.09–1.17 m，比手持訓練中位數 1.00 m 高 9–17%，C 會系統性偏近。緩解：報這個偏差；如果影響大，改成每條軌跡從前 N 秒的畫面自己估（不需要 LiDAR 的方法）再決定。我們自己拍時一定量 rig 高度。
 - `[風險]` **LiDAR weather sim 需要 intensity。** 緩解：`lidar/rfl` 已於 9/24 補下載完成（7 條軌跡）；如果方法不相容於 Ouster range image，退回簡化版（距離相關 dropout + 近距離 clutter 點），並記錄參數。
 - `[風險]` **Fusion 學會抄 LiDAR / 被夜間相機拖垮。** 緩解：modality dropout + 訓練資料含 night；每次訓練後先看兩個 sanity check：LiDAR-dropout 列 C+L+R ≈ C+R、night 列 C+R ≤ R。
 - `[風險]` **BEV Chamfer 長尾（empty map = 64 bins）主導平均值。** 緩解：所有表格同時報 mean / median；在 poster 說明。
@@ -144,7 +148,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 | 4 | 把「C+R 不比 R 差」和「rain/snow 標明模擬」的主張調整告訴 Matt | 會議紀錄 | Po-Lin | 9/28 |
 | 5 | `eval/chamfer_eval.py`（nrdk PolarChamfer2D + FOV mask，mean/median）+ 驗證等於 Table 0 | eval 模組 | Claude Code | 9/28–10/2 |
 | 6 | `bev/lidar_to_bev.py`（重用 nrdk lidar2d）+ clean L ≈ 0 sanity check；R 套 FOV 重算 | L / R clean 數字 | Claude Code | 10/1–10/5 |
-| 7 | `bev/camera_to_bev.py`：undistort + Depth Anything V2 + 投影；先 1 條軌跡驗證 scale | C 在 fifth 的數字 + 圖 | Claude Code | 10/1–10/9 |
+| 7 | ✅ 9/27 pilot：`bev/camera_depth.py` + `bev/camera_to_bev.py`；DA V2 尺度錯 → 改 Depth Pro + 地面尺度校正（H 每個平台一個常數，取自訓練軌跡）。接著：地面平面擬合、跑完 fifth | C 在 fifth 的數字 + 圖 | Claude Code | 9/27–10/9 |
 | 8 | C baseline 跑完 3 條測試軌跡 → Table 1 C/R clean | **10/12 會議數字** | Claude Code（GPU 批准） | 10/9–10/12 |
 | 9 | Radar degradation 方法定案 | 參數 + 出處 | Po-Lin（依 Matt 建議） | 10/12 前 |
 | 10 | `augment/camera_physics.py`、`augment/lidar_corrupt.py`、`augment/lidar_weather.py`、`augment/radar_degrade.py` | augmented test split | Claude Code | 10/5–10/23 |
@@ -276,3 +280,4 @@ gantt
 - 2026-09-24 — 統一的 eval 驗證通過（R 對上作者 ≤ 0.008%，bike 也對上）；Table 3 的部分失效列改用扇區遮擋（beam dropout 太弱）。
 - 2026-09-25 — Fusion pilot（R+L，fold fifth）：遮擋 60° 時 LR 0.698 m，L 1.848 m、R 1.145 m；LiDAR 全掉光時加入感測器健康檢查（→ 1.179 m，只比 R 差 3%）；訓練步數改成 8k。剩下 4 個 fold 等 C 接上後再跑。
 - 2026-09-26 — 下載其餘全部 I/Q-1M（outdoor + bike train、indoor，約 2.3 TiB，`scripts/download_iq1m_all.sh`）。fusion 仍只用 7 條 held-out 軌跡訓練。
+- 2026-09-27 — C baseline 改成 Depth Pro + 地面尺度校正（DA V2 在 fifth 上 8.0 m，尺度錯約 5 倍）。H = 每個平台一個常數，取自訓練軌跡的 LiDAR 離地高度（手持約 1.00 m、腳踏車約 1.12 m）；自己拍的資料用實際量的高度。

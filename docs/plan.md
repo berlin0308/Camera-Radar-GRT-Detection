@@ -5,6 +5,7 @@ Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a681
 > Status: Draft · Last updated: 2026-09-24
 
 ## Changelog
+- 2026-09-27 — Decided (Po-Lin): camera baseline = **Depth Pro (true focal) + ground-plane scale correction**, replacing Depth Anything V2. On 1 min of outdoor/fifth, raw monocular metric depth is off ~5× (DA V2 too far) / ~4× (Depth Pro too near), C = 8.0 m; with ground scaling Depth Pro reaches ~1.0 m (R 0.34 m on the same frames). H = camera height, one constant per platform from the training traces' LiDAR ground height (handheld ≈ 1.00 m across 19 train traces, range 0.93–1.13; bike ≈ 1.12 m, 1.07–1.16); own capture uses the measured rig height. Not per-test-trace LiDAR scaling (that would flatter C).
 - 2026-09-25 — Sector occlusion made persistent (one position per 10 s) instead of re-drawn every frame: physically more plausible (mud / dust stays) and needed for a readable video. Changed after seeing pilot results, so the per-frame v1 numbers are kept (renamed `*_perframe_v1`) and marked superseded. Added R_CFAR (xwr CFAR-CASO, library defaults) as the classical radar baseline for Table 1's optional column. Camera orientation verified: BEV index 0 = left, camera not mirrored.
 - 2026-09-24 — Decided (Po-Lin): Table 3's partial-LiDAR-failure row uses **sector occlusion** (one azimuth sector with no returns, e.g. 30° / 60°, mud or dust on the sensor window) instead of beam dropout. Reason: GT only uses the middle 26 of 128 beams, so beam dropout ×4 still leaves L at 0.12 m (~10× better than R) and the row shows nothing. Full LiDAR dropout stays.
 - 2026-09-24 — Decided (Po-Lin): Chamfer definition = nrdk pinned @682b4fb (3D Chamfer on first-return depth map; matches the authors' released eval files). Do not bump the nrdk submodule. Upstream `main` (992c384) uses a full-occupancy Chamfer that likely explains the paper's "4.9 bins ≈ 1.6 m"; mention to Matt at kick-off. Table 0 smoke test reproduced the released eval exactly (outdoor/fifth 1.7013 bins = 0.595 m).
@@ -69,7 +70,7 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 
 ### B. Models and eval
 - **GRT (R):** use the released code and checkpoint, reproduce one number from the paper, then evaluate on the augmented split. Released checkpoints: `base` (3D occupancy), `occ2d` (2D/BEV occupancy), `semseg`, `vel`.
-- **Camera (C):** compute 3D points with metric monocular depth (e.g. Depth Anything V2 outdoor) and convert to BEV occupancy. The I/Q-1M camera is fisheye: undistort first. Which model: `[Open]`.
+- **Camera (C):** compute 3D points with metric monocular depth and convert to BEV occupancy. The I/Q-1M camera is fisheye: undistort first. Model (decided 9/27): **Depth Pro with the true focal length + ground-plane scale correction** — raw monocular metric depth is off by ~4–5× on this low, 113° camera; per frame, depth is rescaled so the camera's height above the fitted ground equals H, one constant per platform taken from the *training* traces (handheld ≈ 1.00 m, bike ≈ 1.12 m; our own capture: measured on the rig).
 - **LiDAR (L):** convert single-frame augmented / corrupted LiDAR directly to BEV occupancy. It's a legitimate competitor only in rows where LiDAR is degraded; under clean and night it's an oracle.
 - **Fusion (C+R, C+L+R):**
   - Late fusion on the BEV polar grid: C, R, and L each produce BEV occupancy, stacked as channels into a small 2D CNN fusion head, trained with BCE against clean LiDAR GT.
@@ -121,7 +122,7 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - `[Risk]` **CP code policy.** CP requires writing your own code; whether Claude Code may help write CP code depends on the course's AI-tool policy, so until that's checked, assume the CP half is self-written.
 - `[Open]` CP option A (R-only 3D camera) or B (classical R+C 3D camera); B recommended
 - `[Open]` Radar degradation model: literature parameters and/or real-world calibration; ask Matt at the 9/28 kick-off
-- `[Open]` Which camera baseline model (default: Depth Anything V2 metric outdoor; undistort fisheye first)
+- `[Decided 9/27]` Camera baseline model: Depth Pro + ground-plane scale (see Camera (C) above)
 - `[Open]` Which public dataset for the sanity check: K-Radar or Coloradar
 - `[Open]` I/Q-1M OSN access keys (Spring's rclone config was on another machine)
 - `[Resolved 2026-09-24]` Paper's 3D Chamfer (~1.6 m) vs released eval (~0.6 m): different Chamfer definitions across nrdk versions. We use the pinned version (matches released eval files). Units: 3D bin = 4 × 0.0874 m = 0.35 m outdoor; 2D bin = 0.0874 m.
