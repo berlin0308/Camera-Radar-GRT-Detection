@@ -14,7 +14,7 @@ Table 0 已完成（9/24）：GRT `base` / `occ2d` 在 3 條 outdoor 測試軌�
 4. **12/7：** poster / video / website 用的 Figure B 和表格都能從 repo 一鍵產生。
 
 ## Non-goals
-- 不下載任何 GRT 訓練軌跡：它們對 GRT 是 in-sample，拿來訓練 fusion 會讓 fusion 過度信任 R（grill 9/24）。
+- **不用 GRT 訓練軌跡訓練 fusion**：它們對 GRT 是 in-sample，會讓 fusion 過度信任 R（grill 9/24）。9/26 Po-Lin 決定仍把整個 I/Q-1M 下載下來（含 indoor），留作相機標定、Cosmos 試跑，或 fusion 資料不夠時用 train 軌跡最後 20% 的 GRT validation 段（要另外決定）。
 - 不做 indoor。bike 只用它的 4 條 test 軌跡。
 - 不 fine-tune GRT、不訓練 depth model（Depth Anything V2 直接 zero-shot 用）。
 - 不改 GRT 的 Chamfer 定義、不升級 nrdk submodule（9/24 已決定）。
@@ -275,3 +275,4 @@ gantt
 - 2026-09-24 — Step 1 完成：I/Q-1M 沒有相機 calibration（新增 Step 1b 自我標定）；HFOV 估計 83–85°；Step 2 bike 下載 + GRT eval 已在背景執行。
 - 2026-09-24 — 統一的 eval 驗證通過（R 對上作者 ≤ 0.008%，bike 也對上）；Table 3 的部分失效列改用扇區遮擋（beam dropout 太弱）。
 - 2026-09-25 — Fusion pilot（R+L，fold fifth）：遮擋 60° 時 LR 0.698 m，L 1.848 m、R 1.145 m；LiDAR 全掉光時加入感測器健康檢查（→ 1.179 m，只比 R 差 3%）；訓練步數改成 8k。剩下 4 個 fold 等 C 接上後再跑。
+- 2026-09-26 — 下載其餘全部 I/Q-1M（outdoor + bike train、indoor，約 2.3 TiB，`scripts/download_iq1m_all.sh`）。fusion 仍只用 7 條 held-out 軌跡訓練。
