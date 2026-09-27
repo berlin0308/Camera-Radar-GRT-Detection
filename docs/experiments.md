@@ -191,6 +191,17 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
   - Handheld (outdoor, 22 traces): per-trace medians 0.93–1.17 m; the 19 train traces' median = 1.00 m. The 3 test traces sit higher: fifth 1.09, shadyside.central 1.10, shadyside.west 1.17. Within a trace, p10–p90 ≈ ±15%.
   - Bike (20 traces): 1.07–1.16 m; train median 1.12 m (test edgewood 1.11 / 1.15, ptbreeze 1.10 / 1.15). Within a trace ±10%.
   - Rule: H = the platform's train-trace median; own capture = measured rig height. Expected bias on the outdoor test traces: C too near by 9–17%. The H sweep above says ±20% in H costs ~0.1–0.25 m. Still to do: fit a ground *plane* (handheld tilt), and hold the last good scale when no ground is visible.
+- Ground *plane* version (same 1200 frames, all of them; Depth Pro raw depth cached by `bev/camera_depth.py` on 4 GPUs, then `bev/camera_to_bev.py`): per frame RANSAC plane on pixels 12–35° below the axis within ±25° azimuth (normal within 25° of camera-down, ≥ 40% inliers, threshold 2% of median distance), scale = H / fitted height, 21-frame rolling median, gaps take the nearest valid scale. Ground fit succeeded on 100% of these frames; median scale ×4.27.
+
+  | 1 min of fifth (radar frames 24000–25199), ±56° | mean / median (m) | near-range ratio C / GT |
+  |---|---|---|
+  | C, Depth Pro raw scale | 2.008 / 1.809 | 0.25 |
+  | **C, Depth Pro + ground plane, H = 1.00 m (handheld train median)** | **1.060 / 0.896** | 1.21 |
+  | C, same with H = 1.09 m (fifth's own LiDAR height; reference only, not allowed) | 1.068 / 0.916 | 1.33 |
+  | R_GRT | 0.355 / 0.275 | 1.02 |
+  | R_CFAR | 0.779 / 0.681 | 0.82 |
+
+- Takeaway: using the train-median H instead of the trace's true height costs nothing here (1.060 vs 1.068), so one H per platform is enough. C is ~3× worse than R_GRT on this (easy for radar) minute and slightly worse than R_CFAR; objects still come out ~20% too far at near range (Depth Pro's error is not a pure scale). Speed: Depth Pro ≈ 2.5 frames/s per A6000 (1536² input), so one full trace (~44k frames) ≈ 5 GPU-hours; projection ≈ 20 ms/frame on one CPU core after vectorising the RANSAC (was 250 ms).
 
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.

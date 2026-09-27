@@ -1,0 +1,12 @@
+# Camera height above ground per platform, used by bev/camera_to_bev.py to fix the monocular
+# depth scale (depth is rescaled per frame so the fitted ground plane sits H below the camera).
+# Values = LiDAR height above ground, median over the platform's *training* traces
+# (bev/lidar_ground_height.py, 2026-09-27; test traces never used). Camera height = this + t_z
+# from camera_lidar.yaml (camera and LiDAR are side by side; t_z unknown, assumed 0).
+lidar_height_m:
+  handheld: 1.00  # outdoor, 19 train traces, per-trace medians 0.93-1.13 (test traces 1.09-1.17)
+  bike: 1.12      # bike, 16 train traces, 1.07-1.16 (test traces 1.10-1.15)
+  # own capture: measure the rig with a tape (or run bev/lidar_ground_height.py on it)
+split_platform:
+  outdoor: handheld
+  bike: bike
