@@ -1,0 +1,18 @@
+# Pseudo-GT "teacher" boxes from a nuScenes-pretrained LiDAR detector on clean I/Q-1M LiDAR
+# (detect/run_lidar_detector.py). No box labels exist, so the thresholds below were chosen from
+# *persistence* on a dense segment (outdoor/fifth frames 20000-21200, every frame, 2026-09-29):
+# a kept box should have a same-class box within `match_radius_m` in any of the previous 3 frames.
+# Chance level (random point) = 0.14. Full table in docs/experiments.md.
+model: voxelnext            # cbgs_voxel0075_voxelnext, OpenPCDet model zoo (CenterPoint .pth files are gone)
+z_shift_rule: ground -> -1.84 m (nuScenes LIDAR_TOP height); LiDAR height per trace from detect/iq1m_lidar.py
+classes:                    # nuScenes class -> score threshold; classes not listed are dropped
+  pedestrian:   {thresh: 0.40, match_radius_m: 1.0}   # persistence 0.95 (n=386); 0.88 at 0.3, 0.97 at 0.5
+  car:          {thresh: 0.50, match_radius_m: 2.0}   # 0.99 at 2 m (cars move ~1 m / frame); score histogram has a real bump 0.6-0.9
+  truck:        {thresh: 0.50, match_radius_m: 2.0}   # 0.76 (n=42); mostly SUVs / vans, treated as vehicles
+  bicycle:      {thresh: 0.50, match_radius_m: 1.0}   # 1.00 (n=7), rare
+  traffic_cone: {thresh: 0.50, match_radius_m: 1.0}   # 0.71 (n=21)
+dropped: [barrier, construction_vehicle, trailer, bus, motorcycle]   # walls / hedges / domain-shift junk
+groups:                     # for reporting
+  vehicle: [car, truck]
+  vru: [pedestrian, bicycle]
+eval_region: configs/fov.yaml (+-56 deg) and range < 22.37 m
