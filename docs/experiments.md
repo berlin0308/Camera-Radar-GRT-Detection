@@ -24,8 +24,15 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 | Condition | Parameter | Value | Source |
 |---|---|---|---|
 | Night | — | no-op | Physical: active RF sensor, lighting-independent |
-| Rain | TBD (decide after 9/28 kick-off) | | |
-| Snow | TBD | | |
+| Rain 5 / 25 / 50 / 150 mm/h | path attenuation γ = k R^α | k 1.130, α 0.7125 → 3.6 / 11.2 / 18.3 / 40.1 dB/km, i.e. 0.16–1.8 dB two-way over 22 m | ITU-R P.838-3 Table 5, 77 GHz (mean of H and V) |
+| Rain | volume clutter η = π⁵\|K\|²Z/λ⁴, Z = 130 R^0.65 | η = 1.6e-4 R^0.65 m²/m³; clutter-to-noise from the radar equation (Pt 12 dBm, G 10.5 dBi, NF 15 dB, beam 56° × 28°): +12 / +17 / +19 / +22 dB at 2 m, falling as 1/r² | Bertoldo et al. 2018 (Mie, 77 GHz); \|K\|² = 0.93 assumed; system values from the TI AWR1843 / AWR1843BOOST documents |
+| Rain | water film on the radome, two-way | 3 / 10 / 18 / 26 dB | Arage et al. 2006: films of 0.06–0.23 mm cut detection range to 56–22% (= 10–26 dB). Which rain rate gives which film is **assumed** |
+| Snow 1 / 2.5 / 5 / 10 mm/h | path attenuation | 0.6 dB/km per mm/h (≤ 0.26 dB over 22 m) | Zhang et al. survey (arXiv 2112.08936); Norouzian et al. 2019 measured < 15 dB/km |
+| Snow | clutter | rain's relation × 0.18 / 0.93 (ice vs water \|K\|²) | **assumed** (no 77 GHz snow reflectivity found) |
+| Snow | slush on the radome, two-way | 0 / 3 / 10 / 18 dB | **assumed**; dry snow / ice is negligible (Arage 2006, Ehrnsperger 2019) |
+| Smoke, visibility 200 / 50 / 20 / 5 m | path attenuation only | 5 / 20 / 45 / 90 dB/km (≤ 4 dB over 22 m) | Sensors 21(2):439 (2021), 79 GHz in fire environments: 0.09 dB/m, used as the level-4 value; lower levels scaled, **assumed** |
+| Mud / dirt on the radome | cover loss, two-way | 6 / 12 / 30 / 60 dB, plus a phase error per virtual channel (5 / 15 / 30 / 60°, **assumed**) | Kang et al. 2025 (76 GHz, one way): dry dust ≤ 3 dB, drying mud 1.4–5.6 dB, wet mud 11–16.5 dB; Ehrnsperger et al. 2019: 0.4 mm water 14.8 dB |
+| All | receiver noise | not attenuated: after scaling the echoes the noise floor (measured per frame from the quietest 10% of range bins) is restored | model choice |
 
 ## Entries
 
@@ -212,6 +219,21 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
 
   In 20 equal blocks (~1.8 min each), C's mean ranges 1.10–2.88 m and is worse than R_GRT in every block; blocks with a larger raw-scale correction (median scale 4.5–5.5) are worse (1.8–2.1 m) than those near 3 (1.3–1.5 m). p90 / p99 = 3.18 / 5.51 m; no empty C frames.
 - Takeaway: the provisional clean camera baseline on fifth is **1.78 m**, 1.8× R_GRT's mean and 2.9× its median. The 1-min pilot (1.06 m) was an easy stretch. Still provisional (extrinsics assumed). Next levers, cheapest first: (1) extrinsics from Matt / self-calibration; (2) check whether the error is scale (C vs GT near-range ratio per block) or shape; (3) then run the other 6 test traces (~25 GPU-h; ask first).
+
+
+### 2026-09-30 — Degradation sweep: first-order sensor models at 4 severity levels; gated fusion; trained camera model (in progress)
+- Why: Po-Lin (9/30): evaluation should not wait for anyone; simulate every condition at several severities, up to extreme (Oshkosh's fire apparatus work in very harsh environments). Oshkosh also wants to *see* adaptive weights. Plan changes are in `docs/plan.md` (changelog 9/30).
+- Conditions × levels (S1 mild … S4 extreme; the fusion heads train on S2–S3 only, S1 and S4 are unseen): night, rain 5 / 25 / 50 / 150 mm/h, snow 1 / 2.5 / 5 / 10 mm/h, smoke with visibility 200 / 50 / 20 / 5 m, mud / dirt on the sensors. All parameters and sources: `configs/degradation.yaml`; radar rows in the Rule 4 table above. Level 4 is justified by FAA AC 150/5210-19A (ARFF vision systems "useful in 0-ceiling / 0-mile visibility") and NIST (Amon et al. 2008: structure-fire smoke with optical density 5 1/m).
+  - **Radar** (`augment/radar_degrade.py`, applied to raw I/Q before GRT via `bev/radar_degraded.py`): path attenuation, cover loss + phase error, rain / snow volume clutter relative to the measured noise floor. Night = clean by construction. The dominant effect is the wet / dirty radome, not the atmosphere.
+  - **LiDAR** (`augment/lidar_weather.py`, on the range image before GRT's BEV transform): a return survives if ρ e^(−2αr) / r² ≥ ρ₀ / r₀² (OS0: 35 m on 10%); ρ log-normal (median 0.3, **assumed**); false returns with probability 1 − exp(−g α r), range drawn from e^(−2αr) / r². α: rain 0.334 R^0.64 1/km (LISA, Kilic et al. 2021; Goodin et al. 2019's fit is 30× more pessimistic and was not used), dry snow (15 R + 1) dB/km (Rasshofer et al. 2011), smoke 3.912 / V (Koschmieder; Kim et al. 2001: no wavelength dependence below 500 m). Scatter gains g are **assumed** (3 / 2 / 0.5). Mud = persistent sector occlusion of 30 / 60 / 120 / 180°.
+  - **Camera** (`augment/camera_physics.py`, on the pinhole image before the camera model): night = light × 1/8 … 1/512 with shot + read noise (Brooks et al. 2019) and a 30 dB gain limit (**assumed**); smoke = Koschmieder veil with the clean frame's depth; rain = veil exp(−0.312 R^0.67 d) (Halder 2019 / Tremblay 2021) + streaks + drops on the lens; snow = veil (Rasshofer) + flakes; mud = 10 / 30 / 60 / 90% of the lens covered. Rendering parameters are **assumed**. Preview: `data_s4/figures/degradation/camera_outdoor_fifth_10450.png`.
+- Data: every 4th GT frame (5 Hz) in a separate data root `data_s4/` (`IQ1M_DATA`, `IQ1M_STRIDE=4`; clean caches are slices of the full ones, `scripts/make_subset_root.py`). Test = outdoor/fifth (10,907 frames); fusion training = the other 6 held-out traces at 2.5 Hz. Other folds and full frame rate: later.
+- **Self-calibrated extrinsics** (`calib/self_calibrate.py`, edge alignment of LiDAR depth steps and image edges): handheld, 81 frames of the 3 outdoor test traces: yaw −0.1°, pitch 1.1°, roll 0.2°, t = (0.10, −0.01, −0.08) m; per-trace optima agree (pitch 0.8–1.1°, tx 0.10–0.12 m); the two halves of the frames differ by up to 1° in pitch. Edge score 0.296 vs 0.275 with the all-zero assumption vs 0.245 for mismatched image / LiDAR pairs. Bike (32 frames, 2 traces): all angles within 1.5° of zero, optima scatter by about 1°, consistent with the handheld values (Tianshu: same extrinsics). Camera time offset: the score peaks between 0 and −1 camera frames (< 33 ms). Written to `configs/calibration/camera_lidar.yaml` (yaw 0, pitch 1.0, roll 0.2, t = (0.10, 0, −0.08), status self-calibrated). So the all-zero assumption was nearly right; zero-shot C numbers change little.
+- Models recorded side by side (decide the headline from the numbers):
+  - Camera: **zero-shot C** = Depth Pro + ground scale + extrinsics; **trained C** = `camnet/` (ResNet-34 FPN → height collapsed to range → polar BEV, 20 M parameters), LiDAR-supervised, trained on GRT's 35 train traces minus 4 for validation, clean images only, 2.5 Hz. BEV caches `camera_bev/tc_*`.
+  - Fusion: **U-Net** (run `sweep_v1`, `sweep_tc_v1`) and **gated** head (`sweep_gated_v1`, `sweep_tc_gated_v1`; `fusion/model.py::GatedFusion`: expert per sensor, gate with per-cell weights that sum to 1, absent sensors get weight 0 by construction; expert auxiliary loss 0.3). Modality dropout in training: LiDAR 0.5, camera 0.3, radar 0.15 (never all). Prediction modes CLR, CR, LR, CL, R = a modality ablation of both heads.
+- Compute: job queue `scripts/job_queue.py` (tmux `sweep`, GPUs 1–3, 3 CPU jobs; status `data_s4/queue/STATUS.md`, logs `data_s4/logs/jobs/`); estimate ≈ 50 GPU-h in total (approved 9/30: GPUs 1–3 for the day).
+- Result: see the tables below once the queue has finished (`data_s4/results/sweep/tables_<run>.md`, figures `data_s4/figures/sweep/`).
 
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.
