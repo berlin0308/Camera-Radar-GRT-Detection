@@ -88,6 +88,21 @@ def run_job(clip: str, prompt_key: str, config_key: str, use_distilled: bool = F
     import subprocess
     os.environ["HF_TOKEN"] = os.environ.get("HF_TOKEN", os.environ.get("HUGGING_FACE_HUB_TOKEN", ""))
     io_volume.reload()
+    # Writable HF cache: Spring's cache is read-only, but the pipeline downloads Cosmos-Guardrail1 at
+    # start (Spring ran without guardrails). Existing models are symlinked from the read-only cache;
+    # anything new lands in our own volume (/outputs/hfcache) and is reused by later runs.
+    hub, ro_hub, rw_hub = "/root/hfcache/hub", "/cache/huggingface/hub", "/outputs/hfcache/hub"
+    os.makedirs(hub, exist_ok=True)
+    os.makedirs(rw_hub, exist_ok=True)
+    for d in os.listdir(ro_hub):
+        if d.startswith("models--") and not os.path.exists(f"{hub}/{d}"):
+            os.symlink(f"{ro_hub}/{d}", f"{hub}/{d}")
+    for d in ["models--nvidia--Cosmos-Guardrail1"]:
+        os.makedirs(f"{rw_hub}/{d}", exist_ok=True)
+        if not os.path.exists(f"{hub}/{d}"):
+            os.symlink(f"{rw_hub}/{d}", f"{hub}/{d}")
+    os.environ["HF_HOME"] = "/root/hfcache"
+    os.environ["HF_HUB_CACHE"] = hub
     name = f"{clip}_{prompt_key}_{config_key}" + ("_distilled" if use_distilled else "")
     out_dir = f"/outputs/outputs/trial/{name}"
     if os.path.isdir(out_dir) and any(f.endswith(".mp4") for f in os.listdir(out_dir)):
