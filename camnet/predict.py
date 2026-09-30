@@ -1,0 +1,68 @@
+"""Run the trained camera model and write BEV caches in the common layout.
+
+  python camnet/predict.py --run tc_v1 --traces outdoor/fifth --variants clean rain:1 rain:2 ...
+Output: <root>/cache/camera_bev/tc_<variant>/<trace>/{occ.npy (packbits [N, 1024, 32]), ts.npy,
+        meta.json}; variant names as for the zero-shot model (clean, rain_s2, ...). Degraded
+variants degrade the pinhole image exactly like bev/camera_depth.py --degrade. Finished caches
+are skipped.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+from torch.utils.data import DataLoader  # noqa: E402
+
+from camnet.data import FOV_COLS, N_AZ, CamBevSet, TraceFrames  # noqa: E402
+from camnet.model import CamBEV  # noqa: E402
+from iq1m_paths import DATA  # noqa: E402
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--run", default="tc_v1")
+    p.add_argument("--traces", nargs="+", required=True)
+    p.add_argument("--variants", nargs="+", default=["clean"], help="clean or condition:level")
+    p.add_argument("--device", default="cuda:0")
+    p.add_argument("--batch", type=int, default=48)
+    p.add_argument("--workers", type=int, default=12)
+    args = p.parse_args()
+    device = torch.device(args.device)
+    model = CamBEV(n_az=len(FOV_COLS), pretrained=False).to(device)
+    model.load_state_dict(torch.load(DATA / "results/camnet" / args.run / "best.pt", map_location=device))
+    model.eval()
+    for t in args.traces:
+        tf = TraceFrames(t, need_gt=False)
+        for v in args.variants:
+            name = "tc_clean" if v == "clean" else "tc_" + v.replace(":", "_s")
+            out = DATA / "cache/camera_bev" / name / t
+            if (out / "ts.npy").exists():
+                print(f"{name}/{t}: finished, skipping", flush=True)
+                continue
+            out.mkdir(parents=True, exist_ok=True)
+            ds = CamBevSet({t: tf}, [(t, i) for i in range(len(tf.ts))], degrade=None if v == "clean" else v)
+            occ = np.lib.format.open_memmap(out / "occ.npy", "w+", np.uint8, (len(tf.ts), N_AZ, 32))
+            i = 0
+            with torch.no_grad():
+                for x, _ in DataLoader(ds, batch_size=args.batch, num_workers=args.workers):
+                    with torch.autocast("cuda", dtype=torch.bfloat16):
+                        z = model(x.to(device))
+                    full = np.zeros((len(x), N_AZ, 256), dtype=bool)
+                    full[:, FOV_COLS] = (z.float() > 0).cpu().numpy()
+                    full[:, :, 0] = False  # range bin 0 is cleared in the GT
+                    occ[i:i + len(x)] = np.packbits(full, axis=-1)
+                    i += len(x)
+            occ.flush()
+            json.dump({"trace": t, "variant": v, "model": args.run, "frames": len(tf.ts)},
+                      open(out / "meta.json", "w"), indent=2)
+            np.save(out / "ts.npy", tf.ts)
+            print(f"{name}/{t}: {len(tf.ts)} frames", flush=True)
+
+
+if __name__ == "__main__":
+    main()

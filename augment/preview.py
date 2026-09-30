@@ -38,7 +38,7 @@ def label(sensor: str, cond: str, level: int) -> str:
 
 
 def pinhole_image(trace: str, row: int):
-    from bev.camera_depth import nearest_camera, pinhole, undistort_maps
+    from bev.camera_geometry import nearest_camera, pinhole, undistort_maps
     ts = np.load(DATA / "cache/lidar_bev/clean" / trace / "ts.npy")
     cam_ts = np.fromfile(DATA / "iq1m" / trace / "camera/ts", dtype="f8")
     i = int(nearest_camera(cam_ts, ts[row:row + 1])[0])

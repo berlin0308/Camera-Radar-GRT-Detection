@@ -8,6 +8,8 @@
 <root>/queue/state/<id>.done | .failed | .running     (state survives restarts)
 <root>/logs/jobs/<id>.log    stdout + stderr of the job
 <root>/queue/STATUS.md       rewritten every loop: what is running / waiting / done / failed
+<root>/queue/slots.json      optional {"gpus": [1, 2, 3], "cpu_jobs": 3}; re-read every loop, so the
+                             load on the shared server can be changed while the queue runs
 
 Rules: a job starts when every job in `after` is done and a slot of its kind is free. Commands run
 with `bash -c` in the repo root with IQ1M_DATA=<root>, the root's stride (queue/stride.txt),
@@ -74,18 +76,29 @@ def run(args) -> None:
     stride = (root / "queue/stride.txt").read_text().strip() if (root / "queue/stride.txt").exists() else "1"
     for f in (root / "queue/state").glob("*.running"):  # left over from a crash
         f.unlink()
-    slots = {"gpu": list(args.gpus), "cpu": list(range(args.cpu_jobs))}
+    limits = {"gpu": list(args.gpus), "cpu": list(range(args.cpu_jobs))}
     running: dict[str, dict] = {}
     tries: dict[str, int] = {}
     started = time.time()
     while True:
         jobs = load_jobs(root)
+        f = root / "queue/slots.json"  # optional, re-read every loop: {"gpus": [1, 2, 3], "cpu_jobs": 3}
+        if f.exists():
+            try:
+                cfg = json.loads(f.read_text())
+                limits = {"gpu": list(cfg.get("gpus", args.gpus)),
+                          "cpu": list(range(int(cfg.get("cpu_jobs", args.cpu_jobs))))}
+            except (ValueError, OSError):
+                pass
+        busy = {k: {r["slot"] for r in running.values() if r["kind"] == k} for k in limits}
+        slots = {k: [x for x in v if x not in busy[k]] for k, v in limits.items()}
         for jid, r in list(running.items()):
             code = r["proc"].poll()
             if code is None:
                 continue
             r["log"].close()
-            slots[r["kind"]].append(r["slot"])
+            if r["slot"] in limits[r["kind"]]:
+                slots[r["kind"]].append(r["slot"])
             (root / "queue/state" / f"{jid}.running").unlink(missing_ok=True)
             del running[jid]
             mins = (time.time() - r["t0"]) / 60

@@ -36,29 +36,13 @@ from transformers import (AutoImageProcessor, AutoModelForDepthEstimation,
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+from bev.camera_geometry import nearest_camera, pinhole, undistort_maps  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 MODELS = {
     "depth_pro": "apple/DepthPro-hf",
     "da2_metric_outdoor_large": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Large-hf",
     "da2_metric_outdoor_base": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Base-hf",
 }
-
-
-def pinhole(width: int, height: int, hfov_deg: float) -> np.ndarray:
-    """Pinhole K whose image width spans +-hfov_deg/2 around the optical axis."""
-    f = width / 2 / np.tan(np.radians(hfov_deg / 2))
-    return np.array([[f, 0, width / 2], [0, f, height / 2], [0, 0, 1]])
-
-
-def undistort_maps(calib: dict, k_new: np.ndarray, size: tuple[int, int]):
-    k = np.array([[calib["fx"], 0, calib["cx"]], [0, calib["fy"], calib["cy"]], [0, 0, 1]])
-    d = np.array(calib["k"], dtype=np.float64).reshape(4, 1)
-    return cv2.fisheye.initUndistortRectifyMap(k, d, np.eye(3), k_new, size, cv2.CV_16SC2)
-
-
-def nearest_camera(cam_ts: np.ndarray, ts: np.ndarray) -> np.ndarray:
-    i = np.clip(np.searchsorted(cam_ts, ts), 1, len(cam_ts) - 1)
-    return np.where(ts - cam_ts[i - 1] < cam_ts[i] - ts, i - 1, i)
 
 
 class Frames:
