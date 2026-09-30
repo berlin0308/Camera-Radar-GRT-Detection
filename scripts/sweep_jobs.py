@@ -190,7 +190,22 @@ def main() -> None:
             head + "# Camera = trained model (camnet, run tc_v1), variants tc_<condition>_s<level>.\n"
             + yaml.safe_dump(c2, sort_keys=False))
 
-    # ---- append new / changed jobs
+    # ---- write the queue in priority order (the runner starts runnable jobs in file order):
+    # cheap prerequisites first, then the trained camera model and its fusion runs (hours of
+    # results for minutes of GPU), then the zero-shot camera variants (the expensive part)
+    def prio(jid: str) -> int:
+        if jid.startswith(("c_depth_clean", "c_bev_clean", "l_gt_", "x_frames", "l_")) or (
+                jid.startswith("r_") and jid.endswith(tid(TEST[0]))):
+            return 0
+        if jid.startswith(("tc_", "eval_single")) or jid.endswith("_train") and jid.startswith("r_"):
+            return 1
+        if "sweep_tc" in jid:
+            return 2
+        if jid.endswith(tid(TEST[0])):
+            return 3
+        if jid.startswith(("c_depth", "c_bev")):
+            return 4
+        return 5
     f = ROOT / "queue/jobs.jsonl"
     old = {}
     if f.exists():
@@ -199,9 +214,11 @@ def main() -> None:
                 j = json.loads(line)
                 old[j["id"]] = j
     new = [j for j in jobs if old.get(j["id"]) != j]
-    with open(f, "a") as out:
-        for j in new:
-            out.write(json.dumps(j) + "\n")
+    ordered = sorted(jobs, key=lambda j: prio(j["id"]))
+    ordered += [j for i, j in old.items() if i not in {x["id"] for x in jobs}]
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text("".join(json.dumps(j) + "\n" for j in ordered))
+    tmp.replace(f)
     gpu = sum(1 for j in jobs if j["kind"] == "gpu")
     print(f"{len(jobs)} jobs ({gpu} gpu, {len(jobs) - gpu} cpu); {len(new)} new or changed")
     if "--list" in sys.argv:
