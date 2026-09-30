@@ -173,8 +173,8 @@ def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps
 
     t0 = time.perf_counter()
     memory = MemoryCache(caches, train_items, scenarios)
-    print(f"loaded {len(train_items)} training frames into {memory.dir}: {memory.nbytes / 2**30:.1f} GiB "
-          f"in {time.perf_counter() - t0:.0f}s (deleted on exit)")
+    print(f"loaded {len(train_items)} training frames into RAM: {memory.nbytes / 2**30:.1f} GiB "
+          f"in {time.perf_counter() - t0:.0f}s (freed on exit)")
     train_set = FusionTrainSet(caches, train_items, scenarios, fov, cfg["modality_dropout"],
                                tcfg["seed"], memory=memory)
     loader = DataLoader(train_set, batch_size=tcfg["batch"], shuffle=True, drop_last=True,
