@@ -110,11 +110,14 @@ def run_job(clip: str, prompt_key: str, config_key: str, use_distilled: bool = F
         return f"{name}: exists, skipped"
     spec = {"name": name, "prompt": PROMPTS[prompt_key], "video_path": f"{inputs_dir}/{clip}_rgb.mp4",
             **CONFIGS[config_key]}
+    if use_distilled:  # distilled model = edge control only, 4 steps (docs/inference.md)
+        spec = {k: v for k, v in spec.items() if k not in ("depth", "seg", "vis")}
+        spec.update({"num_steps": 4, "guidance": 3, "edge": {"control_weight": 1.0}})
     spec_path = f"/tmp/{name}.json"
     json.dump(spec, open(spec_path, "w"), indent=2)
     cmd = ["python", "examples/inference.py", "-i", spec_path, "-o", out_dir]
     if use_distilled:
-        cmd.append("--use_distilled")
+        cmd.append("--model=edge/distilled")
     print("running:", " ".join(cmd), flush=True)
     r = subprocess.run(cmd, cwd=WORK_DIR)
     io_volume.commit()
