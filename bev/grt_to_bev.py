@@ -47,6 +47,8 @@ def main() -> None:
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--workers", type=int, default=16)
+    p.add_argument("--degrade", help="condition:level from configs/degradation.yaml, e.g. rain:3 "
+                   "(raw I/Q is degraded before GRT, bev/radar_degraded.py)")
     args = p.parse_args()
 
     result = Result(args.ckpt)
@@ -54,6 +56,14 @@ def main() -> None:
     cfg["meta"]["dataset"] = args.data_root
     cfg["datamodule"]["batch_size"] = args.batch
     cfg["datamodule"]["num_workers"] = args.workers
+    degradation = None
+    if args.degrade:
+        rsp = cfg["transforms"]["sample"]["rsp"]["transform"]
+        assert rsp["_target_"] == "nrdk.roverd.Spectrum", rsp["_target_"]
+        rsp["_target_"] = "bev.radar_degraded.DegradedSpectrum"
+        rsp["condition"], rsp["level"] = args.degrade.split(":")[0], int(args.degrade.split(":")[1])
+        from augment.radar_degrade import RadarDegradation
+        degradation = RadarDegradation(rsp["condition"], rsp["level"]).summary(0.0873772)
     transforms = hydra.utils.instantiate(cfg["transforms"])
     model = hydra.utils.instantiate(cfg["lightningmodule"], transforms=transforms)
     model.load_weights(result.best)
@@ -63,6 +73,9 @@ def main() -> None:
 
     for trace in args.traces:
         out = Path(args.out) / args.variant / trace
+        if (out / "ts.npy").exists() and (out / "meta.json").exists():
+            print(f"{trace}: {out} is finished, skipping")
+            continue
         out.mkdir(parents=True, exist_ok=True)
         start = time.perf_counter()
         loader = build_loader(cfg, os.path.join(args.data_root, trace))
@@ -84,6 +97,7 @@ def main() -> None:
         ts = np.concatenate(ts)
         np.save(out / "ts.npy", ts)
         json.dump({"variant": args.variant, "trace": trace, "frames": len(ts),
+                   "degrade": args.degrade, "degradation": degradation,
                    "ckpt": args.ckpt, "checkpoint_file": result.best, "commit": commit},
                   open(out / "meta.json", "w"), indent=2)
         print(f"{trace}: {len(ts)} frames in {time.perf_counter() - start:.0f}s -> {out}")

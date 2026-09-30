@@ -103,6 +103,9 @@ def main() -> None:
     lf = LidarFrames(args.trace)
     gt_ts = np.load(DATA / "cache/lidar_bev/clean" / args.trace / "lidar_ts.npy")
     rows = {int(i): int(np.argmin(np.abs(gt_ts - lf.ts[i]))) for i in np.unique(frame[keep])}
+    # a subset data root holds only some GT rows: keep the teacher frames it actually contains
+    rows = {i: r for i, r in rows.items() if abs(gt_ts[r] - lf.ts[i]) < 1e-3}
+    keep &= np.isin(frame, list(rows))
     if args.sector:  # teacher boxes inside the blocked sector (sector_mask is over BEV columns and is
         in_sector = np.zeros(len(boxes), bool)  # seeded with the LiDAR scan timestamp, as in bev/lidar_to_bev.py)
         for i, row in rows.items():

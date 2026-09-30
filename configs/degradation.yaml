@@ -1,0 +1,114 @@
+# First-order sensor degradation models: parameters, severity levels and sources (Rule 4).
+# Levels 1..4 = mild, heavy, violent, extreme. Level 4 is meant for the environments Oshkosh's
+# vehicles work in (fire apparatus in smoke, ARFF at zero visibility, off-road in mud: FAA AC
+# 150/5210-19A asks ARFF vision systems to be "useful in 0-ceiling / 0-mile visibility"; NIST
+# (Amon et al. 2008) reports structure-fire smoke with optical density 5 1/m, i.e. visibility
+# well under 1 m). Level 4 is NOT used to train the fusion head (held out: beyond-training test).
+# Code: augment/{radar_degrade,lidar_weather,camera_physics,lidar_corrupt}.py.
+# Every number is marked: [source] = read from the cited source; ASSUMED = my first-order choice
+# (no source found); the list of both goes on the poster (docs/experiments.md, 2026-09-30).
+levels: [1, 2, 3, 4]
+train_levels: [2, 3]
+level_names: {1: mild, 2: heavy, 3: violent, 4: extreme}
+
+conditions:            # cache variant per sensor; "clean" = unaffected by construction
+  night: {radar: clean, lidar: clean, camera: night}
+  rain:  {radar: rain,  lidar: rain,  camera: rain}
+  snow:  {radar: snow,  lidar: snow,  camera: snow}
+  smoke: {radar: smoke, lidar: smoke, camera: smoke}
+  mud:   {radar: mud,   lidar: mud,   camera: mud}
+
+radar:
+  system:              # TI AWR1843BOOST, I/Q-1M outdoor configuration
+    pt_dbm: 12.0            # [TI AWR1843 datasheet] TX power
+    gain_dbi: 10.5          # [AWR1843BOOST user guide] antenna gain
+    nf_db: 15.0             # [TI AWR1843 datasheet] noise figure, 76-81 GHz
+    az_bw_deg: 56.0         # [AWR1843BOOST user guide] 3 dB beamwidth +-28 deg
+    el_bw_deg: 28.0         # [AWR1843BOOST user guide] +-14 deg
+    wavelength_m: 0.0039
+    range_bin_bw_hz: 19531  # 5 Msps / 256 samples: noise bandwidth of one range bin
+  cover_period_s: 10.0
+  rain:
+    rate_mm_h: [5, 25, 50, 150]
+    k: 1.130                # [ITU-R P.838-3 Table 5, 77 GHz] mean of kH 1.1320 and kV 1.1276
+    alpha: 0.7125           # [same] mean of 0.7177 and 0.7073
+    eta_a: 1.6e-4           # eta = pi^5 |K|^2 Z / lambda^4 with Z = 130 R^0.65 mm^6/m^3
+    eta_b: 0.65             # [Bertoldo et al. 2018, Mie at 77 GHz]; |K|^2 = 0.93 ASSUMED
+    # water film on the radome. [Arage et al. 2006]: films of 0.06-0.23 mm cut the detection range
+    # to 56-22% of dry, i.e. 10-26 dB two-way. Which rain rate gives which film is ASSUMED.
+    cover_two_way_db: [3.0, 10.0, 18.0, 26.0]
+    phase_error_deg: [0, 5, 10, 20]           # ASSUMED (uneven film)
+  snow:
+    rate_mm_h: [1, 2.5, 5, 10]                # liquid-water equivalent
+    k: 0.6                  # [Zhang et al. survey, arXiv 2112.08936]: about 6 dB/km at 10 mm/h
+    alpha: 1.0              #   (Norouzian et al. 2019: measured < 15 dB/km, wet > dry)
+    eta_a: 3.1e-5           # ASSUMED: rain's relation scaled by |K|^2 ice / water = 0.18 / 0.93
+    eta_b: 0.65
+    cover_two_way_db: [0.0, 3.0, 10.0, 18.0]  # ASSUMED: dry snow / ice on the radome is negligible
+    phase_error_deg: [0, 5, 10, 20]           #   [Arage 2006, Ehrnsperger 2019]; levels 2-4 = slush
+  smoke:
+    # [Sensors 21(2):439, 2021, 79 GHz in fire environments]: smoke 0.09 dB/m, "did not
+    # significantly absorb". Used as the level-4 value (one way); lower levels scaled, ASSUMED.
+    gamma_db_km: [5, 20, 45, 90]
+    cover_two_way_db: [0, 0, 0, 0]
+    phase_error_deg: [0, 0, 0, 0]
+  mud:
+    # [Kang et al. 2025, 76 GHz, one way]: dry dust <= 3 dB; mud drying 10 min 1.4-2.9 dB, 5 min
+    # 4.3-5.6 dB, wet 11.3-16.5 dB; [Ehrnsperger et al. 2019]: 0.4 mm water 14.8 dB. Two-way = 2x.
+    cover_two_way_db: [6.0, 12.0, 30.0, 60.0]
+    phase_error_deg: [5, 15, 30, 60]          # ASSUMED (uneven layer)
+
+lidar:
+  sensor:              # Ouster OS0-128 (865 nm); the rain / snow / fog models below are for 905 nm
+    r0_m: 35.0              # [Ouster OS0 datasheet] range on a 10% target
+    rho0: 0.10
+    rho_median: 0.30        # ASSUMED log-normal target reflectivity
+    rho_sigma: 0.8
+    r_min_m: 0.5
+    r_scatter_max_m: 10.0
+  rain:
+    rate_mm_h: [5, 25, 50, 150]
+    alpha_a: 3.34e-4        # [LISA, Kilic et al. 2021, eq. 6] 1.45 R^0.64 dB/km = 0.334 R^0.64 1/km
+    alpha_b: 0.64           #   (Goodin et al. 2019's empirical 0.01 R^0.6 1/m is 30x more pessimistic)
+    scatter_gain: 3.0       # ASSUMED: false returns on 3 / 8 / 12 / 22 % of beams at 10 m
+  snow:
+    rate_mm_h: [1, 2.5, 5, 10]
+    alpha_db_km: [16, 38.5, 76, 151]          # [Rasshofer et al. 2011, eq. 25] dry snow 15 R + 1 dB/km
+    scatter_gain: 2.0       # ASSUMED ([Rasshofer 2011]: up to 2.5 false alarms / s / m^2 within 5 m)
+  smoke:
+    visibility_m: [200, 50, 20, 5]            # alpha = 3.912 / V [Koschmieder]
+    wavelength_factor: 1.0  # [Kim et al. 2001] q = 0 for V < 500 m: no wavelength dependence
+    scatter_gain: 0.5       # ASSUMED, order of [Hahner et al. 2021]'s simulated fog scatter
+  mud:
+    sector_deg: [30, 60, 120, 180]            # persistent blocked sector (augment/lidar_corrupt.py)
+
+camera:
+  night:
+    exposure: [0.125, 0.03125, 0.0078125, 0.001953125]   # 1/8 .. 1/512 of the daylight signal
+    shot_noise: 1.0e-4      # [Brooks et al. 2019] y ~ N(x, l_read + l_shot x), base-ISO end of
+    read_noise_var: 6.3e-9  #   their range; l_read from their fit exp(2.18 ln l_shot + 1.2)
+    max_gain: 32.0          # ASSUMED 30 dB sensor gain limit: levels 3-4 stay dark (x0.25, x0.06).
+                            #   ([Chen et al. 2018, SID] needs x100-300 amplification below 5 lux)
+  smoke:
+    visibility_m: [200, 50, 20, 5]            # beta = 3.912 / V
+    airlight: [0.55, 0.53, 0.50]              # ASSUMED grey-brown smoke (linear RGB)
+    patchy: 0.4                               # ASSUMED +-40% density variation
+  rain:
+    rate_mm_h: [5, 25, 50, 150]
+    beta_a: 0.312           # [Halder et al. 2019 / Tremblay et al. 2021] exp(-0.312 R^0.67 d), d in km
+    beta_b: 0.67
+    airlight: [0.60, 0.62, 0.65]              # ASSUMED overcast sky
+    streaks_per_mm_h: 12                      # ASSUMED rendering parameters
+    streak_px_at_1m: 60
+    streak_brightness: 0.35
+    lens_drops: [0, 6, 14, 30]                # ASSUMED drops on the lens
+  snow:
+    rate_mm_h: [1, 2.5, 5, 10]
+    beta_per_km: [3.7, 8.9, 17.5, 34.8]       # [Rasshofer 2011] dry snow (15 R + 1) dB/km / 4.343
+    airlight: [0.85, 0.87, 0.90]              # ASSUMED
+    flakes_per_mm_h: 150                      # ASSUMED rendering parameters
+    flake_px_at_1m: 3
+  mud:
+    coverage: [0.10, 0.30, 0.60, 0.90]        # ASSUMED fraction of the image covered
+    color: [0.10, 0.07, 0.04]
+    period_s: 10.0

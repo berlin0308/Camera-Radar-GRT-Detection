@@ -5,7 +5,8 @@ Input tensor per frame, [7, 1024 az, 256 rng] (float32 in `build_input`, shipped
   1 lidar occ    (0/1)
   2 camera occ   (0/1, or prob if the camera cache has prob.npy)
   3-5 present flags for radar / lidar / camera (constant planes; 0 = modality absent, input zeroed;
-      a LiDAR frame with no returns is reported absent — sensor health check)
+      a LiDAR frame with no returns is reported absent — sensor health check; a frame that a
+      cache did not compute (its valid.npy is False, e.g. strided degraded camera) is absent too)
   6 FOV mask     (1 inside the common camera∩radar FOV, configs/fov.yaml)
 Target: clean LiDAR GT occupancy (bool [1024, 256]).
 
@@ -44,6 +45,14 @@ class TraceCache:
         self.gt = np.load(gt_dir / "occ.npy", mmap_mode="r")
         self.ts = np.load(gt_dir / "ts.npy")
         self._arrays: dict[tuple[str, str], tuple[str, np.ndarray]] = {}
+        self._valid: dict[tuple[str, str], np.ndarray | None] = {}
+
+    def valid(self, modality: str, variant: str, i: int) -> bool:
+        key = (modality, variant)
+        if key not in self._valid:
+            f = self.cache / CACHE_DIR[modality] / variant / self.trace / "valid.npy"
+            self._valid[key] = np.load(f) if f.exists() else None
+        return True if self._valid[key] is None else bool(self._valid[key][i])
 
     def has(self, modality: str, variant: str) -> bool:
         d = self.cache / CACHE_DIR[modality] / variant / self.trace
@@ -101,7 +110,7 @@ def build_input(cache: TraceCache, i: int, spec: dict, fov: np.ndarray,
                 drop: frozenset = frozenset()) -> np.ndarray:
     x = np.zeros((7, N_AZ, N_RNG), dtype=np.float32)
     for c, m in enumerate(MODALITIES):
-        if spec[m] is None or m in drop:
+        if spec[m] is None or m in drop or not cache.valid(m, spec[m], i):
             continue
         x[c] = cache.read(m, spec[m], i)
         # Sensor health check (decided 2026-09-25): a LiDAR frame with no returns at all is
@@ -131,6 +140,7 @@ class MemoryCache:
             by_trace.setdefault(it.trace, []).append(k)
         self.gt = np.empty((n, N_AZ, N_RNG // 8), dtype=np.uint8)
         self.arrays: dict[tuple[str, str], tuple[str, np.ndarray]] = {}
+        self.valids = {key: np.ones(n, dtype=bool) for key in variants}
         for t, ks in by_trace.items():
             ks = np.asarray(ks)
             rows = np.asarray([items[k].index for k in ks])
@@ -142,7 +152,11 @@ class MemoryCache:
                 if key not in self.arrays:
                     self.arrays[key] = (kind, np.empty((n,) + arr.shape[1:], dtype=np.uint8))
                 self.arrays[key][1][ks] = arr[rows]
+                self.valids[key][ks] = [caches[t].valid(*key, int(r)) for r in rows]
         self.nbytes = self.gt.nbytes + sum(a.nbytes for _, a in self.arrays.values())
+
+    def valid(self, modality: str, variant: str, k: int) -> bool:
+        return bool(self.valids[(modality, variant)][k])
 
     def read(self, modality: str, variant: str, k: int) -> np.ndarray:
         kind, arr = self.arrays[(modality, variant)]

@@ -1,0 +1,157 @@
+"""Queue the whole degradation sweep (fold = fifth) and write configs/fusion/sweep.yaml.
+
+  python scripts/sweep_jobs.py            # append jobs to <root>/queue/jobs.jsonl (idempotent)
+
+Stages (ids): c_depth_* camera depth (GPU) -> c_bev_* camera BEV (CPU, after `calib`) ;
+r_* radar BEV of degraded I/Q (GPU) ; l_* LiDAR BEV (CPU) ; eval_single (GPU) ; fusion (GPU) ;
+table5, tables (CPU). Test trace: every condition x level 1-4. Training traces: levels in
+`train_levels` only; degraded camera depth there is computed on every 4th frame of the subset
+(valid.npy), the other frames train without the camera.
+`calib` is marked done by hand (scripts/mark_done.sh) once configs/calibration/camera_lidar.yaml
+is final, so that no camera BEV is built with extrinsics that are about to change.
+"""
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+ROOT = Path("/home/nas/Personal/Berlin/data_s4")
+GRT = "/home/nas/Personal/Berlin/envs/grt/bin/python"
+DEPTH = "/home/nas/Personal/Berlin/envs/depth/bin/python"
+PCDET = "/home/nas/Personal/Berlin/envs/pcdet/bin/python"
+TEST = ["outdoor/fifth"]
+TRAIN = ["outdoor/shadyside.central", "outdoor/shadyside.west", "bike/ptbreeze.out",
+         "bike/ptbreeze.back", "bike/edgewood.out", "bike/edgewood.back"]
+CFG = yaml.safe_load(open(REPO / "configs/degradation.yaml"))
+LEVELS, TRAIN_LEVELS, CONDS = CFG["levels"], CFG["train_levels"], CFG["conditions"]
+FOV = "--az-min -55.9 --az-max 56.3"
+jobs: list[dict] = []
+
+
+def tid(t: str) -> str:
+    return t.replace("/", "_")
+
+
+def add(jid: str, kind: str, cmd: str, after: list[str] | None = None) -> str:
+    jobs.append({"id": jid, "kind": kind, "after": after or [], "cmd": cmd})
+    return jid
+
+
+def variant(cond: str, sensor: str, level: int) -> str:
+    return "clean" if CONDS[cond][sensor] == "clean" else f"{cond}_s{level}"
+
+
+def main() -> None:
+    fusion_needs, single = [], []
+    # ---- clean camera: depth (train traces queued first; fifth comes from the full cache) + BEV
+    for t in TRAIN:
+        add(f"c_depth_clean_{tid(t)}", "gpu", f"{DEPTH} bev/camera_depth.py --traces {t} --name clean --gpus 0")
+    for t in TEST + TRAIN:
+        dep = ["calib"] + ([f"c_depth_clean_{tid(t)}"] if t in TRAIN else [])
+        fusion_needs.append(add(f"c_bev_clean_{tid(t)}", "cpu",
+                                f"{DEPTH} bev/camera_to_bev.py --traces {t} --model clean --name clean", dep))
+    # ---- radar, test trace: short jobs, first in the GPU queue
+    for cond in CONDS:
+        if CONDS[cond]["radar"] == "clean":
+            continue
+        for l in LEVELS:
+            fusion_needs.append(add(
+                f"r_{cond}_s{l}_{tid(TEST[0])}", "gpu",
+                f"{GRT} bev/grt_to_bev.py --variant {cond}_s{l} --degrade {cond}:{l} --traces {TEST[0]} "
+                f"--device cuda:0 --workers 8"))
+    # ---- LiDAR (CPU). mud = sector occlusion; mud_s1 / mud_s2 are the existing sector30 / sector60
+    for cond in CONDS:
+        if CONDS[cond]["lidar"] == "clean":
+            continue
+        for l in LEVELS:
+            traces = TEST + (TRAIN if l in TRAIN_LEVELS else [])
+            fusion_needs.append(add(
+                f"l_{cond}_s{l}", "cpu",
+                f"{GRT} bev/export_lidar_bev.py --variant {cond}_s{l} --degrade {cond}:{l} "
+                f"--traces {' '.join(traces)} --workers 8"))
+    # ---- camera, test trace: every condition x level
+    for l in LEVELS:
+        for cond in CONDS:
+            t = TEST[0]
+            d = add(f"c_depth_{cond}_s{l}_{tid(t)}", "gpu",
+                    f"{DEPTH} bev/camera_depth.py --traces {t} --name {cond}_s{l} --degrade {cond}:{l} --gpus 0")
+            fusion_needs.append(add(
+                f"c_bev_{cond}_s{l}_{tid(t)}", "cpu",
+                f"{DEPTH} bev/camera_to_bev.py --traces {t} --model {cond}_s{l} --name {cond}_s{l}",
+                [d, "calib", f"c_bev_clean_{tid(t)}"]))
+    # ---- radar + camera, training traces, training levels
+    for l in TRAIN_LEVELS:
+        for cond in CONDS:
+            if CONDS[cond]["radar"] != "clean":
+                fusion_needs.append(add(
+                    f"r_{cond}_s{l}_train", "gpu",
+                    f"{GRT} bev/grt_to_bev.py --variant {cond}_s{l} --degrade {cond}:{l} "
+                    f"--traces {' '.join(TRAIN)} --device cuda:0 --workers 8"))
+    for l in TRAIN_LEVELS:
+        for cond in CONDS:
+            for t in TRAIN:
+                d = add(f"c_depth_{cond}_s{l}_{tid(t)}", "gpu",
+                        f"{DEPTH} bev/camera_depth.py --traces {t} --name {cond}_s{l} --degrade {cond}:{l} "
+                        f"--valid-stride 4 --gpus 0", [f"c_depth_clean_{tid(t)}"])
+                fusion_needs.append(add(
+                    f"c_bev_{cond}_s{l}_{tid(t)}", "cpu",
+                    f"{DEPTH} bev/camera_to_bev.py --traces {t} --model {cond}_s{l} --name {cond}_s{l}",
+                    [d, "calib", f"c_bev_clean_{tid(t)}"]))
+    # ---- single-sensor Chamfer on the test trace, every variant that exists
+    single = [j["id"] for j in jobs if j["id"].endswith(tid(TEST[0])) and j["id"][:2] in ("r_", "c_")
+              and "depth" not in j["id"]] + [j["id"] for j in jobs if j["id"].startswith("l_")]
+    ev = add("eval_single", "gpu", f"{GRT} eval/sweep_eval.py single --trace {TEST[0]} --device cuda:0", single)
+    # ---- fusion head: train on the training traces, predict + score every scenario on fifth
+    fu = add("fusion", "gpu",
+             f"{GRT} fusion/train.py --run sweep_v1 --fold fifth --config configs/fusion/sweep.yaml "
+             f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume", fusion_needs)
+    # ---- Table 5: object recall of every variant on fifth; tables + figures
+    t5 = add("table5", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]}", [fu, ev])
+    add("tables", "cpu", f"{GRT} eval/make_tables.py --run sweep_v1 --fold fifth && "
+        f"{GRT} augment/preview.py bev --trace {TEST[0]} --row 10450", [fu, ev, t5])
+
+    # ---- fusion config
+    scen, ev_scen = {"clean": {"radar": "clean", "lidar": "clean", "camera": "clean"},
+                     "lidar_dropout": {"radar": "clean", "lidar": "full_dropout", "camera": "clean"}}, {}
+    for cond in CONDS:
+        for l in LEVELS:
+            spec = {s: variant(cond, s, l) for s in ("radar", "lidar", "camera")}
+            (scen if l in TRAIN_LEVELS else ev_scen)[f"{cond}_s{l}"] = spec
+    for l in LEVELS:  # LiDAR-only failure (Table 3's sector row): mud on the LiDAR window only
+        (scen if l in TRAIN_LEVELS else ev_scen)[f"lsector_s{l}"] = {
+            "radar": "clean", "lidar": f"mud_s{l}", "camera": "clean"}
+    cfg = {"cache": None, "scenarios": scen, "eval_scenarios": ev_scen,
+           "predict_drops": [[], ["lidar"], ["camera"], ["camera", "lidar"]],
+           "modality_dropout": {"lidar": 0.5, "camera": 0.3},
+           "model": {"base_channels": 16, "depth": 4},
+           "train": {"steps": 12000, "batch": 16, "lr": 1.0e-3, "weight_decay": 1.0e-4,
+                     "val_every": 1000, "val_frames": 1000, "patience": 5, "workers": 8, "seed": 0}}
+    head = ("# Fusion head for the degradation sweep (written by scripts/sweep_jobs.py; data root from\n"
+            "# IQ1M_DATA). `scenarios` are trained on (levels 2-3); `eval_scenarios` (levels 1 and 4) are\n"
+            "# only predicted on the held-out location. Variant names: <condition>_s<level>, see\n"
+            "# configs/degradation.yaml. lsector_* = mud on the LiDAR window only (sector occlusion).\n")
+    (REPO / "configs/fusion/sweep.yaml").write_text(head + yaml.safe_dump(cfg, sort_keys=False))
+
+    # ---- append new / changed jobs
+    f = ROOT / "queue/jobs.jsonl"
+    old = {}
+    if f.exists():
+        for line in f.read_text().splitlines():
+            if line.strip():
+                j = json.loads(line)
+                old[j["id"]] = j
+    new = [j for j in jobs if old.get(j["id"]) != j]
+    with open(f, "a") as out:
+        for j in new:
+            out.write(json.dumps(j) + "\n")
+    gpu = sum(1 for j in jobs if j["kind"] == "gpu")
+    print(f"{len(jobs)} jobs ({gpu} gpu, {len(jobs) - gpu} cpu); {len(new)} new or changed")
+    if "--list" in sys.argv:
+        for j in jobs:
+            print(j["kind"], j["id"], "<-", j["after"])
+
+
+if __name__ == "__main__":
+    main()

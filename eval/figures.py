@@ -35,7 +35,7 @@ import yaml  # noqa: E402
 from roverd.sensors import OSLidarDepth  # noqa: E402
 from roverd.transforms.ouster import Destagger  # noqa: E402
 
-DATA = Path("/home/nas/Personal/Berlin/data")
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 FIG = DATA / "figures"
 N_AZ, N_RNG = 1024, 256
 # nrdk Occupancy2D (grt/config/transforms/lidar2d.yaml): crop_az 0.25, crop_el 0.4

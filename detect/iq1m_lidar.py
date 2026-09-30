@@ -4,6 +4,7 @@ Same XYZ lookup as `roverd.transforms.ouster.PointCloud` (client.XYZLut on the s
 image), plus the `lidar/rfl` channel as a per-point intensity (raw 0-255, like nuScenes' .bin).
 Sensor frame (verified 9/29 against the BEV grid): +x forward, +y left, +z up, origin at the LiDAR.
 """
+import sys
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -12,7 +13,9 @@ import numpy as np
 from ouster.sdk import client
 from roverd.sensors import OSLidarDepth
 
-DATA = Path("/home/nas/Personal/Berlin/data")
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 
 
 class LidarFrames:

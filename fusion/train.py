@@ -3,8 +3,10 @@
 Loss and metric are GRT's own `nrdk.objectives.Occupancy2D` (range-weighted BCE 0.9 + Dice 0.1;
 PolarChamfer2D), so fusion numbers are directly comparable with R / L from eval/chamfer_eval.py.
 
-For every available scenario the held-out location is predicted twice with the same model:
-  all modalities present (e.g. CLR), and with LiDAR removed (e.g. CR) — Tables 1 and 3.
+For every available scenario the held-out location is predicted with the same model in each
+mode of `predict_drops` (default: nothing removed = CLR, LiDAR removed = CR, camera removed = LR,
+both removed = R) — Tables 1 and 3. `scenarios` in the config are trained on (their caches must
+exist on the training traces); `eval_scenarios` are only predicted (caches on the test traces).
 Predictions: data/cache/fusion_bev/<run>/<scenario>/<mode>/<trace>/{occ,ts}.npy
 Scores:      data/results/chamfer/fusion_<run>_<scenario>_<mode>/<trace>/metrics.npz (+ summary)
 Run dir:     data/results/fusion/<run>/fold_<location>/{best.pt,log.jsonl,test_summary.json}
@@ -38,7 +40,7 @@ from fusion.dataset import (  # noqa: E402
     fov_columns, split_train_val)
 from fusion.model import FusionUNet  # noqa: E402
 
-DATA = Path("/home/nas/Personal/Berlin/data")
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 
 
 def objective_loss(objective, logits, target):
@@ -85,6 +87,8 @@ def main() -> None:
     p.add_argument("--predict-only", action="store_true",
                    help="skip training; load <run dir>/best.pt and re-score the held-out location")
     p.add_argument("--scenarios", nargs="+", help="only predict / score these scenarios")
+    p.add_argument("--resume", action="store_true",
+                   help="skip training if best.pt exists and skip scenario / modes already scored")
     args = p.parse_args()
 
     cfg = yaml.safe_load(open(args.config))
@@ -95,7 +99,7 @@ def main() -> None:
     val_frames = args.val_frames or tcfg["val_frames"]
     torch.manual_seed(tcfg["seed"])
     device = torch.device(args.device)
-    cache_root = Path(cfg["cache"])
+    cache_root = Path(cfg["cache"]) if cfg.get("cache") else DATA / "cache"
     fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
 
     locations = folds["locations"]
@@ -104,9 +108,17 @@ def main() -> None:
     test_traces = locations[args.fold]
     train_traces = [t for loc, ts in locations.items() if loc != args.fold for t in ts]
     caches = {t: TraceCache(cache_root, t) for t in train_traces + test_traces}
-    scenarios = available_scenarios(caches, cfg["scenarios"])
+    train_caches = {t: caches[t] for t in train_traces}
+    test_caches = {t: caches[t] for t in test_traces}
+    scenarios = available_scenarios(train_caches, cfg["scenarios"])
     if not scenarios:
         raise RuntimeError("no scenario has all its caches yet")
+    wanted = cfg["scenarios"] | cfg.get("eval_scenarios", {})
+    eval_scenarios = available_scenarios(test_caches, wanted)
+    missing = sorted(set(wanted) - set(eval_scenarios))
+    print(f"train scenarios {list(scenarios)}; eval scenarios {len(eval_scenarios)}; "
+          f"not available on the test traces: {missing}")
+    drops = [frozenset(d) for d in cfg.get("predict_drops", [[], ["lidar"]])]
 
     train_items, val_items = [], []
     for t in train_traces:
@@ -129,8 +141,12 @@ def main() -> None:
     model = FusionUNet(7, **cfg["model"]).to(device)
     objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
     best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
-                 objective, device, run_dir, header) if not args.predict_only else None
-    predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_dir, header, best)
+                 objective, device, run_dir, header) if not (
+        args.predict_only or (args.resume and (run_dir / "best.pt").exists()
+                              and (run_dir / "trained.ok").exists())) else None
+    (run_dir / "trained.ok").touch()
+    predict(args, tcfg, caches, test_traces, eval_scenarios, fov, model, device, run_dir, header,
+            best, drops)
 
 
 def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
@@ -188,17 +204,22 @@ def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps
 
 
 def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_dir, header,
-            best) -> None:
+            best, drops) -> None:
     """Predict + score the held-out location for every (selected) scenario."""
     if args.scenarios:
         scenarios = {k: v for k, v in scenarios.items() if k in args.scenarios}
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device))
     model.eval()
     results = {}
+    summary_path = run_dir / "test_summary.json"
+    done = json.load(open(summary_path)).get("test", {}) if summary_path.exists() else {}
     for scen, spec in scenarios.items():
-        drops = [frozenset()] + ([frozenset({"lidar"})] if spec["lidar"] is not None else [])
-        for drop in drops:
-            mode = mode_name(spec, drop)
+        modes = {}
+        for drop in drops:  # modes that differ only by removing an absent modality are the same
+            modes.setdefault(mode_name(spec, drop), drop)
+        for mode, drop in modes.items():
+            if not mode or (args.resume and f"{scen}/{mode}" in done):
+                continue
             name = f"fusion_{args.run}_{scen}_{mode}"
             per_trace, pooled = {}, []
             for t in test_traces:
@@ -237,12 +258,11 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                                          "median_m": float(np.median(pooled))}
             print(f"TEST {args.fold} {scen:14s} {mode:4s} mean {pooled.mean():.3f} m "
                   f"median {np.median(pooled):.3f} m")
-    summary_path = run_dir / "test_summary.json"
-    old = json.load(open(summary_path)) if summary_path.exists() else {}
-    merged = old.get("test", {}) | results  # predict-only re-runs update, never drop, entries
-    json.dump({"header": old.get("header", header),
-               "best_val_loss": best if best is not None else old.get("best_val_loss"),
-               "test": merged}, open(summary_path, "w"), indent=2, default=str)
+            old = json.load(open(summary_path)) if summary_path.exists() else {}
+            merged = old.get("test", {}) | results  # re-runs update, never drop, entries
+            json.dump({"header": old.get("header", header),
+                       "best_val_loss": best if best is not None else old.get("best_val_loss"),
+                       "test": merged}, open(summary_path, "w"), indent=2, default=str)
 
 
 if __name__ == "__main__":

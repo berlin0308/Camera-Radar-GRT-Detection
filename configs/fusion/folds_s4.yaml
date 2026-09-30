@@ -1,0 +1,15 @@
+# Same folds as configs/fusion/folds.yaml for the subset data root (IQ1M_DATA=.../data_s4), whose
+# caches already hold every 4th GT frame: train on every frame of it (= train_stride 4 of the full data).
+locations:
+  fifth: [outdoor/fifth]
+  shadyside.central: [outdoor/shadyside.central]
+  shadyside.west: [outdoor/shadyside.west]
+  edgewood: [bike/edgewood.back, bike/edgewood.out]
+  ptbreeze: [bike/ptbreeze.back, bike/ptbreeze.out]
+folds: [fifth, shadyside.central, shadyside.west, edgewood, ptbreeze]
+report_groups:
+  outdoor: [fifth, shadyside.central, shadyside.west]
+  bike: [edgewood, ptbreeze]
+train_stride: 1
+val_fraction: 0.15
+val_gap_s: 10.0

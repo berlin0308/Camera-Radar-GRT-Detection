@@ -30,17 +30,21 @@ sys.path.insert(0, str(REPO))
 
 import hydra  # noqa: E402
 import numpy as np  # noqa: E402
+import yaml  # noqa: E402
 from abstract_dataloader.generic import DatasetMeta  # noqa: E402
 from nrdk.framework import Result  # noqa: E402
+from torch.utils.data import Subset  # noqa: E402
 from tqdm import tqdm  # noqa: E402
 
-DATA = Path("/home/nas/Personal/Berlin/data")
+from iq1m_paths import DATA, STRIDE  # noqa: E402  (IQ1M_DATA / IQ1M_STRIDE, see iq1m_paths.py)
 
 
 def build_loader(cfg, trace_path: str):
     transforms = hydra.utils.instantiate(cfg["transforms"])
     datamodule = hydra.utils.instantiate(cfg["datamodule"], transforms=transforms)
     dataset = hydra.utils.instantiate(cfg["datamodule"]["dataset"])(paths=[trace_path])
+    if STRIDE > 1:  # every STRIDE-th frame, in order (the subset data root)
+        dataset = Subset(dataset, range(0, len(dataset), STRIDE))
     dataset = DatasetMeta(dataset, meta={"train": False, "split": "test"})
     return datamodule.dataloader(dataset, mode="test")
 
@@ -49,7 +53,9 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--variant", required=True, help="output folder name, e.g. clean")
     p.add_argument("--corruption", default="none",
-                   choices=["none", "beam_dropout", "full_dropout", "sector_occlusion"])
+                   choices=["none", "beam_dropout", "full_dropout", "sector_occlusion", "weather"])
+    p.add_argument("--degrade", help="condition:level from configs/degradation.yaml, e.g. rain:3 "
+                   "(sets --corruption; mud = sector occlusion of that level's width)")
     p.add_argument("--keep-every", type=int, default=2)
     p.add_argument("--sector-deg", type=float, default=45.0, help="occluded sector width")
     p.add_argument("--sector-center", type=float, nargs=2, default=[-42.0, 42.0],
@@ -61,6 +67,14 @@ def main() -> None:
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--workers", type=int, default=16)
     args = p.parse_args()
+    condition, level = None, 0
+    if args.degrade:
+        condition, level = args.degrade.split(":")[0], int(args.degrade.split(":")[1])
+        if condition == "mud":
+            widths = yaml.safe_load(open(REPO / "configs/degradation.yaml"))["lidar"]["mud"]["sector_deg"]
+            args.corruption, args.sector_deg = "sector_occlusion", float(widths[level - 1])
+        else:
+            args.corruption = "weather"
 
     cfg = Result(args.ckpt).config()
     cfg["meta"]["dataset"] = args.data_root
@@ -73,11 +87,15 @@ def main() -> None:
     occ["keep_every"] = args.keep_every
     occ["sector_deg"] = args.sector_deg
     occ["sector_center"] = list(args.sector_center)
+    occ["condition"], occ["level"] = condition, level
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
 
     for trace in args.traces:
         out = Path(args.out) / args.variant / trace
+        if (out / "ts.npy").exists() and (out / "meta.json").exists():
+            print(f"{trace}: {out} is finished, skipping")
+            continue
         out.mkdir(parents=True, exist_ok=True)
         start = time.perf_counter()
         loader = build_loader(cfg, os.path.join(args.data_root, trace))
@@ -98,6 +116,7 @@ def main() -> None:
             "variant": args.variant, "corruption": args.corruption,
             "keep_every": args.keep_every, "sector_deg": args.sector_deg,
             "sector_center": args.sector_center, "trace": trace, "frames": len(ts),
+            "degrade": args.degrade, "stride": STRIDE,
             "occ2d_transform": {k: v for k, v in occ.items()},
             "ckpt": args.ckpt, "commit": commit,
         }, open(out / "meta.json", "w"), indent=2, default=str)

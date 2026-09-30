@@ -33,7 +33,7 @@ import yaml  # noqa: E402
 
 from augment.lidar_corrupt import sector_mask  # noqa: E402
 
-DATA = Path("/home/nas/Personal/Berlin/data")
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 N_AZ, N_RNG = 1024, 256
 RES = 0.0874
 _FOV_CFG = yaml.safe_load(open(REPO / "configs/fov.yaml"))

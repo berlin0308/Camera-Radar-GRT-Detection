@@ -18,6 +18,7 @@ Output: data/cache/camera_bev/<model>/<trace>/{occ.npy (packbits [N, 1024, 32]),
         scale.npy (per-frame depth scale), ground_h.npy (raw fitted height, NaN = no fit), meta.json}
 """
 
+import sys
 import argparse
 import json
 from pathlib import Path
@@ -26,7 +27,8 @@ import numpy as np
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
-DATA = Path("/home/nas/Personal/Berlin/data")
+sys.path.insert(0, str(REPO))
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 N_AZ, N_RNG = 1024, 256
 Z_MIN, Z_MAX = -0.3, 0.6  # GRT lidar2d.yaml
 GT_BEAMS = slice(51, 77)  # crop_el 0.4 of 128 beams -> the middle 26
@@ -159,36 +161,55 @@ def main() -> None:
     p.add_argument("--depth", default=str(DATA / "cache/camera_depth"))
     p.add_argument("--out", default=str(DATA / "cache/camera_bev"))
     p.add_argument("--name", help="output variant name (default: --model)")
+    p.add_argument("--fallback-scale-from", default="clean",
+                   help="depth variant whose BEV cache gives the scale when no frame of this "
+                        "variant has a usable ground plane (e.g. dense smoke)")
     args = p.parse_args()
     ext = yaml.safe_load(open(args.extrinsics))
     heights = yaml.safe_load(open(args.heights))
     for t in args.traces:
         src = Path(args.depth) / args.model / t
+        out = Path(args.out) / (args.name or args.model) / t
+        if (out / "ts.npy").exists():
+            print(f"{t}: {out} is finished, skipping", flush=True)
+            continue
         meta = json.load(open(src / "meta.json"))
+        valid = np.load(src / "valid.npy") if (src / "valid.npy").exists() else np.ones(
+            len(np.load(src / "ts.npy")), dtype=bool)
         depth = np.load(src / "depth.npy", mmap_mode="r")
         proj = projector_for(t, meta, ext)
         platform = heights["split_platform"][t.split("/")[0]]
         h_lidar = args.lidar_height or heights["lidar_height_m"][platform]
         h_cam = h_lidar + float(ext["t"][2])  # camera and LiDAR both upright on the rig
-        ground = np.array([proj.ground_height(np.asarray(depth[i])) for i in range(len(depth))])
-        scale = np.ones(len(depth)) if args.no_scale else fill_scales(h_cam / ground)
-        out = Path(args.out) / (args.name or args.model) / t
+        ground = np.array([proj.ground_height(np.asarray(depth[i])) if valid[i] else np.nan
+                           for i in range(len(depth))])
+        # frames that were not computed (valid-stride) take no part in the rolling median
+        rows = np.flatnonzero(valid)
+        scale = np.ones(len(depth))
+        if not args.no_scale:
+            if np.isfinite(ground[rows]).mean() >= 0.02:
+                scale[rows] = fill_scales(h_cam / ground[rows])
+            else:  # no ground anywhere: keep the last scale a working camera had (clean median)
+                ref = Path(args.out) / args.fallback_scale_from / t / "scale.npy"
+                scale[:] = float(np.median(np.load(ref)))
         out.mkdir(parents=True, exist_ok=True)
         (out / "ts.npy").unlink(missing_ok=True)
         occ = np.lib.format.open_memmap(out / "occ.npy", "w+", np.uint8, (len(depth), N_AZ, 32))
-        for i in range(len(depth)):
+        for i in rows:
             occ[i] = np.packbits(proj.bev(np.asarray(depth[i]), scale[i]), axis=-1)
         occ.flush()
+        np.save(out / "valid.npy", valid)
         np.save(out / "scale.npy", scale)
         np.save(out / "ground_h.npy", ground)
         json.dump({"trace": t, "depth_meta": meta, "extrinsics": ext, "platform": platform,
                    "camera_height_m": None if args.no_scale else h_cam,
-                   "ground_fit_rate": float(np.isfinite(ground).mean()),
+                   "ground_fit_rate": float(np.isfinite(ground[rows]).mean()),
+                   "valid_frames": int(valid.sum()),
                    "z_band": [Z_MIN, Z_MAX], "elevation_band_deg": np.degrees(
                        [proj.el_lo, proj.el_hi]).tolist()}, open(out / "meta.json", "w"), indent=2)
         np.save(out / "ts.npy", np.load(src / "ts.npy"))
         print(f"{t}: {len(depth)} frames -> {out} (extrinsics {ext['status']}, {platform} "
-              f"H_cam {h_cam:.2f} m, ground fit on {np.isfinite(ground).mean():.0%} of frames, "
+              f"H_cam {h_cam:.2f} m, ground fit on {np.isfinite(ground[rows]).mean():.0%} of frames, "
               f"median scale {np.median(scale):.2f})", flush=True)
 
 

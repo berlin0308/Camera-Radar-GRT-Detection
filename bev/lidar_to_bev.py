@@ -20,16 +20,20 @@ class CorruptedOccupancy2D(Occupancy2D):
     def __init__(
         self, corruption: Corruption = "none", keep_every: int = 2,
         sector_deg: float = 45.0, sector_center: tuple[float, float] = (-42.0, 42.0),
-        **kwargs: Any,
+        condition: str | None = None, level: int = 0, **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self.weather = None
+        if corruption == "weather":
+            from augment.lidar_weather import LidarWeather
+            self.weather = LidarWeather(condition, level)
         self.corruption = corruption
         self.keep_every = keep_every
         self.sector_deg = sector_deg
         self.sector_center = tuple(sector_center)
 
     def __call__(self, lidar, radar, aug: Mapping[str, Any] = {}):
-        lidar = corrupt_lidar(lidar, self.corruption, self.keep_every)
+        lidar = corrupt_lidar(lidar, self.corruption, self.keep_every, self.weather)
         out = super().__call__(lidar, radar, aug)
         if self.corruption == "sector_occlusion":
             occ = out.occupancy.copy()  # [batch, t, az, rng]

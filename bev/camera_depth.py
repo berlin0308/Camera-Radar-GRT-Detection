@@ -11,8 +11,13 @@ So this cache depends on neither the extrinsics nor the camera height.
 Runs in its own env (torch + transformers; not the GRT env), one worker per GPU:
   HF_HOME=/home/nas/Personal/Berlin/data/hf /home/nas/Personal/Berlin/envs/depth/bin/python \
       bev/camera_depth.py --traces outdoor/fifth --gpus 0 1 2 3
-Output: data/cache/camera_depth/<model>/<trace>/{depth.npy (float16 [N, H, W], m, unscaled),
+Output: data/cache/camera_depth/<name>/<trace>/{depth.npy (float16 [N, H, W], m, unscaled),
         ts.npy (radar ts, written last = finished), cam_idx.npy, cam_dt.npy, meta.json}
+`--name` is the cache variant (default: the model name). `--degrade rain:3` applies
+`augment.camera_physics.degrade` to the pinhole image before the depth model (it needs the clean
+variant's depth + ground scale of the same trace for the distance-dependent effects).
+`--valid-stride k` only computes every k-th frame (the rest stay 0 and `valid.npy` is False there).
+A finished cache is skipped; an interrupted one resumes from each worker's last checkpoint.
 """
 
 import argparse
@@ -30,7 +35,8 @@ from transformers import (AutoImageProcessor, AutoModelForDepthEstimation,
                           DepthProForDepthEstimation, DepthProImageProcessor)
 
 REPO = Path(__file__).resolve().parents[1]
-DATA = Path("/home/nas/Personal/Berlin/data")
+sys.path.insert(0, str(REPO))
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 MODELS = {
     "depth_pro": "apple/DepthPro-hf",
     "da2_metric_outdoor_large": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Large-hf",
@@ -114,6 +120,10 @@ def main() -> None:
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--gpus", type=int, nargs="+", default=[0], help="one worker per GPU")
     p.add_argument("--out", default=str(DATA / "cache/camera_depth"))
+    p.add_argument("--name", help="cache variant name (default: --model)")
+    p.add_argument("--degrade", help="condition:level, e.g. night:2 (augment/camera_physics.py)")
+    p.add_argument("--clean", default="clean", help="clean variant used by --degrade (depth, scale)")
+    p.add_argument("--valid-stride", type=int, default=1, help="compute every k-th frame only")
     p.add_argument("--shard", type=int, help=argparse.SUPPRESS)  # internal: worker index
     args = p.parse_args()
 
@@ -126,13 +136,19 @@ def main() -> None:
         ts = gt_ts[args.start:None if args.count is None else args.start + args.count]
         cam_ts = np.fromfile(DATA / "iq1m" / t / "camera/ts", dtype="f8")
         cam_idx = nearest_camera(cam_ts, ts)
-        out = Path(args.out) / args.model / t
+        out = Path(args.out) / (args.name or args.model) / t
         if args.shard is not None:
             run_shard(args, t, cam_idx, k_new, (w, h), out)
             continue
         out.mkdir(parents=True, exist_ok=True)
-        (out / "ts.npy").unlink(missing_ok=True)  # ts.npy marks a finished cache
-        np.lib.format.open_memmap(out / "depth.npy", "w+", np.float16, (len(ts), h, w)).flush()
+        if (out / "ts.npy").exists():  # ts.npy marks a finished cache
+            print(f"{t}: {out} is finished, skipping", flush=True)
+            continue
+        if not (out / "depth.npy").exists() or np.load(
+                out / "depth.npy", mmap_mode="r").shape != (len(ts), h, w):
+            np.lib.format.open_memmap(out / "depth.npy", "w+", np.float16, (len(ts), h, w)).flush()
+            for f in out.glob("progress_*.txt"):
+                f.unlink()
         start = time.perf_counter()
         # shared server: CPU threads capped per worker, low priority
         env = os.environ | {"OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4"}
@@ -141,14 +157,23 @@ def main() -> None:
              *(["--count", str(args.count)] if args.count is not None else []),
              "--model", args.model, "--width", str(w), "--hfov", str(args.hfov),
              "--batch", str(args.batch), "--gpus", *map(str, args.gpus), "--out", args.out,
+             "--name", args.name or args.model, "--clean", args.clean,
+             "--valid-stride", str(args.valid_stride),
+             *(["--degrade", args.degrade] if args.degrade else []),
              "--shard", str(k)], env=env, preexec_fn=lambda: os.nice(10))
             for k in range(len(args.gpus))]
         if any(wk.wait() for wk in workers):
             raise RuntimeError(f"{t}: a depth worker failed")
+        valid = np.zeros(len(ts), dtype=bool)
+        valid[::args.valid_stride] = True
+        np.save(out / "valid.npy", valid)
+        for f in out.glob("progress_*.txt"):
+            f.unlink()
         np.save(out / "cam_idx.npy", cam_idx)
         np.save(out / "cam_dt.npy", cam_ts[cam_idx] - ts)
         json.dump({"trace": t, "model": MODELS[args.model], "frames": int(len(ts)),
                    "start": args.start, "K": k_new.tolist(), "size": [w, h],
+                   "degrade": args.degrade, "valid_stride": args.valid_stride,
                    "hfov_deg": args.hfov,
                    "depth": "z-depth along the pinhole optical axis (m), raw model scale",
                    "intrinsics": "configs/calibration/iq1m_camera.json (OpenCV fisheye)",
@@ -168,16 +193,30 @@ def run_shard(args, trace: str, cam_idx: np.ndarray, k_new: np.ndarray,
     model = Depth(args.model, torch.device(f"cuda:{args.gpus[args.shard]}"), k_new[0, 0], size)
     depth = np.load(out / "depth.npy", mmap_mode="r+")
     frames = Frames(DATA / "iq1m" / trace / "camera/video.avi")
-    start = time.perf_counter()
-    for s0 in range(lo, hi, args.batch):
-        idx = cam_idx[s0:min(s0 + args.batch, hi)]
-        imgs = [cv2.cvtColor(cv2.remap(frames.get(int(i)), *maps, cv2.INTER_LINEAR),
-                             cv2.COLOR_BGR2RGB) for i in idx]
-        depth[s0:s0 + len(idx)] = model(imgs).astype(np.float16)
-        if args.shard == 0 and (s0 - lo) % (args.batch * 250) == 0:
-            done = s0 - lo + len(idx)
-            eta = (hi - lo - done) / done * (time.perf_counter() - start)
-            print(f"{trace} worker 0: {done}/{hi - lo} frames, ETA {eta / 60:.0f} min", flush=True)
+    degrade = None
+    if args.degrade:
+        from augment.camera_physics import Degrader
+        cond, level = args.degrade.split(":")
+        degrade = Degrader(cond, int(level), trace, args.clean, k_new)
+    rows = np.arange(lo, hi)
+    rows = rows[rows % args.valid_stride == 0]
+    progress = out / f"progress_{args.shard}.txt"
+    if progress.exists():  # resume: rows before this one are on disk
+        rows = rows[rows >= int(progress.read_text())]
+    start, total = time.perf_counter(), len(rows)
+    for b0 in range(0, len(rows), args.batch):
+        r = rows[b0:b0 + args.batch]
+        imgs = [cv2.cvtColor(cv2.remap(frames.get(int(cam_idx[i])), *maps, cv2.INTER_LINEAR),
+                             cv2.COLOR_BGR2RGB) for i in r]
+        if degrade is not None:
+            imgs = [degrade(im, int(i)) for im, i in zip(imgs, r)]
+        depth[r] = model(imgs).astype(np.float16)
+        if b0 % (args.batch * 100) == 0:
+            depth.flush()
+            progress.write_text(str(int(r[0])))
+            if args.shard == 0 and b0:
+                eta = (total - b0) / b0 * (time.perf_counter() - start)
+                print(f"{trace} worker 0: {b0}/{total} frames, ETA {eta / 60:.0f} min", flush=True)
     depth.flush()
 
 
