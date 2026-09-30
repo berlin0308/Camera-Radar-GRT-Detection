@@ -20,12 +20,13 @@ Parameters and their sources live in configs/degradation.yaml (and docs/experime
 Darkness does not change a radar measurement, so `night` uses the clean radar cache *by
 construction*. Smoke is nearly transparent at 77 GHz (path attenuation only, no clutter).
 """
+import os
 from pathlib import Path
 
 import numpy as np
 import yaml
 
-CONFIG = Path(__file__).resolve().parents[1] / "configs/degradation.yaml"
+CONFIG = Path(os.environ.get("IQ1M_DEGRADATION_CONFIG", Path(__file__).resolve().parents[1] / "configs/degradation.yaml"))
 K_B = 1.380649e-23
 
 

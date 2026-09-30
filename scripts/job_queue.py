@@ -90,15 +90,19 @@ def run(args) -> None:
                           "cpu": list(range(int(cfg.get("cpu_jobs", args.cpu_jobs))))}
             except (ValueError, OSError):
                 pass
-        busy = {k: {r["slot"] for r in running.values() if r["kind"] == k} for k in limits}
-        slots = {k: [x for x in v if x not in busy[k]] for k, v in limits.items()}
+        # a GPU listed twice may run two jobs at once (e.g. "gpus": [1, 2, 3, 3])
+        slots = {}
+        for k, v in limits.items():
+            free = list(v)
+            for r in running.values():
+                if r["kind"] == k and r["slot"] in free:
+                    free.remove(r["slot"])
+            slots[k] = free
         for jid, r in list(running.items()):
             code = r["proc"].poll()
             if code is None:
                 continue
             r["log"].close()
-            if r["slot"] in limits[r["kind"]]:
-                slots[r["kind"]].append(r["slot"])
             (root / "queue/state" / f"{jid}.running").unlink(missing_ok=True)
             del running[jid]
             mins = (time.time() - r["t0"]) / 60

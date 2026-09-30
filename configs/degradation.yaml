@@ -34,9 +34,13 @@ radar:
     alpha: 0.7125           # [same] mean of 0.7177 and 0.7073
     eta_a: 1.6e-4           # eta = pi^5 |K|^2 Z / lambda^4 with Z = 130 R^0.65 mm^6/m^3
     eta_b: 0.65             # [Bertoldo et al. 2018, Mie at 77 GHz]; |K|^2 = 0.93 ASSUMED
-    # water film on the radome. [Arage et al. 2006]: films of 0.06-0.23 mm cut the detection range
-    # to 56-22% of dry, i.e. 10-26 dB two-way. Which rain rate gives which film is ASSUMED.
-    cover_two_way_db: [3.0, 10.0, 18.0, 26.0]
+    # water film on the radome, two-way. [Arage et al. 2006]: films of 0.06-0.23 mm cut the detection
+    # range to 56-22% of dry (10-26 dB two-way), but a film that thick needs standing water; automotive
+    # radomes shed rain. Calibrated (ASSUMED) so that the total two-way loss at 150 mm/h is ~10 dB, the
+    # ~45% detection-range loss reported for 77 GHz radar in 150 mm/h rain [Zang et al. 2019]. Ablation
+    # on fifth (docs/experiments.md 9/30): 26 dB alone makes GRT output nothing (5.29 m), clutter alone
+    # gives 2.98 m at 150 mm/h, path attenuation alone 1.05 m.
+    cover_two_way_db: [0.5, 2.0, 4.0, 8.0]
     phase_error_deg: [0, 5, 10, 20]           # ASSUMED (uneven film)
   snow:
     rate_mm_h: [1, 2.5, 5, 10]                # liquid-water equivalent
@@ -44,7 +48,7 @@ radar:
     alpha: 1.0              #   (Norouzian et al. 2019: measured < 15 dB/km, wet > dry)
     eta_a: 3.1e-5           # ASSUMED: rain's relation scaled by |K|^2 ice / water = 0.18 / 0.93
     eta_b: 0.65
-    cover_two_way_db: [0.0, 3.0, 10.0, 18.0]  # ASSUMED: dry snow / ice on the radome is negligible
+    cover_two_way_db: [0.0, 1.0, 3.0, 6.0]    # ASSUMED: dry snow / ice on the radome is negligible
     phase_error_deg: [0, 5, 10, 20]           #   [Arage 2006, Ehrnsperger 2019]; levels 2-4 = slush
   smoke:
     # [Sensors 21(2):439, 2021, 79 GHz in fire environments]: smoke 0.09 dB/m, "did not

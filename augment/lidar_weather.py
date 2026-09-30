@@ -18,12 +18,13 @@ Per beam (pixel of the range image), with extinction coefficient alpha [1/m] of 
 Mud / dirt on the window is the existing persistent sector occlusion (augment/lidar_corrupt.py).
 Parameters and sources: configs/degradation.yaml.
 """
+import os
 from pathlib import Path
 
 import numpy as np
 import yaml
 
-CONFIG = Path(__file__).resolve().parents[1] / "configs/degradation.yaml"
+CONFIG = Path(os.environ.get("IQ1M_DEGRADATION_CONFIG", Path(__file__).resolve().parents[1] / "configs/degradation.yaml"))
 
 
 class LidarWeather:

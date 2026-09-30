@@ -17,6 +17,7 @@ configs/degradation.yaml. Everything is seeded by (trace row, condition, level):
 """
 import json
 import zlib
+import os
 from pathlib import Path
 
 import cv2
@@ -26,7 +27,7 @@ import yaml
 from iq1m_paths import DATA
 
 REPO = Path(__file__).resolve().parents[1]
-CONFIG = REPO / "configs/degradation.yaml"
+CONFIG = Path(os.environ.get("IQ1M_DEGRADATION_CONFIG", REPO / "configs/degradation.yaml"))
 CONDITIONS = ("night", "smoke", "rain", "snow", "mud")
 
 

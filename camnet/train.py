@@ -61,10 +61,16 @@ def main() -> None:
     p.add_argument("--run", required=True)
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--every", type=int, default=1, help="use every k-th extracted frame")
-    p.add_argument("--steps", type=int, default=30000)
+    p.add_argument("--steps", type=int, default=20000)
+    p.add_argument("--positive-weight", type=float, default=16.0,
+                   help="BCE weight of occupied cells. GRT's occ2d objective (positive weight 1, 90% BCE, "
+                        "cylindrical range weighting = far, almost always empty cells weigh most) lets an "
+                        "image model collapse to 'nothing is occupied' (val Chamfer 2.9 -> 6.8 m in run 1, "
+                        "again with weight 8 in run 2); so: weight 16, half Dice, no range weighting")
+    p.add_argument("--bce-weight", type=float, default=0.5)
+    p.add_argument("--lr", type=float, default=2e-4)
     p.add_argument("--batch", type=int, default=24)
     p.add_argument("--workers", type=int, default=16)
-    p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--val-every", type=int, default=2000)
     p.add_argument("--val-frames", type=int, default=1200)
     p.add_argument("--patience", type=int, default=4)
@@ -106,7 +112,8 @@ def main() -> None:
     opt = torch.optim.AdamW([{"params": backbone, "lr": args.lr / 3}, {"params": rest, "lr": args.lr}],
                             weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[args.lr / 3, args.lr], total_steps=args.steps)
-    objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
+    objective = Occupancy2D(range_weighted=False, positive_weight=args.positive_weight,
+                            bce_weight=args.bce_weight)
     print(f"params: {sum(q.numel() for q in model.parameters()) / 1e6:.1f} M", flush=True)
 
     log = open(run_dir / "log.jsonl", "w")
