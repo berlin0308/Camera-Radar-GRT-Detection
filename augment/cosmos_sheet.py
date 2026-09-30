@@ -33,7 +33,7 @@ def main() -> None:
     size = (a.width, round(a.width * 704 / 1280))
     rows = [("input (fifth preview, fisheye crop)", Path(a.inputs) / f"{a.clip}_rgb.mp4")]
     for p in sorted(Path(a.outputs).rglob("*.mp4")):
-        if a.clip in p.as_posix() and "_rgb" not in p.name and "_canny" not in p.name:
+        if a.clip in p.as_posix() and not any(k in p.name for k in ("_rgb", "_canny", "_control_", "_mask_")):
             rows.append((p.parent.name if p.parent.name != Path(a.outputs).name else p.stem, p))
     tiles = []
     for label, path in rows:
