@@ -230,6 +230,19 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
   - **C is an identity map**: the blurred-RGB (`vis`) control dominates; the night output is still daytime. Useless for weather.
   - **B keeps the scene** for all four prompts: church, traffic lights, crosswalk, bus, the walker's shadow stay in place; night = blue hour with lit signals; rain = wet road + haze; snow = white haze, snow on the ground. Defects: the red bus is rendered dark in every B run (seg control gives class, not colour), frame 0 of every B run is under-exposed (first-frame artefact; the `seams` clip checks chunk boundaries), everything is soft because the input is a 480x270 preview.
 - Seams (`seams` clip, 186 frames = two chunks, night, B): no visible jump at the chunk boundary (mean brightness 18.5 / 17.3 / 17.5 at frames 92-94, median 17.5); only frame 0 of every run is off (27.1 here = too bright; too dark in the church runs): first-frame artefact of the autoregressive chunking -> prepend a duplicate frame and drop it in production.
+- **Q3-lite** (`augment/modal_q3lite.py`, Modal L4, ≈ $0.2): Depth Pro on the same 31 frames (every 3rd, frame 0 skipped) of the input clip and of each output; monocular scale aligned by the median; median relative depth error, and Canny-edge overlap (dilated 3 px): "output edges precise" = fraction of output edges lying on input edges (structure kept?), "input edges recalled" = fraction of input edges present in the output (texture kept?). Reference: consecutive sampled frames of the input (1 s of walk apart) differ by **0.086** median relative depth.
+
+  | output | median rel. depth err | p90 | output edges precise | input edges recalled |
+  |---|---|---|---|---|
+  | clean B | **0.100** | 0.22 | **0.97** | 0.37 |
+  | night B | 0.262 | 0.45 | 0.96 | 0.08 |
+  | rain B | 0.380 | 0.50 | 0.98 | 0.19 |
+  | snow B | 0.277 | 0.45 | 0.97 | 0.19 |
+  | clean A (negative control) | 0.351 | 0.63 | **0.44** | 0.43 |
+  | night A | 0.289 | 0.62 | 0.51 | 0.08 |
+  | clean C (identity) | 0.058 | 0.11 | 0.96 | 0.77 |
+
+  Reading: with the clean prompt, config B reproduces the input's depth to within the frame-to-frame noise floor (0.10 vs 0.086) and 97 % of its edges lie on input edges → geometry kept; config A is a different scene (0.35, precision 0.44). For night / rain / snow the depth error rises to 0.26–0.38 while edge precision stays ≥ 0.96: the structure is still in place, and the depth error is Depth Pro degrading on dark / hazy images — which is the effect the benchmark is supposed to measure, not a scene change. Low "input edges recalled" for B = the outputs are smoother than the (already soft) input; expected to improve with 1920x1080 frames. This is a proxy: the real Q3 scores against the LiDAR GT on the server (`docs/cosmos-server-runbook.md`).
 - Takeaway: the model is usable, the recipe is what matters; **B is the base config for the trial**, A and C are dropped. The decisive Q3 test (Depth Pro on `church_clean_B` vs the real frames -> C Chamfer vs LiDAR GT on the same rows; `calib/self_calibrate.py` edge score) still has to run on the server, on the 1920x1080 frames. Honest label if it ever reaches a table: "Cosmos-Transfer2.5, prompt-based, severity not parameterised, geometry checked by Q3". Spent ~$10 of $122. Notion: "Cosmos trial on Modal - status 9/30 night".
 
 ### 2026-09-30 — Degradation sweep: first-order sensor models at 4 severity levels; gated fusion; trained camera model (in progress)
