@@ -233,7 +233,30 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
   - Camera: **zero-shot C** = Depth Pro + ground scale + extrinsics; **trained C** = `camnet/` (ResNet-34 FPN → height collapsed to range → polar BEV, 20 M parameters), LiDAR-supervised, trained on GRT's 35 train traces minus 4 for validation, clean images only, 2.5 Hz. BEV caches `camera_bev/tc_*`.
   - Fusion: **U-Net** (run `sweep_v1`, `sweep_tc_v1`) and **gated** head (`sweep_gated_v1`, `sweep_tc_gated_v1`; `fusion/model.py::GatedFusion`: expert per sensor, gate with per-cell weights that sum to 1, absent sensors get weight 0 by construction; expert auxiliary loss 0.3). Modality dropout in training: LiDAR 0.5, camera 0.3, radar 0.15 (never all). Prediction modes CLR, CR, LR, CL, R = a modality ablation of both heads.
 - Compute: job queue `scripts/job_queue.py` (tmux `sweep`, GPUs 1–3, 3 CPU jobs; status `data_s4/queue/STATUS.md`, logs `data_s4/logs/jobs/`); estimate ≈ 50 GPU-h in total (approved 9/30: GPUs 1–3 for the day).
-- Result: see the tables below once the queue has finished (`data_s4/results/sweep/tables_<run>.md`, figures `data_s4/figures/sweep/`).
+- **Result 1, single sensors on fifth (every 4th frame, ±56°, mean Chamfer m; clean R = 1.005, matching the full-rate 0.999):**
+
+  | sensor | condition | clean | S1 | S2 | S3 | S4 |
+  |---|---|---|---|---|---|---|
+  | R (GRT) | rain | 1.005 | 1.336 | 1.713 | 2.220 | 3.840 |
+  | R | snow | 1.005 | 1.091 | 1.133 | 1.280 | (S4 pending) |
+  | R | smoke | 1.005 | 1.003 | 1.010 | 1.043 | 1.119 |
+  | R | mud (radome) | 1.005 | 1.389 | 2.191 | 5.526 | 5.592 |
+  | L | rain | 0 | 0.576 | 0.871 | 0.991 | 1.154 |
+  | L | snow | 0 | 0.853 | 1.082 | 1.219 | 1.319 |
+  | L | smoke | 0 | 0.934 | 1.295 | 1.976 | 3.290 |
+  | L | mud (sector 30 / 60 / 120 / 180°) | 0 | 0.216 | 1.067 | 3.805 | 5.322 |
+  | C trained | night | 0.733 | 0.802 | 0.979 | 1.628 | 1.880 |
+  | C trained | rain | 0.733 | 0.742 | 0.875 | 1.072 | 1.574 |
+  | C trained | snow | 0.733 | 0.768 | 0.868 | 1.102 | 1.650 |
+  | C trained | smoke | 0.733 | 0.956 | 1.515 | 2.422 | 3.875 |
+  | C trained | mud (lens) | 0.733 | 1.005 | 1.335 | 1.943 | 3.106 |
+  | C zero-shot | clean 1.722 (1.777 with the all-zero extrinsics); night S1 1.796, rain S1 1.903, snow S1 1.804; rest pending | | | | | |
+
+  5.59 m = the metric's value for an empty prediction. L clean = 0 by construction (it is the GT's sensor).
+- **Trained camera model** (`camnet`, run `tc_v1`): validation Chamfer 1.13 m (4 GRT train traces kept out, threshold logit > −3.5 chosen there); on fifth **0.733 m mean / 0.523 m median**, i.e. 57% below the zero-shot Depth Pro pipeline (1.722) and below R_GRT (1.005) in clean daylight. Getting there took four training runs: GRT's occ2d objective as is (positive weight 1, 90% BCE, cylindrical range weighting) makes an image model collapse to "nothing occupied" (val Chamfer 2.9 → 6.8 m while the loss falls); weight 8 and weight 16 with half Dice give a geometry-free prior that over-predicts 2.5×. What worked: positive weight 4, 70% BCE, no range weighting, and **the logit threshold and the checkpoint chosen by validation Chamfer** instead of logit > 0 / validation loss. The threshold is a hyper-parameter of the camera model (set on validation traces, never on the 7 held-out traces); R keeps GRT's logit > 0.
+- **Radar rain calibration (ablation on 2,727 frames of fifth, clean R 1.004 m):** path attenuation alone 1.008 (5 mm/h) / 1.051 (150 mm/h); clutter alone 1.338 / 2.978; radome film alone 1.145 (3 dB) / 5.293 (26 dB, no output). The first radome values (3 / 10 / 18 / 26 dB two-way, from Arage 2006's 0.06–0.23 mm films) made radar worse than LiDAR in rain, against the reported ~45% detection-range loss at 150 mm/h (≈ 10 dB total). Now 0.5 / 2 / 4 / 8 dB (rain) and 0 / 1 / 3 / 6 dB (snow), marked ASSUMED in `configs/degradation.yaml`; the radar rain / snow variants were recomputed.
+- Operations: the machine is a pod with a 60 GiB memory limit; two fusion runs with 50 GB training caches were OOM-killed, and a 50 GB cache on `/tmp` got the pod restarted at 15:56 (tmux and the queue were dead until 22:59). Fusion now trains on every 16th frame of the full data (10,444 frames, 30 GiB) and the four fusion runs go one after the other.
+- Result 2 (fusion, weights, Table 5): pending, see `data_s4/results/sweep/tables_<run>.md` and `data_s4/figures/sweep/`.
 
 Pre-Fall context: Spring GRT results in `GRT/experiments/results/` are BEV segmentation mIoU on the bike
 split and are not comparable to these tables.
