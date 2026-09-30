@@ -94,9 +94,10 @@ def run_job(clip: str, prompt_key: str, config_key: str, use_distilled: bool = F
     hub, ro_hub, rw_hub = "/root/hfcache/hub", "/cache/huggingface/hub", "/outputs/hfcache/hub"
     os.makedirs(hub, exist_ok=True)
     os.makedirs(rw_hub, exist_ok=True)
+    # `cp -rs`: real directories, per-file symlinks -> hf can add files / revisions next to the cached ones
     for d in os.listdir(ro_hub):
-        if d.startswith("models--") and not os.path.exists(f"{hub}/{d}"):
-            os.symlink(f"{ro_hub}/{d}", f"{hub}/{d}")
+        if d.startswith("models--") and d != "models--nvidia--Cosmos-Guardrail1" and not os.path.exists(f"{hub}/{d}"):
+            subprocess.run(["cp", "-rs", f"{ro_hub}/{d}", f"{hub}/{d}"], check=True)
     for d in ["models--nvidia--Cosmos-Guardrail1"]:
         os.makedirs(f"{rw_hub}/{d}", exist_ok=True)
         if not os.path.exists(f"{hub}/{d}"):
