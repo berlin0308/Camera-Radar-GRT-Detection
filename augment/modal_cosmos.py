@@ -30,7 +30,8 @@ image = (
                   "ln -sf /root/.local/bin/uv /usr/local/bin/uv")
     .run_commands("cd /opt && git clone https://github.com/nvidia-cosmos/cosmos-transfer2.5.git",
                   "cd /opt/cosmos-transfer2.5 && git lfs pull || true")
-    .run_commands("cd /opt/cosmos-transfer2.5 && uv sync --extra=cu128")
+    # cosmos-dependencies ship flash-attn wheels for cp310 only: pin the venv to Python 3.10
+    .run_commands("cd /opt/cosmos-transfer2.5 && uv python install 3.10 && uv sync --extra=cu128 --python 3.10")
     .env({"PATH": f"{WORK_DIR}/.venv/bin:/usr/local/bin:/usr/bin:/bin",
           "VIRTUAL_ENV": f"{WORK_DIR}/.venv", "HF_HOME": "/cache/huggingface"})
 )
