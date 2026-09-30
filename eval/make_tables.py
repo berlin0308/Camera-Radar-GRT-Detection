@@ -45,7 +45,7 @@ def main() -> None:
     tag = args.trace.replace("/", "_")
     single = json.load(open(DATA / "results/sweep" / f"single_{tag}.json"))
     fus = json.load(open(DATA / "results/fusion" / args.run / f"fold_{args.fold}/test_summary.json"))["test"]
-    bpath = DATA / "results/sweep" / f"boxes_{tag}.json"
+    bpath = DATA / "results/sweep" / f"boxes_{tag}.json"  # single sensors + every fusion run
     boxes = json.load(open(bpath)) if bpath.exists() else {}
     sensor_of = {"C": "camera", "R": "radar", "L": "lidar"}
     conds = list(CFG["conditions"]) + ["lsector"]
@@ -68,7 +68,7 @@ def main() -> None:
             v = "clean" if (cond == "lsector" and col != "L") else variant(c, sensor_of[col], level)
             r = boxes.get(f"{col}/{v}")
         else:
-            r = boxes.get(f"F/{scen}/{MODE[col]}")
+            r = boxes.get(f"F:{args.run}/{scen}/{MODE[col]}")
         return r[group]["recall@1.0"] if r else None
 
     fmt = lambda v, n=3: "—" if v is None else f"{v:.{n}f}"  # noqa: E731

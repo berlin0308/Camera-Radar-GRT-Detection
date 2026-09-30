@@ -64,7 +64,7 @@ def cmd_boxes(args) -> None:
         for scen in sorted(fdir.iterdir()):
             for mode in sorted(scen.iterdir()):
                 if (mode / args.trace / "ts.npy").exists():
-                    students[f"F/{scen.name}/{mode.name}"] = f"fusion_bev/{args.run}/{scen.name}/{mode.name}"
+                    students[f"F:{args.run}/{scen.name}/{mode.name}"] = f"fusion_bev/{args.run}/{scen.name}/{mode.name}"
     todo = {k: v for k, v in students.items() if k not in res}
     names = list(todo)
     for c0 in range(0, len(names), 12):  # a dozen students per process (teacher is loaded once each)

@@ -38,17 +38,33 @@ from eval.chamfer_eval import Source, chamfer, summary  # noqa: E402
 from fusion.dataset import (  # noqa: E402
     MODALITIES, FusionEvalSet, FusionTrainSet, Item, MemoryCache, TraceCache, available_scenarios,
     fov_columns, split_train_val)
-from fusion.model import FusionUNet  # noqa: E402
+from fusion.model import GatedFusion, build  # noqa: E402
 
 from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 
 
-def objective_loss(objective, logits, target):
+def objective_loss(objective, logits, target, weight=None):
     y_true = Occupancy2DData(
         occupancy=target[:, None],
         timestamps=torch.zeros(target.shape[0], 1, dtype=torch.float64, device=target.device))
     loss, _ = objective(y_true, logits[:, None].float(), train=True)
+    if weight is not None:  # per-sample weights (e.g. 0 where a sensor is absent)
+        return (loss * weight).sum() / weight.sum().clamp(min=1.0)
     return loss.mean()
+
+
+def model_loss(model, objective, x, y):
+    """Fused loss; for the gated head also each expert's own loss on the samples where its
+    sensor is present, so every expert stays usable on its own."""
+    if not isinstance(model, GatedFusion):
+        return objective_loss(objective, model(x), y)
+    fused, _, z = model.parts(x)
+    loss = objective_loss(objective, fused, y)
+    for m in range(3):
+        present = x[:, 3 + m, 0, 0]
+        if present.sum() > 0:
+            loss = loss + model.aux_weight * objective_loss(objective, z[:, m], y, present)
+    return loss
 
 
 def gpu_input(x: torch.Tensor, device) -> torch.Tensor:
@@ -68,7 +84,7 @@ def validate(model, objective, loader, device) -> float:
         x, y = gpu_input(x, device), y.to(device, non_blocking=True)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             logits = model(x)
-        losses.append(objective_loss(objective, logits, y).item())
+        losses.append(objective_loss(objective, logits, y).item())  # fused output only
     model.train()
     return float(np.mean(losses))
 
@@ -138,7 +154,8 @@ def main() -> None:
               "commit": commit}
     print(json.dumps({k: header[k] for k in
                       ("fold", "train_frames", "val_frames", "steps")}), list(scenarios))
-    model = FusionUNet(7, **cfg["model"]).to(device)
+    model = build(cfg["model"]).to(device)
+    model.aux_weight = float(cfg["model"].get("aux_weight", 0.3))
     objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
     best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
                  objective, device, run_dir, header) if not (
@@ -176,8 +193,7 @@ def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps
         for x, y in loader:
             x, y = gpu_input(x, device), y.to(device, non_blocking=True)
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                logits = model(x)
-            loss = objective_loss(objective, logits, y)
+                loss = model_loss(model, objective, x, y)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -232,14 +248,35 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                 out.mkdir(parents=True, exist_ok=True)
                 occ = np.lib.format.open_memmap(out / "occ.npy", "w+", np.uint8, (n, 1024, 32))
                 i = 0
+                gated = isinstance(model, GatedFusion)
+                wsum = {k: np.zeros(3) for k in ("fov", "gt", "pred")}
+                wcnt = {k: 0.0 for k in wsum}
+                keep_rows = set(np.linspace(0, n - 1, 8).astype(int).tolist())
+                kept = {"rows": [], "w": [], "z": []}
                 with torch.no_grad():
-                    for x, _ in dl:
+                    for x, y in dl:
+                        xg = gpu_input(x, device)
                         with torch.autocast("cuda", dtype=torch.bfloat16):
-                            logits = model(gpu_input(x, device))
+                            logits, w, z = model.parts(xg) if gated else (model(xg), None, None)
                         b = logits.shape[0]
                         occ[i:i + b] = np.packbits((logits > 0).cpu().numpy(), axis=-1)
+                        if gated:  # mean sensor weight over: FOV cells, GT-occupied cells, predicted cells
+                            fovm = xg[:, 6] > 0.5
+                            for k, msk in (("fov", fovm), ("gt", fovm & y.to(device)), ("pred", fovm & (logits > 0))):
+                                wsum[k] += (w * msk[:, None]).sum((0, 2, 3)).double().cpu().numpy()
+                                wcnt[k] += float(msk.sum())
+                            for r in range(b):
+                                if i + r in keep_rows:
+                                    kept["rows"].append(i + r)
+                                    kept["w"].append((w[r] * 255).to(torch.uint8).cpu().numpy())
+                                    kept["z"].append((torch.sigmoid(z[r].float()) * 255).to(torch.uint8).cpu().numpy())
                         i += b
                 occ.flush()
+                if gated:
+                    (run_dir / "weights").mkdir(exist_ok=True)
+                    np.savez_compressed(run_dir / "weights" / f"{scen}_{mode}_{t.replace('/', '_')}.npz",
+                                        rows=np.array(kept["rows"]), w=np.array(kept["w"]), z=np.array(kept["z"]))
+                    weights_of_trace = {k: (wsum[k] / max(wcnt[k], 1.0)).round(4).tolist() for k in wsum}
                 np.save(out / "ts.npy", caches[t].ts[:n])
                 # score with the shared eval code (same FOV mask as R / L)
                 pred = Source(f"bev:{DATA / 'cache/fusion_bev' / args.run / scen / mode}", t)
@@ -252,6 +289,8 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                 np.savez_compressed(sdir / "metrics.npz", chamfer_bins=bins,
                                     chamfer_m=bins * res, ts=caches[t].ts[:n])
                 per_trace[t] = summary(bins, res)
+                if gated:
+                    per_trace[t]["weights_R_L_C"] = weights_of_trace
                 pooled.append(bins * res)
             pooled = np.concatenate(pooled)
             results[f"{scen}/{mode}"] = {"traces": per_trace, "mean_m": float(pooled.mean()),

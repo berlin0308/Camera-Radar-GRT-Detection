@@ -113,11 +113,17 @@ predict_drops:
 - []
 - - lidar
 - - camera
+- - radar
 - - camera
   - lidar
+- - lidar
+  - radar
+- - camera
+  - radar
 modality_dropout:
   lidar: 0.5
   camera: 0.3
+  radar: 0.15
 model:
   base_channels: 16
   depth: 4

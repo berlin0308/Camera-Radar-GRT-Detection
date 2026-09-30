@@ -5,6 +5,11 @@ Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a681
 > Status: Active (kick-off done 9/28) · Last updated: 2026-09-29
 
 ## Changelog
+- 2026-09-30 — Decided (Po-Lin), after Tianshu's answers and a review of the fusion design:
+  (1) **Severity sweep is in scope**: every condition is simulated at 4 levels (mild → extreme; level 4 for fire-apparatus / ARFF / off-road environments), and **smoke** and **mud / dirt on the sensors** are added to night / rain / snow. The non-goal "no rain-intensity sensitivity curve" is dropped; eval no longer waits for anyone. Parameters and sources: `configs/degradation.yaml`. Numbers are on every 4th frame of fifth first (`data_s4/`); other folds and full frame rate later.
+  (2) **Adaptive fusion is in scope** (Oshkosh wants to *see* the weights): a gated head (one expert per sensor + explicit per-cell sensor weights that sum to 1) is trained next to the black-box U-Net on the same data. Both are recorded, plus a modality ablation of both; which one is the headline is decided from the numbers. The non-goal "no adaptive fusion" is dropped.
+  (3) **Camera**: Depth Pro stays as the **zero-shot C**; a **trained C** (camera → polar BEV, LiDAR-supervised like GRT, trained on GRT's *train* traces only so the 7 held-out traces stay unseen, **clean images only** for parity with GRT) is added. A trained C with degraded images in training is noted as later work, not started.
+  (4) Tianshu (9/28–9/29): I/Q-1M has **no camera / LiDAR calibration** and known timing issues → self-calibration is the plan, not the fallback; bike traces share the handheld extrinsics; the red-rover URDF radar offset is **60 / 110 mm**; the rig can be borrowed after minor maintenance. **Tartan\*** (new campaign, AWR1843AOP, stereo RGB, 60 of 100 h, night but no rain / snow yet) is a candidate for the real-world demo; its antenna layout differs, so our GRT checkpoint cannot read it. The "inclement weather DLC" he mentioned is a future *dataset* add-on (real rain / snow recordings), not a model, and will not exist before 12/7; GRTv2 (MAE pre-training) is also "some time" away. The benchmark treats the radar model as a black box (I/Q in, BEV out), so either can be swapped in later. Meeting with Tianshu: 10/1 14:30, CIC 2313.
 - 2026-09-29 (later) — Decided (Po-Lin): **3D bbox detection is in scope** as Table 5, taking up Matt's and Oshkosh's kick-off suggestion (thank them on 10/12). No off-the-shelf occupancy → detection converter exists; instead a pseudo-GT teacher (nuScenes-pretrained VoxelNeXt on clean LiDAR, thresholds by persistence) and an occupancy → boxes student, scored by object recall vs the pseudo-GT (no human labels, so the non-goal is now "no hand-labelled box dataset"). Finding that feeds the BEV-vs-3D question: GRT's BEV GT band slices cars to one beam → Table 5 uses the 3D occupancy. Added agenda page "10/12 Meeting". Spelling: GRT's first author is Tianshu (was written Tianchu).
 - 2026-09-29 — From the 9/28 kick-off (Matt, Oshkosh): real-world capture becomes a **demo-only stretch goal gated at ~10/19** (drop the 11/9 stop rule; rig via Tianshu, not guaranteed, backup package being assembled); degradation is **synthetic and first-order** (refine after baselines) — resolves the radar-model question; scope pivot to occupancy accepted by Matt and Oshkosh (A6 resolved), with a new ask to look for an occupancy → 3D detection converter; extrinsics not in GRT — emailed Tianshu, self-calibrate if no reply in ~1 week; schedule = biweekly Monday 3:30 PM from 10/12, progress oral 11/20, final 12/7. New `[Open]`: BEV vs 3D voxel occupancy; Q3 Chamfer / Q5 CP / Q6 CFAR + URDF not discussed, follow up 10/12. Also synced the 9/25 scope wording that the plan body never absorbed: fusion trains only on GRT held-out traces (5-fold by location), clean-row claim is "C+R not worse than R", rain / snow rows labelled simulated, sector occlusion replaces beam dropout everywhere.
 - 2026-09-27 — Decided (Po-Lin): camera baseline = **Depth Pro (true focal) + ground-plane scale correction**, replacing Depth Anything V2. On 1 min of outdoor/fifth, raw monocular metric depth is off ~5× (DA V2 too far) / ~4× (Depth Pro too near), C = 8.0 m; with ground scaling Depth Pro reaches ~1.0 m (R 0.34 m on the same frames). H = camera height, one constant per platform from the training traces' LiDAR ground height (handheld ≈ 1.00 m across 19 train traces, range 0.93–1.13; bike ≈ 1.12 m, 1.07–1.16); own capture uses the measured rig height. Not per-test-trace LiDAR scaling (that would flatter C).
@@ -39,9 +44,10 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - No mounting the rig on a car, no changing the radar config. I/Q-1M has no in-vehicle data; that's future work.
 - No expanding the SDG line: no new long-tail scenarios, no VLM filtering. Only reuse Spring's Cosmos pipeline for camera augmentation.
 - No training GRT from scratch. Use the released checkpoint and fine-tune if needed.
-- No fusion architecture novelty: use the simplest BEV late fusion, no adaptive / uncertainty-aware fusion. Feature-level fusion is a stretch goal only.
+- No fusion architecture *search*. Two heads only: the plain BEV U-Net (reference) and a gated head with explicit per-cell sensor weights (added 2026-09-30 for interpretability). No cross-attention, no uncertainty modelling. Feature-level fusion is a stretch goal only.
 - No using C+L+R's clean-condition numbers as a claim.
-- No rain-intensity sensitivity curve (cut to free up time for fusion).
+- ~~No rain-intensity sensitivity curve~~ dropped 2026-09-30: every condition has 4 severity levels. Still a non-goal: tuning the simulation to real measurements (no real adverse data exists yet).
+- No training of single-sensor models on degraded data this semester (GRT saw clean radar only, the trained C sees clean images only); robustness has to come from the fusion head. A degradation-augmented C is later work.
 
 ## Users / Scenarios
 - **Prof. Matthew:** sees GRT actually helping in fusion, extended to a driving / adverse setting, with the device running for real.
@@ -59,7 +65,7 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - Stretch (gated ~10/19): 1–2 red-rover real-world captures, plus C / R / C+R inference, demo only
 - One public dataset with real adverse weather as a sanity check (if time allows)
 
-**Out of scope:** in-vehicle deployment, radar config changes, 3D detection, fusion architecture novelty, new SDG long-tail scenarios, sensitivity curve.
+**Out of scope:** in-vehicle deployment, radar config changes, a hand-labelled detection dataset, fusion architecture search, new SDG long-tail scenarios.
 
 ## Approach
 ### A. Benchmark: Augmented I/Q-1M
@@ -79,7 +85,9 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
   - Train with modality dropout: randomly drop or corrupt LiDAR, and randomly drop camera. One model then covers both C+R (mask the L channel at eval) and C+L+R, and it can't learn to just copy LiDAR.
   - Training data: only GRT's held-out traces (outdoor 3 + bike 4), 5-fold by location, so the released GRT checkpoint never saw the fusion training data. Mix clean and augmented conditions. Split train / test by sequence, not by frame.
   - Stretch: feature-level fusion using GRT encoder intermediate features.
-- **Camera↔LiDAR extrinsics (blocking the camera baseline):** not in the GRT paper or dataset; the authors may assume the sensors are aligned. Emailed Tianshu (GRT first author) 9/28. If no answer within ~1 week, self-calibrate: hand-picked LiDAR-reflectance ↔ camera points + solvePnP, verified by overlays (~half a day).
+- **Camera↔LiDAR extrinsics:** do not exist (Tianshu, 9/28: I/Q-1M's calibration was not rigorous and has timing issues). Self-calibrated from the data by edge alignment (LiDAR depth steps ↔ image edges, `calib/self_calibrate.py`), checked with overlays; bike traces use the same extrinsics. The trained C does not need them (it is supervised in BEV).
+- **Camera models:** *zero-shot C* = Depth Pro (true focal) + ground-plane scale + extrinsics → BEV (no training, ~2.9 frames/s per GPU); *trained C* = image → polar BEV network supervised by the LiDAR BEV, trained on GRT's train traces, clean images only (the fair counterpart of GRT for radar). Degradations are applied to the image, so both share them.
+- **Fusion heads:** black-box BEV U-Net and a gated head (expert per sensor, gate with explicit per-cell weights; absent sensors and the camera outside its FOV get weight 0 by construction). Deliverables of the gated head: weight maps and "mean sensor weight vs severity" curves, cross-checked with a modality ablation of both heads.
 - **Metric (decided): BEV occupancy + Chamfer distance.** All models are cropped to the common FOV and within 22.4 m. Use GRT's code for the metric definition so numbers compare with the paper. nrdk's Chamfer returns grid units; the conversion to metres must be explicit.
 - Note: GRT's segmentation labels are likely produced by a camera segmentation model (confirm in paper appendix B.3), so they can't serve as independent GT.
 
@@ -108,7 +116,7 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - A6: Oshkosh doesn't weigh in much on project content, so switching from 3D detection to occupancy needs no separate approval. **Resolved 2026-09-28:** no objection from Oshkosh or Matt; a 3D detection head can be attached later. The poster's motivation still centers on Oshkosh's scenarios (smoke, dust, rain).
 - A7: Spring's Cosmos pipeline can be ported to I/Q-1M camera data.
 - A8: The progress presentation date and format follow the Piazza manual. Not seen yet.
-- A9: I/Q-1M's camera, LiDAR, and radar are synchronized with extrinsic calibration, so all three can be mapped to the same BEV grid. **Shaky as of 2026-09-28:** extrinsics are not published; waiting on Tianshu, self-calibration is the fallback (see Approach B).
+- A9: I/Q-1M's camera, LiDAR, and radar are synchronized with extrinsic calibration, so all three can be mapped to the same BEV grid. **False (Tianshu, 2026-09-28):** no calibration exists and timing has issues. Extrinsics are self-calibrated; every zero-shot C number carries that uncertainty.
 
 ## Risks & open questions
 - `[Risk]` **Circular claim.** If radar gets no weather augmentation, GRT trivially doesn't degrade. With the sensitivity curve cut, the radar parameters rest only on the literature and Matt's input, so the poster must list the parameter values and sources. Night is the physically cleanest main condition.
@@ -122,7 +130,8 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - `[Risk]` **CP topic feedback comes too late.** Mitigation: go to office hours in October to confirm the topic's scope.
 - `[Risk]` **Three things collide 11/30–12/7.** Capstone poster, CP report, and CP HW6. Mitigation: finish R+C's plan-to-achieve before 11/30.
 - `[Risk]` **Rig bring-up stalls.** Controlled by the 10/19 gate: no hardware unless ahead of schedule, and it is demo-only.
-- `[Risk]` **Camera baseline blocked on extrinsics.** No public extrinsics; if Tianshu doesn't answer within ~1 week of 9/28, self-calibrate (solvePnP on hand-picked points). Self-calibration quality caps how good C can look.
+- `[Risk]` **Self-calibrated extrinsics + timing.** Quality of the self-calibration caps how good the zero-shot C can look; the trained C absorbs the geometry but also any systematic time offset. Report both.
+- `[Risk]` **The weight plot is partly circular.** In the simulation the radar degrades least by assumption, so "radar weight rises in bad weather" shows that the head moves weight to the sensor that still works, not that a real radar is reliable in real weather. Say so on the poster; the mud rows (radome loss up to 60 dB two-way) are the counter-example where radar weight must fall.
 - `[Risk]` **CP code policy.** CP requires writing your own code; whether Claude Code may help write CP code depends on the course's AI-tool policy, so until that's checked, assume the CP half is self-written.
 - `[Open]` CP option A (R-only 3D camera) or B (classical R+C 3D camera); B recommended
 - `[Decided 9/28]` Radar degradation model: first-order, literature parameters only (see Approach A)

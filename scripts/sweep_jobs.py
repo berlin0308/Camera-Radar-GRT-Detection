@@ -107,10 +107,18 @@ def main() -> None:
     fu = add("fusion", "gpu",
              f"{GRT} fusion/train.py --run sweep_v1 --fold fifth --config configs/fusion/sweep.yaml "
              f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume", fusion_needs)
+    # the gated head (explicit per-cell sensor weights) on exactly the same data
+    fg = add("fusion_gated", "gpu",
+             f"{GRT} fusion/train.py --run sweep_gated_v1 --fold fifth --config configs/fusion/sweep_gated.yaml "
+             f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume", fusion_needs)
     # ---- Table 5: object recall of every variant on fifth; tables + figures
-    t5 = add("table5", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]}", [fu, ev])
+    t5 = add("table5", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run sweep_v1", [fu, ev])
+    t5g = add("table5_gated", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run sweep_gated_v1",
+              [fg, t5])
     add("tables", "cpu", f"{GRT} eval/make_tables.py --run sweep_v1 --fold fifth && "
         f"{GRT} augment/preview.py bev --trace {TEST[0]} --row 10450", [fu, ev, t5])
+    add("tables_gated", "cpu", f"{GRT} eval/make_tables.py --run sweep_gated_v1 --fold fifth && "
+        f"{GRT} eval/weights_figure.py --run sweep_gated_v1 --fold fifth", [fg, ev, t5g])
 
     # ---- fusion config
     scen, ev_scen = {"clean": {"radar": "clean", "lidar": "clean", "camera": "clean"},
@@ -123,8 +131,10 @@ def main() -> None:
         (scen if l in TRAIN_LEVELS else ev_scen)[f"lsector_s{l}"] = {
             "radar": "clean", "lidar": f"mud_s{l}", "camera": "clean"}
     cfg = {"cache": None, "scenarios": scen, "eval_scenarios": ev_scen,
-           "predict_drops": [[], ["lidar"], ["camera"], ["camera", "lidar"]],
-           "modality_dropout": {"lidar": 0.5, "camera": 0.3},
+           # modes CLR, CR, LR, CL, R, C, L: every sensor can be removed (modality ablation)
+           "predict_drops": [[], ["lidar"], ["camera"], ["radar"], ["camera", "lidar"],
+                             ["lidar", "radar"], ["camera", "radar"]],
+           "modality_dropout": {"lidar": 0.5, "camera": 0.3, "radar": 0.15},
            "model": {"base_channels": 16, "depth": 4},
            "train": {"steps": 12000, "batch": 16, "lr": 1.0e-3, "weight_decay": 1.0e-4,
                      "val_every": 1000, "val_frames": 1000, "patience": 5, "workers": 8, "seed": 0}}
@@ -133,6 +143,11 @@ def main() -> None:
             "# only predicted on the held-out location. Variant names: <condition>_s<level>, see\n"
             "# configs/degradation.yaml. lsector_* = mud on the LiDAR window only (sector occlusion).\n")
     (REPO / "configs/fusion/sweep.yaml").write_text(head + yaml.safe_dump(cfg, sort_keys=False))
+    cfg["model"] = {"type": "gated", "base_channels": 16, "depth": 4, "expert_channels": 12,
+                    "expert_depth": 3, "aux_weight": 0.3}
+    (REPO / "configs/fusion/sweep_gated.yaml").write_text(
+        head + "# Gated head: one expert per sensor + explicit per-cell weights (fusion/model.py).\n"
+        + yaml.safe_dump(cfg, sort_keys=False))
 
     # ---- append new / changed jobs
     f = ROOT / "queue/jobs.jsonl"

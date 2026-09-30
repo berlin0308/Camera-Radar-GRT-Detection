@@ -188,7 +188,10 @@ class FusionTrainSet(Dataset):
         item = self.items[k]
         rng = np.random.default_rng((self.seed, k, torch.initial_seed() % (2**31)))
         _, spec = self.scenarios[rng.integers(len(self.scenarios))]
-        drop = frozenset(m for m, p in self.dropout.items() if rng.random() < p)
+        drop = {m for m, p in self.dropout.items() if rng.random() < p}
+        if all(spec[m] is None or m in drop for m in MODALITIES):
+            drop.discard("radar")  # never remove every sensor
+        drop = frozenset(drop)
         if self.memory is not None:
             cache, i = self.memory, k
         else:

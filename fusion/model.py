@@ -1,7 +1,9 @@
-"""Small 2D U-Net fusion head on GRT's polar BEV grid ([7, 1024 az, 256 rng] -> logit [1024, 256]).
+"""Fusion heads on GRT's polar BEV grid ([7, 1024 az, 256 rng] -> logit [1024, 256]).
 
-Deliberately plain (plan non-goal: no fusion-architecture novelty). Zero padding at the azimuth
-edges is correct here: the grid spans ±90°, it does not wrap around.
+`FusionUNet`: small 2D U-Net over the stacked inputs (black box, the reference).
+`GatedFusion`: one expert per sensor + a gate with explicit per-cell sensor weights (added
+2026-09-30 for Oshkosh: show that the weight moves to the sensor that still works).
+Zero padding at the azimuth edges is correct here: the grid spans ±90°, it does not wrap around.
 """
 
 import torch
@@ -36,3 +38,58 @@ class FusionUNet(nn.Module):
         for up, dec in zip(self.up, self.dec):
             x = dec(torch.cat([up(x), skips.pop()], dim=1))
         return self.head(x)[:, 0]  # logits [B, 1024, 256]
+
+
+class GatedFusion(nn.Module):
+    """Mixture of single-sensor experts with an explicit, per-cell weight for each sensor.
+
+        z = sum_m w_m * z_m,   w = softmax_m(a_m),   a_m = -inf where sensor m is absent
+
+    Expert m sees only its own sensor's BEV (+ the FOV mask), so z_m is that sensor's own
+    occupancy estimate. The gate sees everything (all BEVs, present flags, FOV) and decides, cell by
+    cell, whose estimate to use. A sensor that is absent (present flag 0), and the camera outside
+    its FOV, get weight 0 by construction, not by learning. The weights are the read-out Oshkosh
+    asked for: they sum to 1 in every cell and can be averaged per condition.
+    Limits: the fused logit is a convex combination of the experts, so the head cannot reason
+    across sensors beyond choosing between them; the black-box `FusionUNet` is the reference for
+    what that costs.
+    """
+
+    def __init__(self, in_channels: int = 7, base_channels: int = 16, depth: int = 4,
+                 expert_channels: int = 12, expert_depth: int = 3) -> None:
+        super().__init__()
+        assert in_channels == 7
+        self.experts = nn.ModuleList(FusionUNet(2, expert_channels, expert_depth) for _ in range(3))
+        self.gate = FusionUNet(7, base_channels, depth)
+        self.gate.head = nn.Conv2d(base_channels, 3, 1)
+
+    def parts(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """-> fused logits [B, H, W], weights [B, 3, H, W] (R, L, C), expert logits [B, 3, H, W]."""
+        fov = x[:, 6:7]
+        z = torch.stack([e(torch.cat([x[:, m:m + 1], fov], 1)) for m, e in enumerate(self.experts)], 1)
+        g = self.gate
+        h, skips = x, []
+        for i, block in enumerate(g.down):
+            h = block(h if i == 0 else g.pool(h))
+            skips.append(h)
+        skips.pop()
+        for up, dec in zip(g.up, g.dec):
+            h = dec(torch.cat([up(h), skips.pop()], dim=1))
+        a = g.head(h).float()
+        present = x[:, 3:6] > 0.5  # constant planes
+        present = present & torch.cat([torch.ones_like(fov[:, :1]), torch.ones_like(fov[:, :1]), fov], 1).bool()
+        a = a.masked_fill(~present, float("-inf"))
+        none = ~present.any(1, keepdim=True)  # nothing to fuse in this cell: fall back to radar
+        a = torch.where(none & (torch.arange(3, device=a.device).view(1, 3, 1, 1) == 0), torch.zeros_like(a), a)
+        w = torch.softmax(a, dim=1)
+        return (w * z.float()).sum(1), w, z
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.parts(x)[0]
+
+
+def build(cfg: dict) -> nn.Module:
+    cfg = dict(cfg)
+    kind = cfg.pop("type", "unet")
+    cfg.pop("aux_weight", None)
+    return {"unet": FusionUNet, "gated": GatedFusion}[kind](7, **cfg)
