@@ -3,7 +3,7 @@
 Image recipe = Spring's Cosmos-Drive-Dreams/modal_app.py (cosmos-transfer2.5 + `uv sync --extra=cu128`).
 Needs a Modal secret `huggingface-secret` with HF_TOKEN of an account that accepted the
 nvidia/Cosmos-Transfer2.5-2B licence (gated):  modal secret create huggingface-secret HF_TOKEN=hf_...
-Then run every command below with COSMOS_WITH_HF_SECRET=1. Guardrails stay on (NVIDIA Open Model Licence).
+(Set COSMOS_WITH_HF_SECRET=0 to build the image in a workspace without the secret.) Guardrails stay on (NVIDIA Open Model Licence).
 
   modal deploy augment/modal_cosmos.py                      # build the image (CPU only, once)
   modal volume put capstone-cosmos-io <local trial dir> /inputs/trial
@@ -17,7 +17,9 @@ import os
 
 import modal
 
-cache_volume = modal.Volume.from_name("capstone-cosmos-cache", create_if_missing=True)
+# Spring's workspace already holds nvidia/Cosmos-Transfer2.5-2B in `cosmos-hf-cache`; mounted read-only
+# (HF_HOME=/cache/huggingface). Our own inputs / outputs live in a new volume, `capstone-cosmos-io`.
+cache_volume = modal.Volume.from_name("cosmos-hf-cache", create_if_missing=True).read_only()
 io_volume = modal.Volume.from_name("capstone-cosmos-io", create_if_missing=True)
 WORK_DIR = "/opt/cosmos-transfer2.5"
 
@@ -38,7 +40,7 @@ image = (
 app = modal.App("capstone-cosmos-transfer25", image=image)
 # The HF secret is attached only when it exists (Po-Lin creates it: see the docstring); without it the
 # image can still be built.  COSMOS_WITH_HF_SECRET=1 modal run ...
-SECRETS = [modal.Secret.from_name("huggingface-secret")] if os.environ.get("COSMOS_WITH_HF_SECRET") else []
+SECRETS = [modal.Secret.from_name("huggingface-secret")] if os.environ.get("COSMOS_WITH_HF_SECRET", "1") != "0" else []
 
 PROMPTS = {
     "clean": ("Daytime video of a city sidewalk and street in overcast light. Buildings, parked cars, "
@@ -65,8 +67,10 @@ CONFIGS = {
 }
 
 
-@app.function(volumes={"/cache": cache_volume}, secrets=SECRETS, timeout=7200, memory=32768)
+@app.function(volumes={"/cache": modal.Volume.from_name("cosmos-hf-cache", create_if_missing=True)},
+              secrets=SECRETS, timeout=7200, memory=32768)
 def download_checkpoints():
+    """Only needed in a workspace whose cache lacks the checkpoints (Spring's already has them)."""
     import subprocess
     env = {**os.environ, "HF_TOKEN": os.environ.get("HF_TOKEN", os.environ.get("HUGGING_FACE_HUB_TOKEN", ""))}
     for repo in ["nvidia/Cosmos-Transfer2.5-2B", "nvidia/Cosmos-Predict2-2B"]:
@@ -74,7 +78,6 @@ def download_checkpoints():
         r = subprocess.run(["hf", "download", repo], env=env)
         if r.returncode != 0:
             print("WARNING: failed", repo, "(licence accepted? token?)", flush=True)
-    cache_volume.commit()
     return "done"
 
 
