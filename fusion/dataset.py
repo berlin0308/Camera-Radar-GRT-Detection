@@ -13,6 +13,10 @@ Target: clean LiDAR GT occupancy (bool [1024, 256]).
 All caches are frame-aligned with GRT's test dataloader (same radar timestamps); this is checked.
 """
 
+import atexit
+import os
+import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -122,11 +126,13 @@ def build_input(cache: TraceCache, i: int, spec: dict, fov: np.ndarray,
 
 
 class MemoryCache:
-    """The training frames of one fold, copied from the NAS caches into RAM once.
+    """The training frames of one fold, copied from the NAS caches once into memmaps on the local
+    disk (FUSION_CACHE_DIR, default a temporary directory under /tmp; deleted at exit).
 
-    Random reads of ~260 KB radar maps from the NAS were the training bottleneck. Everything
-    lives only in this process's memory (shared copy-on-write with DataLoader workers) and is
-    freed when the process exits; nothing is written to disk. Same `read` / `target` interface
+    Random reads of ~260 KB radar maps from the NAS were the training bottleneck. Local-disk memmaps
+    are almost as fast as RAM through the page cache but, unlike anonymous memory, the pages are
+    reclaimable, so a 50 GB training set does not hit the 60 GiB memory limit of the session
+    (2026-09-30: two fusion runs in RAM at once were OOM-killed). Same `read` / `target` interface
     as `TraceCache`, indexed by item position.
     """
 
@@ -138,7 +144,13 @@ class MemoryCache:
         by_trace: dict[str, list[int]] = {}
         for k, it in enumerate(items):
             by_trace.setdefault(it.trace, []).append(k)
-        self.gt = np.empty((n, N_AZ, N_RNG // 8), dtype=np.uint8)
+        self.dir = Path(tempfile.mkdtemp(prefix="fusion_cache_", dir=os.environ.get("FUSION_CACHE_DIR")))
+        atexit.register(shutil.rmtree, self.dir, ignore_errors=True)
+
+        def alloc(name: str, shape: tuple) -> np.ndarray:
+            return np.lib.format.open_memmap(self.dir / f"{name}.npy", "w+", np.uint8, shape)
+
+        self.gt = alloc("gt", (n, N_AZ, N_RNG // 8))
         self.arrays: dict[tuple[str, str], tuple[str, np.ndarray]] = {}
         self.valids = {key: np.ones(n, dtype=bool) for key in variants}
         for t, ks in by_trace.items():
@@ -150,10 +162,12 @@ class MemoryCache:
             for key in variants:
                 kind, arr = caches[t]._array(*key)
                 if key not in self.arrays:
-                    self.arrays[key] = (kind, np.empty((n,) + arr.shape[1:], dtype=np.uint8))
+                    self.arrays[key] = (kind, alloc(f"{key[0]}_{key[1]}", (n,) + arr.shape[1:]))
                 self.arrays[key][1][ks] = arr[rows]
                 self.valids[key][ks] = [caches[t].valid(*key, int(r)) for r in rows]
         self.nbytes = self.gt.nbytes + sum(a.nbytes for _, a in self.arrays.values())
+        for a in [self.gt] + [a for _, a in self.arrays.values()]:
+            a.flush()
 
     def valid(self, modality: str, variant: str, k: int) -> bool:
         return bool(self.valids[(modality, variant)][k])
