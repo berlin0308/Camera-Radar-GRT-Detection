@@ -36,6 +36,8 @@ def main() -> None:
     model = CamBEV(n_az=len(FOV_COLS), pretrained=False).to(device)
     model.load_state_dict(torch.load(DATA / "results/camnet" / args.run / "best.pt", map_location=device))
     model.eval()
+    thr = float(json.load(open(DATA / "results/camnet" / args.run / "config.json")).get("threshold", 0.0))
+    print(f"logit threshold {thr} (chosen on the validation traces)")
     for t in args.traces:
         tf = TraceFrames(t, need_gt=False)
         for v in args.variants:
@@ -53,12 +55,12 @@ def main() -> None:
                     with torch.autocast("cuda", dtype=torch.bfloat16):
                         z = model(x.to(device))
                     full = np.zeros((len(x), N_AZ, 256), dtype=bool)
-                    full[:, FOV_COLS] = (z.float() > 0).cpu().numpy()
+                    full[:, FOV_COLS] = (z.float() > thr).cpu().numpy()
                     full[:, :, 0] = False  # range bin 0 is cleared in the GT
                     occ[i:i + len(x)] = np.packbits(full, axis=-1)
                     i += len(x)
             occ.flush()
-            json.dump({"trace": t, "variant": v, "model": args.run, "frames": len(tf.ts)},
+            json.dump({"trace": t, "variant": v, "model": args.run, "frames": len(tf.ts), "threshold": thr},
                       open(out / "meta.json", "w"), indent=2)
             np.save(out / "ts.npy", tf.ts)
             print(f"{name}/{t}: {len(tf.ts)} frames", flush=True)

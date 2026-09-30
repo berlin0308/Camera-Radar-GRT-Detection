@@ -41,19 +41,26 @@ def grt_train_traces() -> list[str]:
     return out
 
 
+THRESHOLDS = [-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0, 3.0]
+
+
 @torch.no_grad()
 def validate(model, objective, loader, device):
+    """-> (val loss, {logit threshold: mean Chamfer in bins}). The threshold that minimises the
+    validation Chamfer is the model's operating point (GRT's radar uses logit > 0; an image model's
+    evidence is weaker, so its threshold is a hyper-parameter chosen on validation traces only)."""
     model.eval()
     metric = PolarChamfer2D(mode="chamfer")
-    losses, cham = [], []
+    losses, cham = [], {t: [] for t in THRESHOLDS}
     for x, y in loader:
         x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             z = model(x)
         losses.append(objective_loss(objective, z, y).item())
-        cham.append(metric(z.float() > 0, y).cpu().numpy())
+        for t in THRESHOLDS:
+            cham[t].append(metric(z.float() > t, y).cpu().numpy())
     model.train()
-    return float(np.mean(losses)), float(np.concatenate(cham).mean())
+    return float(np.mean(losses)), {t: float(np.concatenate(v).mean()) for t, v in cham.items()}
 
 
 def main() -> None:
@@ -62,12 +69,12 @@ def main() -> None:
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--every", type=int, default=1, help="use every k-th extracted frame")
     p.add_argument("--steps", type=int, default=20000)
-    p.add_argument("--positive-weight", type=float, default=16.0,
+    p.add_argument("--positive-weight", type=float, default=4.0,
                    help="BCE weight of occupied cells. GRT's occ2d objective (positive weight 1, 90% BCE, "
                         "cylindrical range weighting = far, almost always empty cells weigh most) lets an "
                         "image model collapse to 'nothing is occupied' (val Chamfer 2.9 -> 6.8 m in run 1, "
                         "again with weight 8 in run 2); so: weight 16, half Dice, no range weighting")
-    p.add_argument("--bce-weight", type=float, default=0.5)
+    p.add_argument("--bce-weight", type=float, default=0.7)
     p.add_argument("--lr", type=float, default=2e-4)
     p.add_argument("--batch", type=int, default=24)
     p.add_argument("--workers", type=int, default=16)
@@ -133,22 +140,27 @@ def main() -> None:
                 log.write(json.dumps({"step": step, "loss": loss.item()}) + "\n")
             if step % args.val_every == 0 or step == args.steps:
                 val, cham = validate(model, objective, val_loader, device)
+                thr = min(cham, key=cham.get)
                 rate = step / (time.perf_counter() - start)
-                print(f"step {step}/{args.steps} loss {loss.item():.4f} val {val:.4f} "
-                      f"val chamfer {cham * 0.0874:.3f} m ({rate:.1f} it/s)", flush=True)
+                print(f"step {step}/{args.steps} loss {loss.item():.4f} val {val:.4f} val chamfer "
+                      f"{cham[thr] * 0.0874:.3f} m at logit > {thr} (at 0: {cham[0.0] * 0.0874:.3f}) "
+                      f"({rate:.1f} it/s)", flush=True)
                 log.write(json.dumps({"step": step, "val_loss": val, "val_chamfer_bins": cham}) + "\n")
                 log.flush()
-                if val < best:
-                    best, bad = val, 0
+                if cham[thr] < best:  # model selection by the metric, not the loss
+                    best, bad = cham[thr], 0
                     torch.save(model.state_dict(), run_dir / "best.pt")
+                    header["threshold"] = thr
+                    header["best_val_chamfer_m"] = cham[thr] * 0.0874
+                    json.dump(header, open(run_dir / "config.json", "w"), indent=2)
                 else:
                     bad += 1
                 if bad >= args.patience:
                     step = args.steps
             if step >= args.steps:
                 break
-    (run_dir / "trained.ok").write_text(f"best val loss {best}\n")
-    print("done, best val loss", best)
+    (run_dir / "trained.ok").write_text(f"best val chamfer {best * 0.0874:.3f} m at logit > {header.get('threshold')}\n")
+    print("done:", (run_dir / "trained.ok").read_text())
 
 
 if __name__ == "__main__":

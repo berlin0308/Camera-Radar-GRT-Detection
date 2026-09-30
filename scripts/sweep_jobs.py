@@ -132,7 +132,8 @@ def main() -> None:
                           f"{GRT} camnet/extract_frames.py --kind cyl --every 2 --traces {chunk} --jobs 4", [g]))
     held = [add(f"x_frames_{tid(t)}", "cpu",
                 f"{GRT} camnet/extract_frames.py --kind pinhole --traces {t} --jobs 4") for t in TEST + TRAIN]
-    tc = add("tc_train", "gpu", f"{GRT} camnet/train.py --run tc_v1 --device cuda:0 --resume", frames)
+    tc0 = add("tc_train", "gpu", f"{GRT} camnet/train.py --run tc_v1 --device cuda:0 --resume", frames)
+    tc = add("tc_threshold", "gpu", f"{GRT} camnet/pick_threshold.py --run tc_v1 --device cuda:0", [tc0])
     all_variants = " ".join(["clean"] + [f"{c}:{l}" for l in LEVELS for c in CONDS])
     train_variants = " ".join(["clean"] + [f"{c}:{l}" for l in TRAIN_LEVELS for c in CONDS])
     tc_needs = [add(f"tc_pred_{tid(TEST[0])}", "gpu",
@@ -194,6 +195,8 @@ def main() -> None:
     # cheap prerequisites first, then the trained camera model and its fusion runs (hours of
     # results for minutes of GPU), then the zero-shot camera variants (the expensive part)
     def prio(jid: str) -> int:
+        if jid.startswith(("tc_train", "tc_threshold")):
+            return -1  # the camera model first: everything of the trained-C line waits for it
         if jid.startswith(("c_depth_clean", "c_bev_clean", "l_gt_", "x_frames", "l_")) or (
                 jid.startswith("r_") and jid.endswith(tid(TEST[0]))):
             return 0
