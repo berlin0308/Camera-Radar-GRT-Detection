@@ -60,7 +60,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--run", required=True)
     p.add_argument("--device", default="cuda:0")
-    p.add_argument("--every", type=int, default=2, help="use every k-th GT row of the data root")
+    p.add_argument("--every", type=int, default=1, help="use every k-th extracted frame")
     p.add_argument("--steps", type=int, default=30000)
     p.add_argument("--batch", type=int, default=24)
     p.add_argument("--workers", type=int, default=16)
@@ -83,9 +83,10 @@ def main() -> None:
         if (DATA / "cache/lidar_bev/clean" / t / "ts.npy").exists():
             traces[t] = TraceFrames(t)
     missing = sorted(set(grt_train_traces()) - set(traces))
-    train_items = [(t, i) for t, tf in traces.items() if t not in VAL_TRACES
-                   for i in range(0, len(tf.ts), args.every)]
-    val_items = [(t, i) for t in VAL_TRACES if t in traces for i in range(0, len(traces[t].ts), args.every)]
+    # frames extracted by camnet/extract_frames.py (every 2nd row of the subset root by default)
+    train_items = [(t, int(i)) for t, tf in traces.items() if t not in VAL_TRACES
+                   for i in tf.rows("cyl")[::args.every]]
+    val_items = [(t, int(i)) for t in VAL_TRACES if t in traces for i in traces[t].rows("cyl")[::args.every]]
     val_items = val_items[::max(1, len(val_items) // args.val_frames)][:args.val_frames]
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True).stdout.strip()

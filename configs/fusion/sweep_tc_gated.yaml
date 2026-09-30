@@ -1,0 +1,140 @@
+# Fusion head for the degradation sweep (written by scripts/sweep_jobs.py; data root from
+# IQ1M_DATA). `scenarios` are trained on (levels 2-3); `eval_scenarios` (levels 1 and 4) are
+# only predicted on the held-out location. Variant names: <condition>_s<level>, see
+# configs/degradation.yaml. lsector_* = mud on the LiDAR window only (sector occlusion).
+# Camera = trained model (camnet, run tc_v1), variants tc_<condition>_s<level>.
+cache: null
+scenarios:
+  clean:
+    radar: clean
+    lidar: clean
+    camera: tc_clean
+  lidar_dropout:
+    radar: clean
+    lidar: full_dropout
+    camera: tc_clean
+  night_s2:
+    radar: clean
+    lidar: clean
+    camera: tc_night_s2
+  night_s3:
+    radar: clean
+    lidar: clean
+    camera: tc_night_s3
+  rain_s2:
+    radar: rain_s2
+    lidar: rain_s2
+    camera: tc_rain_s2
+  rain_s3:
+    radar: rain_s3
+    lidar: rain_s3
+    camera: tc_rain_s3
+  snow_s2:
+    radar: snow_s2
+    lidar: snow_s2
+    camera: tc_snow_s2
+  snow_s3:
+    radar: snow_s3
+    lidar: snow_s3
+    camera: tc_snow_s3
+  smoke_s2:
+    radar: smoke_s2
+    lidar: smoke_s2
+    camera: tc_smoke_s2
+  smoke_s3:
+    radar: smoke_s3
+    lidar: smoke_s3
+    camera: tc_smoke_s3
+  mud_s2:
+    radar: mud_s2
+    lidar: mud_s2
+    camera: tc_mud_s2
+  mud_s3:
+    radar: mud_s3
+    lidar: mud_s3
+    camera: tc_mud_s3
+  lsector_s2:
+    radar: clean
+    lidar: mud_s2
+    camera: tc_clean
+  lsector_s3:
+    radar: clean
+    lidar: mud_s3
+    camera: tc_clean
+eval_scenarios:
+  night_s1:
+    radar: clean
+    lidar: clean
+    camera: tc_night_s1
+  night_s4:
+    radar: clean
+    lidar: clean
+    camera: tc_night_s4
+  rain_s1:
+    radar: rain_s1
+    lidar: rain_s1
+    camera: tc_rain_s1
+  rain_s4:
+    radar: rain_s4
+    lidar: rain_s4
+    camera: tc_rain_s4
+  snow_s1:
+    radar: snow_s1
+    lidar: snow_s1
+    camera: tc_snow_s1
+  snow_s4:
+    radar: snow_s4
+    lidar: snow_s4
+    camera: tc_snow_s4
+  smoke_s1:
+    radar: smoke_s1
+    lidar: smoke_s1
+    camera: tc_smoke_s1
+  smoke_s4:
+    radar: smoke_s4
+    lidar: smoke_s4
+    camera: tc_smoke_s4
+  mud_s1:
+    radar: mud_s1
+    lidar: mud_s1
+    camera: tc_mud_s1
+  mud_s4:
+    radar: mud_s4
+    lidar: mud_s4
+    camera: tc_mud_s4
+  lsector_s1:
+    radar: clean
+    lidar: mud_s1
+    camera: tc_clean
+  lsector_s4:
+    radar: clean
+    lidar: mud_s4
+    camera: tc_clean
+predict_drops:
+- []
+- - lidar
+- - camera
+- - radar
+- - camera
+  - lidar
+modality_dropout:
+  lidar: 0.5
+  camera: 0.3
+  radar: 0.15
+model:
+  type: gated
+  base_channels: 16
+  depth: 4
+  expert_channels: 12
+  expert_depth: 3
+  aux_weight: 0.3
+train:
+  steps: 12000
+  batch: 16
+  lr: 0.001
+  weight_decay: 0.0001
+  val_every: 1000
+  val_frames: 1000
+  patience: 5
+  workers: 8
+  seed: 0

@@ -1,4 +1,5 @@
-"""Frames for the trained camera model, decoded from the trace videos on the fly.
+"""Frames for the trained camera model: from camnet/extract_frames.py arrays when they exist
+(fast), else decoded from the trace video (slow random access, ~0.4 s per frame).
 
 A sample is (trace, GT row): the camera frame nearest to the row's timestamp, undistorted to the
 same 640 x 360 pinhole image the zero-shot model uses, optionally degraded there
@@ -42,6 +43,25 @@ class TraceFrames:
         cam_ts = np.fromfile(DATA / "iq1m" / trace / "camera/ts", dtype="f8")
         self.cam_idx = nearest_camera(cam_ts, self.ts)
         self.video = str(DATA / "iq1m" / trace / "camera/video.avi")
+        self.frames = {}  # kind -> (row -> position lookup, memmap)
+        for kind in ("cyl", "pinhole"):
+            d = DATA / "cache/camera_frames" / kind / trace
+            if (d / "rows.npy").exists():
+                rows = np.load(d / "rows.npy")
+                lookup = np.full(len(self.ts), -1, dtype=np.int64)
+                lookup[rows] = np.arange(len(rows))
+                self.frames[kind] = (lookup, np.load(d / "rgb.npy", mmap_mode="r"))
+
+    def rows(self, kind: str | None = None) -> np.ndarray:
+        """GT rows that have an extracted frame of `kind` (all rows if nothing was extracted)."""
+        if kind in self.frames:
+            return np.flatnonzero(self.frames[kind][0] >= 0)
+        return np.arange(len(self.ts))
+
+    def cached(self, kind: str, row: int):
+        if kind in self.frames and self.frames[kind][0][row] >= 0:
+            return np.asarray(self.frames[kind][1][self.frames[kind][0][row]])
+        return None
 
 
 class CamBevSet(Dataset):
@@ -61,6 +81,9 @@ class CamBevSet(Dataset):
 
     def pinhole_rgb(self, trace: str, row: int) -> np.ndarray:
         tf = self.traces[trace]
+        img = tf.cached("pinhole", row)
+        if img is not None:
+            return self._degrade(img, trace, row)
         cap = self._caps.get(trace)
         if cap is None:
             cap = self._caps[trace] = cv2.VideoCapture(tf.video)
@@ -71,6 +94,9 @@ class CamBevSet(Dataset):
         if not ok:
             raise IOError(f"{trace}: could not read camera frame {i}")
         img = cv2.cvtColor(cv2.remap(frame, *self.undistort, cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB)
+        return self._degrade(img, trace, row)
+
+    def _degrade(self, img: np.ndarray, trace: str, row: int) -> np.ndarray:
         if self.degrade:
             if trace not in self._deg:
                 from augment.camera_physics import Degrader
@@ -81,8 +107,10 @@ class CamBevSet(Dataset):
 
     def __getitem__(self, k: int):
         trace, row = self.items[k]
-        img = cv2.remap(self.pinhole_rgb(trace, row), *self.cyl, cv2.INTER_LINEAR)
         tf = self.traces[trace]
+        img = None if self.degrade else tf.cached("cyl", row)
+        if img is None:
+            img = cv2.remap(self.pinhole_rgb(trace, row), *self.cyl, cv2.INTER_LINEAR)
         if tf.gt is not None:
             y = np.unpackbits(np.asarray(tf.gt[row]), axis=-1, count=N_RNG).astype(bool)[FOV_COLS]
         else:

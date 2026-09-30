@@ -117,10 +117,6 @@ predict_drops:
 - - radar
 - - camera
   - lidar
-- - lidar
-  - radar
-- - camera
-  - radar
 modality_dropout:
   lidar: 0.5
   camera: 0.3

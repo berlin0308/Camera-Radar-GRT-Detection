@@ -120,6 +120,40 @@ def main() -> None:
     add("tables_gated", "cpu", f"{GRT} eval/make_tables.py --run sweep_gated_v1 --fold fifth && "
         f"{GRT} eval/weights_figure.py --run sweep_gated_v1 --fold fifth", [fg, ev, t5g])
 
+    # ---- trained camera model (camnet): GT + frames of GRT's train traces, training, prediction
+    grt_train = [f"{sp}/{t}" for sp in ("outdoor", "bike") for t in yaml.safe_load(
+        open(REPO / f"GRT/nrdk/grt/config/traces/{sp}.yaml"))["train"][sp]]
+    frames = []
+    for c0 in range(0, len(grt_train), 6):
+        chunk = " ".join(grt_train[c0:c0 + 6])
+        g = add(f"l_gt_grttrain_{c0 // 6 + 1}", "cpu",
+                f"{GRT} bev/export_lidar_bev.py --variant clean --traces {chunk} --workers 8")
+        frames.append(add(f"x_frames_train_{c0 // 6 + 1}", "cpu",
+                          f"{GRT} camnet/extract_frames.py --kind cyl --every 2 --traces {chunk} --jobs 4", [g]))
+    held = [add(f"x_frames_{tid(t)}", "cpu",
+                f"{GRT} camnet/extract_frames.py --kind pinhole --traces {t} --jobs 4") for t in TEST + TRAIN]
+    tc = add("tc_train", "gpu", f"{GRT} camnet/train.py --run tc_v1 --device cuda:0 --resume", frames)
+    all_variants = " ".join(["clean"] + [f"{c}:{l}" for l in LEVELS for c in CONDS])
+    train_variants = " ".join(["clean"] + [f"{c}:{l}" for l in TRAIN_LEVELS for c in CONDS])
+    tc_needs = [add(f"tc_pred_{tid(TEST[0])}", "gpu",
+                    f"{GRT} camnet/predict.py --run tc_v1 --traces {TEST[0]} --variants {all_variants} --device cuda:0",
+                    [tc, held[0]])]
+    for k, t in enumerate(TRAIN):
+        tc_needs.append(add(f"tc_pred_{tid(t)}", "gpu",
+                            f"{GRT} camnet/predict.py --run tc_v1 --traces {t} --variants {train_variants} "
+                            f"--device cuda:0", [tc, held[k + 1], f"c_depth_clean_{tid(t)}"]))
+    rl = [j for j in fusion_needs if j[:2] in ("r_", "l_")]
+    ev2 = add("eval_single_tc", "gpu", f"{GRT} eval/sweep_eval.py single --trace {TEST[0]} --device cuda:0",
+              [tc_needs[0], ev])
+    for run, cfgname in (("sweep_tc_v1", "sweep_tc"), ("sweep_tc_gated_v1", "sweep_tc_gated")):
+        f2 = add(f"fusion_{run}", "gpu",
+                 f"{GRT} fusion/train.py --run {run} --fold fifth --config configs/fusion/{cfgname}.yaml "
+                 f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume", tc_needs + rl)
+        b2 = add(f"table5_{run}", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run {run}",
+                 [f2, ev2, "table5_gated"])
+        add(f"tables_{run}", "cpu", f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_"
+            + (f" && {GRT} eval/weights_figure.py --run {run} --fold fifth" if "gated" in run else ""), [f2, ev2, b2])
+
     # ---- fusion config
     scen, ev_scen = {"clean": {"radar": "clean", "lidar": "clean", "camera": "clean"},
                      "lidar_dropout": {"radar": "clean", "lidar": "full_dropout", "camera": "clean"}}, {}
@@ -131,9 +165,8 @@ def main() -> None:
         (scen if l in TRAIN_LEVELS else ev_scen)[f"lsector_s{l}"] = {
             "radar": "clean", "lidar": f"mud_s{l}", "camera": "clean"}
     cfg = {"cache": None, "scenarios": scen, "eval_scenarios": ev_scen,
-           # modes CLR, CR, LR, CL, R, C, L: every sensor can be removed (modality ablation)
-           "predict_drops": [[], ["lidar"], ["camera"], ["radar"], ["camera", "lidar"],
-                             ["lidar", "radar"], ["camera", "radar"]],
+           # modes CLR, CR, LR, CL, R: every sensor can be removed once (modality ablation)
+           "predict_drops": [[], ["lidar"], ["camera"], ["radar"], ["camera", "lidar"]],
            "modality_dropout": {"lidar": 0.5, "camera": 0.3, "radar": 0.15},
            "model": {"base_channels": 16, "depth": 4},
            "train": {"steps": 12000, "batch": 16, "lr": 1.0e-3, "weight_decay": 1.0e-4,
@@ -148,6 +181,14 @@ def main() -> None:
     (REPO / "configs/fusion/sweep_gated.yaml").write_text(
         head + "# Gated head: one expert per sensor + explicit per-cell weights (fusion/model.py).\n"
         + yaml.safe_dump(cfg, sort_keys=False))
+    # the same two heads with the trained camera model's BEV (camera variants tc_*)
+    for name, model in (("sweep_tc", {"base_channels": 16, "depth": 4}), ("sweep_tc_gated", cfg["model"])):
+        c2 = dict(cfg, model=model)
+        for key in ("scenarios", "eval_scenarios"):
+            c2[key] = {k: dict(v, camera="tc_" + v["camera"]) for k, v in cfg[key].items()}
+        (REPO / f"configs/fusion/{name}.yaml").write_text(
+            head + "# Camera = trained model (camnet, run tc_v1), variants tc_<condition>_s<level>.\n"
+            + yaml.safe_dump(c2, sort_keys=False))
 
     # ---- append new / changed jobs
     f = ROOT / "queue/jobs.jsonl"
