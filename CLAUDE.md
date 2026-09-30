@@ -1,7 +1,8 @@
 # CLAUDE.md — MSCV Capstone Part II (Fall 2026)
 
 GRT radar fusion for adverse driving. Owner: Po-Lin Chen (3–6 h/week; coding is delegated to Claude Code).
-Source of truth: this file + `docs/plan.md` (mirrors Notion "Fall 26 Plan"). `docs/handoff.md` is historical.
+Source of truth: this file + `docs/plan.md` (mirrors Notion "Fall 26 Plan"); for scope, `docs/plan.md` wins. `docs/handoff.md` is historical.
+Cloud sessions (no GPU, no data, no SSH to the server): read `docs/cloud-handoff.md` first.
 Po-Lin may write in Chinese; reply in his language, but write everything in the repo or Notion in English.
 
 ## Goal
@@ -10,18 +11,21 @@ Two-sentence claim, on GRT's I/Q-1M dataset (raw TI AWR1843 radar + LiDAR + fish
 - **C+L+R is most robust**: best worst case when LiDAR fails.
 
 Task: BEV occupancy, metric: Chamfer distance in metres (GRT's definitions), all models cropped to the common FOV and ≤ 22.4 m.
-Deliverables: Tables 0–4 + Figure B (see `docs/plan.md`), poster / video / website by 12/7.
+Deliverables: Tables 0–5 + Figure B (see `docs/plan.md`), progress oral 11/20, poster / video / website by 12/7.
 
 ## Non-goals
-No own training dataset · no 3D bbox detection · no in-vehicle mounting or radar config changes · no new SDG long-tail
-scenarios or VLM filtering · no training GRT from scratch · no fusion architecture novelty (no adaptive / uncertainty-aware
-fusion; feature-level fusion is stretch only) · no rain-intensity sensitivity curve · no C+L+R clean numbers as a claim.
+No own training dataset · no hand-labelled 3D box dataset (3D detection itself is in scope as Table 5, scored against
+pseudo-GT; decided 9/29) · no in-vehicle mounting or radar config changes · no new SDG long-tail scenarios or VLM
+filtering · no training GRT from scratch · no fusion architecture *search* (two heads only: BEV U-Net and the gated head
+with explicit per-cell sensor weights, decided 9/30; no cross-attention, no uncertainty modelling; feature-level fusion is
+stretch only) · no tuning the simulation to real measurements (severity is swept at 4 levels, decided 9/30) · no training
+of single-sensor models on degraded data · no C+L+R clean numbers as a claim.
 
 ## Rules (do not break)
-1. **LiDAR oracle rule.** L and C+L+R are near-oracle on clean and night rows → reference only. They count as claims only in rain / snow / beam-dropout / full-dropout rows.
+1. **LiDAR oracle rule.** L and C+L+R are near-oracle on clean and night rows → reference only. They count as claims only in rows where LiDAR is degraded: rain / snow / smoke / mud (sector occlusion) / full dropout.
 2. **Split by sequence (trace), never by frame.** Use GRT's trace splits in `GRT/nrdk/grt/config/traces/*.yaml`.
 3. **Metric definitions come from GRT's code** (`GRT/nrdk/src/nrdk/metrics/pointcloud.py`, `objectives/occupancy.py`). Note: nrdk Chamfer is in *grid units*; convert to metres explicitly and document how.
-4. **Honest radar augmentation.** Record radar degradation parameters + sources in `docs/experiments.md`. Augmented-night R = clean by construction; label it so.
+4. **Honest degradation.** Record degradation parameters + sources in `docs/experiments.md` and `configs/degradation.yaml`; mark every number as sourced or ASSUMED. Augmented-night R = clean by construction; label it so.
 5. **CP boundary (academic integrity).** Do NOT write code for Po-Lin's 15-663 CP project (`cp-radar-imaging/`, or a classical radar FFT → 3D imaging chain meant for CP) unless he confirms the CP AI-tool policy allows it. Never copy GRT / red-rover / TI SDK processing code into the CP repo. Capstone code is fine.
 6. **Notion safety.** Add rows, tick checkboxes, targeted edits: OK. Deleting pages/databases or rewriting whole pages: ask first.
 7. **Compute / storage.** Before anything > ~1 GPU-hour or > ~100 GB download: state the estimate and wait for OK.
@@ -30,25 +34,31 @@ fusion; feature-level fusion is stretch only) · no rain-intensity sensitivity c
 
 ## Layout
 ```
-MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git — Fall work on branch `fall26` (Spring = `master`)
+MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git — current work on branch `degradation-sweep`
+│                                   (contains `fall26` and `research/occ-to-det`; Spring = `master`)
 ├── CLAUDE.md
-├── docs/plan.md, experiments.md, handoff.md
-├── augment/     camera (Cosmos / physics), lidar weather + dropout, radar_degrade.py
-├── bev/         grt_to_bev, camera_to_bev, lidar_to_bev
-├── fusion/      small 2D CNN head + modality-dropout training
-├── eval/        chamfer_eval, make_tables (Tables 0–4)
-├── realworld/   red-rover capture notes + inference
-├── configs/
+├── iq1m_paths.py   data root + frame stride from env (IQ1M_DATA, IQ1M_STRIDE)
+├── docs/        plan.md, experiments.md, implementation-plan.md, calibration.md, cloud-handoff.md, meetings/, handoff.md (historical)
+├── configs/     degradation.yaml, fov.yaml, det_teacher.yaml, calibration/, fusion/
+├── augment/     camera_physics.py, lidar_weather.py, lidar_corrupt.py, radar_degrade.py (camera_cosmos.py: not written yet)
+├── bev/         grt_to_bev, radar_degraded, camera_depth, camera_geometry, camera_to_bev, lidar_to_bev, export_lidar_bev, cfar_to_bev
+├── calib/       self_calibrate.py (camera↔LiDAR extrinsics by edge alignment)
+├── camnet/      trained camera → polar BEV model (data, extract_frames, model, train, predict)
+├── fusion/      BEV U-Net + gated head (model.py), modality-dropout training
+├── detect/      Table 5: LiDAR-detector pseudo-GT + occupancy → boxes
+├── eval/        chamfer_eval, sweep_eval, make_tables, figures, weights_figure, video, replay_page/
+├── scripts/     job_queue.py, sweep_jobs.py, make_subset_root.py, download_*.sh, setup_pcdet_env.sh
 ├── data -> /home/nas/Personal/Berlin/data        (symlink, gitignored)
 │     ├── iq1m/               I/Q-1M traces (roverd format)
 │     └── iq1m-checkpoints/   OSN checkpoints: base (3D occ), occ2d (BEV), semseg, vel
 ├── GRT/nrdk/    submodule RadarML/nrdk @682b4fb — the GRT code (GRT/nrdk/grt = reference impl). Don't edit; don't add a second copy.
 └── Spring (leave untouched): Cosmos-Drive-Dreams/, OpenPCDet/, GRT/{models,scripts,tools,experiments}, visualize/, carla-examples/
 ```
-New Fall folders are created when their first code lands.
+Outside the repo, under `/home/nas/Personal/Berlin/`: `data_s4/` (stride-4 data root of the sweep + job queue),
+`envs/{grt,depth,cfar,pcdet}`, `third_party/OpenPCDet`. `realworld/` is created when its first code lands.
 
 ## Environment
-- Server: 4× RTX A6000 48 GB, driver CUDA 13.2. NAS `/home/nas` (~36 TB free). System Python 3.12.3.
+- Server: 4× RTX A6000 48 GB, driver CUDA 13.2. NAS `/home/nas` (~33 TB free on 2026-09-30). System Python 3.12.3.
 - `uv` at `~/.local/bin/uv`. GRT venv lives **outside** the submodule: `/home/nas/Personal/Berlin/envs/grt` (torch 2.9.1 from `GRT/nrdk/grt/uv.lock`).
 - Verified 2026-09-23: torch 2.9.1+cu128 sees all 4 GPUs; `nrdk`, `roverd`, `xwr` import.
 - `rclone` v1.75.1 at `~/.local/bin/rclone`; config goes in `~/.config/rclone/rclone.conf`.
@@ -119,4 +129,6 @@ Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/
 - 2026-09-27: C baseline pilot on 1 min of fifth. Raw monocular metric depth has the wrong scale (DA V2 C = 8.0 m) → **camera baseline is now Depth Pro + ground-plane scale** (Po-Lin, 9/27): H = camera height, one constant per platform from *training* traces (handheld ≈ 1.00 m, bike ≈ 1.12 m, from LiDAR ground height; own capture: measure the rig). Code `bev/camera_depth.py` (env `envs/depth`, `HF_HOME=data/hf`) + `bev/camera_to_bev.py`; extrinsics still assumed (`configs/calibration/camera_lidar.yaml`). roverd cannot read the last LiDAR frame of some traces (e.g. bike/edgewood.back) — not corruption; skip it.
 - 2026-09-27 (later): **C clean on all of fifth = 1.777 / 1.534 m** at ±56° (R_GRT 0.999 / 0.535). Depth Pro cache `data/cache/camera_depth/depth_pro/` (4 GPUs ≈ 64 min per trace), BEV `data/cache/camera_bev/depth_pro/`, results `C_depthpro_ground_fov56`; run script `scripts/run_c_fifth.sh`. Other 6 test traces ≈ 25 GPU-h → ask first.
 - 2026-09-29: **Occupancy → detection spike** on branch `research/occ-to-det` (kick-off ask from Matt / Oshkosh; `docs/plan.md` non-goal "no 3D bbox detection" unchanged until Po-Lin decides). No off-the-shelf converter exists. Built: pseudo-GT teacher = nuScenes-pretrained **VoxelNeXt** (OpenPCDet; CenterPoint weights are gone from Drive) on clean LiDAR, env `envs/pcdet` + `third_party/OpenPCDet` (`scripts/setup_pcdet_env.sh`), code in `detect/` (`run_lidar_detector.py`, `vis_lidar_detector.py`, `occ_to_boxes.py`), thresholds in `configs/det_teacher.yaml` (chosen by persistence: ped ≥ 0.4, car ≥ 0.5 with a 2 m radius; drop barrier / constr / trailer / bus / moto). Key facts: ground must be shifted to z = −1.84 m before inference; **GRT's BEV GT band (0.8–1.7 m above ground) slices cars to one beam** (teacher support: ped 0.41, car 0.08) → BEV occupancy → boxes is weak on vehicles by construction (input to the BEV-vs-3D decision). Clustering student on all of fifth (`detect/occ_to_boxes.py`, results `data/results/occ_to_boxes/`): pedestrian recall@1 m from clean L 0.66 (upper bound); inside the blocked sector R 0.34 ≈ LR fusion 0.33 (outside it LR 0.47 > R 0.33) → the fusion head's Chamfer gain comes from the unblocked part; precision ~10% (size rule ≠ classifier). Teacher cache for all of fifth: `data/cache/det/voxelnext_nusc_full/` (1 GPU-h). **Decided 9/29 (Po-Lin): 3D detection is in scope as Table 5** (`docs/plan.md`, Notion plan updated; 10/12 agenda page created). Details in `docs/experiments.md`.
-- Milestones: 10/12 Table 0 ✅ · 10/26 augmented split + Cosmos go/no-go · 11/9 baselines + rig stop-rule · 11/23 Tables 1–4 · 12/7 final.
+- 2026-09-30: **Degradation sweep** on branch `degradation-sweep` (plan changelog 9/30; details in `docs/experiments.md`). Conditions night / rain / snow / smoke / mud × 4 severity levels (`configs/degradation.yaml`; fusion trains on S2–S3, S1 and S4 unseen). Degradation code: `augment/{radar_degrade,lidar_weather,camera_physics,lidar_corrupt}.py`; camera degradation is physics-based, Cosmos is untried (no Cosmos checkpoint or env on the server; Spring ran Cosmos-Transfer2.5 on Modal with A100-80GB). **Self-calibrated extrinsics** (`calib/self_calibrate.py` → `configs/calibration/camera_lidar.yaml`: pitch 1.0°, roll 0.2°, t = (0.10, 0, −0.08) m; ~1° / 3 cm). Camera models: zero-shot C (Depth Pro + ground scale) and **trained C** (`camnet/`, clean images, GRT's train traces). Fusion heads: U-Net and **gated** (`fusion/model.py::GatedFusion`). Sweep data root `data_s4/` (`IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4`, every 4th GT frame; test = outdoor/fifth, 10,907 frames). Running in tmux `sweep` via `scripts/job_queue.py` on GPUs 1–3 (255 jobs, ≈ 50 GPU-h, approved 9/30); status `data_s4/queue/STATUS.md`, logs `data_s4/logs/jobs/<id>.log`, tables land in `data_s4/results/sweep/tables_<run>.md`. GPU 0 is left free.
+- 2026-09-30 (later): `docs/cloud-handoff.md` written for Claude Code cloud sessions (planning / code reading only; they have no GPU, no data and cannot reach the server). Their plans come back through Notion.
+- Milestones: 10/12 Table 0 ✅ · 10/19 hardware go / no-go (demo-only stretch) · 10/26 augmented split + Cosmos go/no-go · 11/9 baselines · 11/20 progress oral · 11/23 Tables 1–3 + 5 · 12/7 final.
