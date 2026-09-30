@@ -27,6 +27,10 @@ TRAIN = ["outdoor/shadyside.central", "outdoor/shadyside.west", "bike/ptbreeze.o
 CFG = yaml.safe_load(open(REPO / "configs/degradation.yaml"))
 LEVELS, TRAIN_LEVELS, CONDS = CFG["levels"], CFG["train_levels"], CFG["conditions"]
 FOV = "--az-min -55.9 --az-max 56.3"
+# 2026-09-30 (Po-Lin): the zero-shot camera (Depth Pro) stays only as a single-sensor comparison
+# on the test trace. Its degraded variants on the training traces and the two fusion runs built
+# on it (23 GPU-h) are dropped; set to True to bring them back.
+ZERO_SHOT_FUSION = False
 jobs: list[dict] = []
 
 
@@ -89,7 +93,7 @@ def main() -> None:
                     f"r_{cond}_s{l}_train", "gpu",
                     f"{GRT} bev/grt_to_bev.py --variant {cond}_s{l} --degrade {cond}:{l} "
                     f"--traces {' '.join(TRAIN)} --device cuda:0 --workers 8"))
-    for l in TRAIN_LEVELS:
+    for l in TRAIN_LEVELS if ZERO_SHOT_FUSION else []:
         for cond in CONDS:
             for t in TRAIN:
                 d = add(f"c_depth_{cond}_s{l}_{tid(t)}", "gpu",
@@ -103,26 +107,27 @@ def main() -> None:
     single = [j["id"] for j in jobs if j["id"].endswith(tid(TEST[0])) and j["id"][:2] in ("r_", "c_")
               and "depth" not in j["id"]] + [j["id"] for j in jobs if j["id"].startswith("l_")]
     ev = add("eval_single", "gpu", f"{GRT} eval/sweep_eval.py single --trace {TEST[0]} --device cuda:0", single)
-    # ---- fusion head: train on the training traces, predict + score every scenario on fifth
-    # fusion runs hold ~25 GiB each and the pod allows 60 GiB: strictly one after the other
-    # (trained-camera runs first; see the chain below)
-    fu = add("fusion", "gpu",
-             f"{GRT} fusion/train.py --run sweep_v1 --fold fifth --config configs/fusion/sweep.yaml "
-             f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume",
-             fusion_needs + ["fusion_sweep_tc_gated_v1"])
-    # the gated head (explicit per-cell sensor weights) on exactly the same data
-    fg = add("fusion_gated", "gpu",
-             f"{GRT} fusion/train.py --run sweep_gated_v1 --fold fifth --config configs/fusion/sweep_gated.yaml "
-             f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume", fusion_needs + [fu])
-    # ---- Table 5: object recall of every variant on fifth; tables + figures
-    t5 = add("table5", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run sweep_v1",
-             [fu, ev, "table5_sweep_tc_gated_v1"])  # one writer of boxes_<trace>.json at a time
-    t5g = add("table5_gated", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run sweep_gated_v1",
-              [fg, t5])
-    add("tables", "cpu", f"{GRT} eval/make_tables.py --run sweep_v1 --fold fifth && "
-        f"{GRT} augment/preview.py bev --trace {TEST[0]} --row 10450", [fu, ev, t5])
-    add("tables_gated", "cpu", f"{GRT} eval/make_tables.py --run sweep_gated_v1 --fold fifth && "
-        f"{GRT} eval/weights_figure.py --run sweep_gated_v1 --fold fifth", [fg, ev, t5g])
+    if ZERO_SHOT_FUSION:
+        # ---- fusion head: train on the training traces, predict + score every scenario on fifth
+        # fusion runs hold ~25 GiB each and the pod allows 60 GiB: strictly one after the other
+        # (trained-camera runs first; see the chain below)
+        fu = add("fusion", "gpu",
+                 f"{GRT} fusion/train.py --run sweep_v1 --fold fifth --config configs/fusion/sweep.yaml "
+                 f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume",
+                 fusion_needs + ["fusion_sweep_tc_gated_v1"])
+        # the gated head (explicit per-cell sensor weights) on exactly the same data
+        fg = add("fusion_gated", "gpu",
+                 f"{GRT} fusion/train.py --run sweep_gated_v1 --fold fifth --config configs/fusion/sweep_gated.yaml "
+                 f"--folds configs/fusion/folds_s4.yaml --device cuda:0 --resume", fusion_needs + [fu])
+        # ---- Table 5: object recall of every variant on fifth; tables + figures
+        t5 = add("table5", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run sweep_v1",
+                 [fu, ev, "table5_sweep_tc_gated_v1"])  # one writer of boxes_<trace>.json at a time
+        t5g = add("table5_gated", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run sweep_gated_v1",
+                  [fg, t5])
+        add("tables", "cpu", f"{GRT} eval/make_tables.py --run sweep_v1 --fold fifth && "
+            f"{GRT} augment/preview.py bev --trace {TEST[0]} --row 10450", [fu, ev, t5])
+        add("tables_gated", "cpu", f"{GRT} eval/make_tables.py --run sweep_gated_v1 --fold fifth && "
+            f"{GRT} eval/weights_figure.py --run sweep_gated_v1 --fold fifth", [fg, ev, t5g])
 
     # ---- trained camera model (camnet): GT + frames of GRT's train traces, training, prediction
     grt_train = [f"{sp}/{t}" for sp in ("outdoor", "bike") for t in yaml.safe_load(
@@ -161,7 +166,8 @@ def main() -> None:
                  [f2, ev2] + prev_table)
         prev_table = [b2]
         add(f"tables_{run}", "cpu", f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_"
-            + (f" && {GRT} eval/weights_figure.py --run {run} --fold fifth" if "gated" in run else ""), [f2, ev2, b2])
+            + (f" && {GRT} eval/weights_figure.py --run {run} --fold fifth" if "gated" in run else
+               f" && {GRT} augment/preview.py bev --trace {TEST[0]} --row 10450"), [f2, ev2, b2])
 
     # ---- fusion config
     scen, ev_scen = {"clean": {"radar": "clean", "lidar": "clean", "camera": "clean"},
@@ -226,7 +232,9 @@ def main() -> None:
                 old[j["id"]] = j
     new = [j for j in jobs if old.get(j["id"]) != j]
     ordered = sorted(jobs, key=lambda j: prio(j["id"]))
-    ordered += [j for i, j in old.items() if i not in {x["id"] for x in jobs}]
+    dropped = [i for i in old if i not in {x["id"] for x in jobs}]  # no longer generated: leave the queue
+    if dropped:
+        print(f"removed {len(dropped)} jobs from the queue, e.g. {dropped[:4]}")
     tmp = f.with_suffix(".tmp")
     tmp.write_text("".join(json.dumps(j) + "\n" for j in ordered))
     tmp.replace(f)
