@@ -226,6 +226,12 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
         scenarios = {k: v for k, v in scenarios.items() if k in args.scenarios}
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device))
     model.eval()
+    # Decision threshold per mode, chosen on the validation frames of the training traces by
+    # fusion/pick_threshold.py (logit > 0 under-predicts without LiDAR: CR 1.04 -> 0.38 m on
+    # validation at -3, 2026-10-02). Absent file = logit > 0 (runs before 10/02).
+    thr_file = run_dir / "thresholds.json"
+    thresholds = json.load(open(thr_file)) if thr_file.exists() else {}
+    print(f"decision thresholds (logit): {thresholds or 'all 0'}")
     results = {}
     summary_path = run_dir / "test_summary.json"
     done = json.load(open(summary_path)).get("test", {}) if summary_path.exists() else {}
@@ -237,6 +243,7 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
             if not mode or (args.resume and f"{scen}/{mode}" in done):
                 continue
             name = f"fusion_{args.run}_{scen}_{mode}"
+            thr = float(thresholds.get(mode, 0.0))
             per_trace, pooled = {}, []
             for t in test_traces:
                 n = len(caches[t].ts) if args.test_limit is None else min(args.test_limit,
@@ -259,10 +266,10 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                         with torch.autocast("cuda", dtype=torch.bfloat16):
                             logits, w, z = model.parts(xg) if gated else (model(xg), None, None)
                         b = logits.shape[0]
-                        occ[i:i + b] = np.packbits((logits > 0).cpu().numpy(), axis=-1)
+                        occ[i:i + b] = np.packbits((logits > thr).cpu().numpy(), axis=-1)
                         if gated:  # mean sensor weight over: FOV cells, GT-occupied cells, predicted cells
                             fovm = xg[:, 6] > 0.5
-                            for k, msk in (("fov", fovm), ("gt", fovm & y.to(device)), ("pred", fovm & (logits > 0))):
+                            for k, msk in (("fov", fovm), ("gt", fovm & y.to(device)), ("pred", fovm & (logits > thr))):
                                 wsum[k] += (w * msk[:, None]).sum((0, 2, 3)).double().cpu().numpy()
                                 wcnt[k] += float(msk.sum())
                             for r in range(b):
@@ -293,7 +300,7 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                     per_trace[t]["weights_R_L_C"] = weights_of_trace
                 pooled.append(bins * res)
             pooled = np.concatenate(pooled)
-            results[f"{scen}/{mode}"] = {"traces": per_trace, "mean_m": float(pooled.mean()),
+            results[f"{scen}/{mode}"] = {"traces": per_trace, "threshold": thr, "mean_m": float(pooled.mean()),
                                          "median_m": float(np.median(pooled))}
             print(f"TEST {args.fold} {scen:14s} {mode:4s} mean {pooled.mean():.3f} m "
                   f"median {np.median(pooled):.3f} m")

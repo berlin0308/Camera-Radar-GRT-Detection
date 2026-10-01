@@ -42,6 +42,7 @@ def main() -> None:
     p.add_argument("--fold", default="fifth")
     p.add_argument("--trace", default="outdoor/fifth")
     p.add_argument("--camera", default="", help="prefix of the camera variants, e.g. tc_ (trained model)")
+    p.add_argument("--radar", default="", help="prefix of the radar variants, e.g. t_ (threshold chosen on validation)")
     args = p.parse_args()
     tag = args.trace.replace("/", "_")
     single = json.load(open(DATA / "results/sweep" / f"single_{tag}.json"))
@@ -59,7 +60,7 @@ def main() -> None:
                 v = "clean"
             else:
                 v = variant(c, sensor_of[col], level)
-            v = args.camera + v if col == "C" else v
+            v = {"C": args.camera, "R": args.radar}.get(col, "") + v
             return single.get(f"{col}/{v}", {}).get("mean_m")
         return fus.get(f"{scen}/{MODE[col]}", {}).get("mean_m")
 
@@ -68,7 +69,7 @@ def main() -> None:
         if col in sensor_of:
             c = "mud" if cond == "lsector" else cond
             v = "clean" if (cond == "lsector" and col != "L") else variant(c, sensor_of[col], level)
-            r = boxes.get(f"{col}/{args.camera + v if col == 'C' else v}")
+            r = boxes.get(f"{col}/{ {'C': args.camera, 'R': args.radar}.get(col, '') + v}")
         else:
             r = boxes.get(f"F:{args.run}/{scen}/{MODE[col]}")
         return r[group]["recall@1.0"] if r else None

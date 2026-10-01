@@ -9,6 +9,7 @@ Chamfer: eval/chamfer_eval.py (same FOV mask, configs/fov.yaml). Results are mer
 import argparse
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 import sys
 from pathlib import Path
 
@@ -67,18 +68,25 @@ def cmd_boxes(args) -> None:
                     students[f"F:{args.run}/{scen.name}/{mode.name}"] = f"fusion_bev/{args.run}/{scen.name}/{mode.name}"
     todo = {k: v for k, v in students.items() if k not in res}
     names = list(todo)
-    for c0 in range(0, len(names), 12):  # a dozen students per process (teacher is loaded once each)
+
+    def score_chunk(c0: int) -> Path:  # a dozen students per process (teacher is loaded once each)
         chunk = names[c0:c0 + 12]
         tmp = out.with_suffix(f".part{c0}.json")
         cmd = [sys.executable, str(REPO / "detect/occ_to_boxes.py"), "--trace", args.trace, "--det", args.det,
                "--out", str(tmp), "--student", *[f"{k.replace('/', '|')}={todo[k]}" for k in chunk]]
         subprocess.run(cmd, check=True)
-        part = json.load(open(tmp))
-        for k, v in part["students"].items():
-            res[k.replace("|", "/")] = v
-        res["_teacher"] = part["teacher"] | {"frames": part["frames"], "det": args.det}
-        json.dump(res, open(out, "w"), indent=2)
-        tmp.unlink()
+        return tmp
+
+    # occ_to_boxes.py is single-threaded and ~1 h per chunk: run `--jobs` chunks at once
+    # (~1.2 GB RSS each); only this thread merges and writes `out`, after every finished chunk.
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for tmp in pool.map(score_chunk, range(0, len(names), 12)):
+            part = json.load(open(tmp))
+            for k, v in part["students"].items():
+                res[k.replace("|", "/")] = v
+            res["_teacher"] = part["teacher"] | {"frames": part["frames"], "det": args.det}
+            json.dump(res, open(out, "w"), indent=2)
+            tmp.unlink()
 
 
 def main() -> None:
@@ -88,6 +96,7 @@ def main() -> None:
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--run", default="sweep_v1")
     p.add_argument("--det", default="voxelnext_nusc_full")
+    p.add_argument("--jobs", type=int, default=6, help="boxes: chunks scored in parallel")
     args = p.parse_args()
     {"single": cmd_single, "boxes": cmd_boxes}[args.what](args)
 

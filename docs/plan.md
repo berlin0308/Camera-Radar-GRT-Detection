@@ -5,6 +5,7 @@ Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a681
 > Status: Active (kick-off done 9/28) · Last updated: 2026-09-29
 
 ## Changelog
+- 2026-10-02 — First fusion results of the sweep (`docs/experiments.md`, Result 2) and a rule change (mine, for Po-Lin to confirm 10/12): **every model's decision threshold is chosen on the validation frames of the training traces**, one value per model (per mode for the fusion heads) for all conditions, never on the held-out location. Reason: at GRT's logit > 0 the fusion heads under-predict without LiDAR (C+R 1.045 m vs camera alone 0.733 m on fifth), and GRT's own radar map goes from 1.04 m to 0.40 m on validation when its threshold is lowered (prob > 0.03); comparing a tuned head against an untuned baseline would credit the threshold to the fusion. Table 0 keeps GRT's convention (logit > 0); Tables 1–3 and 5 get an "R (GRT, threshold on validation)" column and the thresholded fusion runs (`sweep_tc_v1t`, `sweep_tc_gated_v1t`; waiting for Po-Lin's OK, ≈ 3.4 GPU-h). Also found: rain / snow barely remove LiDAR BEV cells within 22.4 m (the single-sensor L numbers are near-range false returns from ASSUMED scatter parameters), so **Table 3's LiDAR-failure claim rests on smoke and occlusion**; and beyond the trained severities both heads trust a present-but-empty LiDAR (smoke S4, 180° sector) and fall below radar alone → sensor-validity signal is an open item for 10/12.
 - 2026-09-30 (night) — Decided (Po-Lin): **fusion uses the trained camera model only.** On fifth the trained C reaches 0.733 m clean vs 1.722 m for the zero-shot Depth Pro pipeline (and 1.005 m for R_GRT), so the zero-shot C is kept only as a single-sensor comparison on the test trace (clean + the 20 degraded variants). Its degraded variants on the training traces and the two fusion runs built on it (23 GPU-h) are dropped for now (`ZERO_SHOT_FUSION = False` in `scripts/sweep_jobs.py`); revisit only if needed.
 - 2026-09-30 — Decided (Po-Lin), after Tianshu's answers and a review of the fusion design:
   (1) **Severity sweep is in scope**: every condition is simulated at 4 levels (mild → extreme; level 4 for fire-apparatus / ARFF / off-road environments), and **smoke** and **mud / dirt on the sensors** are added to night / rain / snow. The non-goal "no rain-intensity sensitivity curve" is dropped; eval no longer waits for anyone. Parameters and sources: `configs/degradation.yaml`. Numbers are on every 4th frame of fifth first (`data_s4/`); other folds and full frame rate later.
@@ -167,7 +168,7 @@ Constraints: 3–6 hours per week. Coding goes to Claude Code, training runs on 
 - [ ] Repo has a README and `CLAUDE.md` so anyone can reproduce every results table
 
 ## Expected results (target tables)
-Shared setup: metric is BEV occupancy Chamfer distance (m, lower is better), GT is always clean LiDAR, all models cropped to the common FOV and within 22.4 m.
+Shared setup: metric is BEV occupancy Chamfer distance (m, lower is better), GT is always clean LiDAR, all models cropped to the common FOV and within 22.4 m. Decision thresholds (added 10/02): one per model, chosen on the validation frames of the training traces for all conditions (camera logit > −3.5; radar prob > 0.01; fusion heads per mode); Table 0 alone uses GRT's logit > 0.
 
 ### Rule: when a LiDAR-input model counts
 | Condition | LiDAR input | Can L / C+L+R numbers be a claim? |
@@ -230,13 +231,14 @@ No box labels exist in I/Q-1M, so the reference is a **pseudo-GT**: nuScenes-pre
 
 | Input | pedestrian R@1 m | vehicle R@1 m | What this row shows |
 |---|---|---|---|
-| L clean (upper bound of the student) | ? (BEV clustering baseline, all of fifth: 0.66) | ? | How much the converter itself loses |
-| L, sector occlusion 60° (inside the sector) | ≈ 0 | ≈ 0 | LiDAR alone misses everything in the blocked sector |
-| R | ? (BEV clustering: 0.34) | ? | Radar sees into the sector |
-| C+R | ? | ? | |
-| **C+L+R**, sector 60° | ? (BEV clustering, L+R pilot: 0.33 ≈ R inside the sector; 0.47 vs 0.33 outside) | ? | The Oshkosh question: does fusion still find the pedestrian the LiDAR cannot see? |
+| L clean (upper bound of the student) | 0.66 (sweep 10/02, whole FOV, 3,391 frames of fifth) | 0.14 (R@2 m 0.26) | How much the converter itself loses |
+| L, sector occlusion 60° (whole FOV; inside-sector scoring pending) | 0.33 | 0.05 | LiDAR alone misses everything in the blocked sector |
+| R | 0.33 | 0.01 (R_CFAR 0.10) | Radar sees into the sector; GRT's BEV radar does not keep vehicle extent |
+| C (trained) | 0.02 | **0.10 (R@2 m 0.28)** | The camera is the vehicle sensor in BEV |
+| C+R | 0.34 | 0.01 (logit > 0; re-run at validation thresholds pending) | |
+| **C+L+R**, sector 60° | **0.44** (U-Net, logit > 0) vs L 0.33 / R 0.33 | 0.06 | The Oshkosh question: does fusion still find the pedestrian the LiDAR cannot see? Yes, for pedestrians; vehicles are lost with the camera (threshold issue, 10/02) |
 
-Success: C+L+R (sector) ≥ R on both classes. 9/29 baseline: inside the sector L+R ≈ R for pedestrians (the Chamfer gain of L+R comes from the unblocked part), so the fusion head has to be shown to add recall where LiDAR is blind, not only Chamfer.
+Success: C+L+R (sector) ≥ R on both classes. 10/02: met for pedestrians at sector 60° (0.44 ≥ 0.33) and 120° (0.28 vs 0.33 — not met), not for vehicles. 9/29 baseline: inside the sector L+R ≈ R for pedestrians (the Chamfer gain of L+R comes from the unblocked part), so the fusion head has to be shown to add recall where LiDAR is blind, not only Chamfer.
 
 ### Figure B: Qualitative
 Camera image | C BEV | R BEV | C+R BEV | LiDAR GT BEV, one set by day, one by night. If the 10/19 gate isn't passed, Table 4 and the night column of Figure B are dropped and the poster leads with Tables 1–3.
