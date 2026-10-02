@@ -1,4 +1,4 @@
-"""Fusion heads on GRT's polar BEV grid ([7, 1024 az, 256 rng] -> logit [1024, 256]).
+"""Fusion heads on GRT's polar BEV grid ([7 or 17, 1024 az, 256 rng] -> logit [1024, 256]).
 
 `FusionUNet`: small 2D U-Net over the stacked inputs (black box, the reference).
 `GatedFusion`: one expert per sensor + a gate with explicit per-cell sensor weights (added
@@ -56,17 +56,20 @@ class GatedFusion(nn.Module):
     """
 
     def __init__(self, in_channels: int = 7, base_channels: int = 16, depth: int = 4,
-                 expert_channels: int = 12, expert_depth: int = 3) -> None:
+                 expert_channels: int = 12, expert_depth: int = 3,
+                 expert_inputs: list[list[int]] | None = None) -> None:
         super().__init__()
-        assert in_channels == 7
-        self.experts = nn.ModuleList(FusionUNet(2, expert_channels, expert_depth) for _ in range(3))
-        self.gate = FusionUNet(7, base_channels, depth)
+        # channels each expert reads: its own map + FOV (+ its own availability evidence and the
+        # range coordinate with `inputs: availability`, see fusion/dataset.py); never another sensor
+        self.expert_inputs = expert_inputs or EXPERT_INPUTS["base"]
+        self.experts = nn.ModuleList(FusionUNet(len(ch), expert_channels, expert_depth) for ch in self.expert_inputs)
+        self.gate = FusionUNet(in_channels, base_channels, depth)
         self.gate.head = nn.Conv2d(base_channels, 3, 1)
 
     def parts(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """-> fused logits [B, H, W], weights [B, 3, H, W] (R, L, C), expert logits [B, 3, H, W]."""
         fov = x[:, 6:7]
-        z = torch.stack([e(torch.cat([x[:, m:m + 1], fov], 1)) for m, e in enumerate(self.experts)], 1)
+        z = torch.stack([e(x[:, ch]) for ch, e in zip(self.expert_inputs, self.experts)], 1)
         g = self.gate
         h, skips = x, []
         for i, block in enumerate(g.down):
@@ -88,8 +91,16 @@ class GatedFusion(nn.Module):
         return self.parts(x)[0]
 
 
-def build(cfg: dict) -> nn.Module:
+# radar / lidar / camera expert input channels per input layout (fusion/dataset.py)
+EXPERT_INPUTS = {"base": [[0, 6], [1, 6], [2, 6]],
+                 "availability": [[0, 6, 14, 15, 16], [1, 6, 7, 8, 9, 10, 16], [2, 6, 11, 12, 13, 16]]}
+N_INPUTS = {"base": 7, "availability": 17}
+
+
+def build(cfg: dict, inputs: str = "base") -> nn.Module:
     cfg = dict(cfg)
     kind = cfg.pop("type", "unet")
     cfg.pop("aux_weight", None)
-    return {"unet": FusionUNet, "gated": GatedFusion}[kind](7, **cfg)
+    if kind == "gated":
+        return GatedFusion(N_INPUTS[inputs], expert_inputs=EXPERT_INPUTS[inputs], **cfg)
+    return FusionUNet(N_INPUTS[inputs], **cfg)

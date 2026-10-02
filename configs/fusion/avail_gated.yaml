@@ -1,0 +1,157 @@
+# Availability-aware fusion (written by scripts/avail_jobs.py; plan 2026-10-03, Phase 1).
+# LiDAR = filtered variants f_* with observability maps (bev/lidar_observability.py), camera
+# quality maps (bev/camera_quality.py), radar proxy; inputs and augmentation: fusion/dataset.py.
+# Levels 1 and 4, the smoke plume and the double failure are never trained on.
+cache: null
+scenarios:
+  clean:
+    radar: clean
+    lidar: f_clean
+    camera: tc_clean
+  lidar_dropout:
+    radar: clean
+    lidar: full_dropout
+    camera: tc_clean
+  night_s2:
+    radar: clean
+    lidar: f_clean
+    camera: tc_night_s2
+  night_s3:
+    radar: clean
+    lidar: f_clean
+    camera: tc_night_s3
+  rain_s2:
+    radar: rain_s2
+    lidar: f_rain_s2
+    camera: tc_rain_s2
+  rain_s3:
+    radar: rain_s3
+    lidar: f_rain_s3
+    camera: tc_rain_s3
+  snow_s2:
+    radar: snow_s2
+    lidar: f_snow_s2
+    camera: tc_snow_s2
+  snow_s3:
+    radar: snow_s3
+    lidar: f_snow_s3
+    camera: tc_snow_s3
+  smoke_s2:
+    radar: smoke_s2
+    lidar: f_smoke_s2
+    camera: tc_smoke_s2
+  smoke_s3:
+    radar: smoke_s3
+    lidar: f_smoke_s3
+    camera: tc_smoke_s3
+  mud_s2:
+    radar: mud_s2
+    lidar: f_mud_s2
+    camera: tc_mud_s2
+  mud_s3:
+    radar: mud_s3
+    lidar: f_mud_s3
+    camera: tc_mud_s3
+  lsector_s2:
+    radar: clean
+    lidar: f_mud_s2
+    camera: tc_clean
+  lsector_s3:
+    radar: clean
+    lidar: f_mud_s3
+    camera: tc_clean
+eval_scenarios:
+  night_s1:
+    radar: clean
+    lidar: f_clean
+    camera: tc_night_s1
+  night_s4:
+    radar: clean
+    lidar: f_clean
+    camera: tc_night_s4
+  rain_s1:
+    radar: rain_s1
+    lidar: f_rain_s1
+    camera: tc_rain_s1
+  rain_s4:
+    radar: rain_s4
+    lidar: f_rain_s4
+    camera: tc_rain_s4
+  snow_s1:
+    radar: snow_s1
+    lidar: f_snow_s1
+    camera: tc_snow_s1
+  snow_s4:
+    radar: snow_s4
+    lidar: f_snow_s4
+    camera: tc_snow_s4
+  smoke_s1:
+    radar: smoke_s1
+    lidar: f_smoke_s1
+    camera: tc_smoke_s1
+  smoke_s4:
+    radar: smoke_s4
+    lidar: f_smoke_s4
+    camera: tc_smoke_s4
+  mud_s1:
+    radar: mud_s1
+    lidar: f_mud_s1
+    camera: tc_mud_s1
+  mud_s4:
+    radar: mud_s4
+    lidar: f_mud_s4
+    camera: tc_mud_s4
+  lsector_s1:
+    radar: clean
+    lidar: f_mud_s1
+    camera: tc_clean
+  lsector_s4:
+    radar: clean
+    lidar: f_mud_s4
+    camera: tc_clean
+  smokeplume_s4:
+    radar: clean
+    lidar: f_clean
+    camera: tc_clean
+    mix:
+      lidar: f_smoke_s4
+      camera: tc_smoke_s4
+      sector_deg: 60
+  night4_lsector3:
+    radar: clean
+    lidar: f_mud_s3
+    camera: tc_night_s4
+predict_drops:
+- []
+- - lidar
+- - camera
+- - radar
+- - camera
+  - lidar
+modality_dropout:
+  lidar: 0.5
+  camera: 0.3
+  radar: 0.15
+model:
+  type: gated
+  base_channels: 16
+  depth: 4
+  expert_channels: 12
+  expert_depth: 3
+  aux_weight: 0.3
+train:
+  steps: 12000
+  batch: 16
+  lr: 0.001
+  weight_decay: 0.0001
+  val_every: 1000
+  val_frames: 1000
+  patience: 5
+  workers: 8
+  seed: 0
+inputs: availability
+augment:
+  mix_p: 0.3
+  sector_deg:
+  - 20
+  - 150

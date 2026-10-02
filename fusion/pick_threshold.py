@@ -56,7 +56,8 @@ def main() -> None:
 
     train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
     caches = {t: TraceCache(cache_root, t) for t in train_traces}
-    scenarios = available_scenarios(caches, cfg["scenarios"])
+    inputs = cfg.get("inputs", "base")
+    scenarios = available_scenarios(caches, cfg["scenarios"], inputs)
     if args.scenarios:
         scenarios = {k: v for k, v in scenarios.items() if k in args.scenarios}
     drops = [frozenset(d) for d in cfg.get("predict_drops", [[], ["lidar"]])]
@@ -70,7 +71,7 @@ def main() -> None:
     res_per_item = torch.tensor([res[it.trace] for it in val_items])
 
     run_dir = DATA / "results/fusion" / args.run / f"fold_{args.fold}"
-    model = build(cfg["model"]).to(device)
+    model = build(cfg["model"], inputs).to(device)
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device))
     model.eval()
     gated = isinstance(model, GatedFusion)
@@ -87,10 +88,10 @@ def main() -> None:
         for mode, drop in modes.items():
             if not mode:
                 continue
-            dl = DataLoader(FusionEvalSet(caches, val_items, spec, fov, drop), batch_size=32, num_workers=4)
+            dl = DataLoader(FusionEvalSet(caches, val_items, spec, fov, drop, inputs), batch_size=32, num_workers=4)
             bins = {thr: [] for thr in args.thresholds}
             with torch.no_grad():
-                for x, y in dl:
+                for x, y, _ in dl:
                     xg = gpu_input(x, device)
                     with torch.autocast("cuda", dtype=torch.bfloat16):
                         logits = model.parts(xg)[0] if gated else model(xg)

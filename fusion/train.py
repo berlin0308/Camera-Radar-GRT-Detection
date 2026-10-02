@@ -61,7 +61,7 @@ def model_loss(model, objective, x, y):
     fused, _, z = model.parts(x)
     loss = objective_loss(objective, fused, y)
     for m in range(3):
-        present = x[:, 3 + m, 0, 0]
+        present = x[:, 3 + m].amax((1, 2))  # present anywhere (flags can differ per azimuth when mixed)
         if present.sum() > 0:
             loss = loss + model.aux_weight * objective_loss(objective, z[:, m], y, present)
     return loss
@@ -80,7 +80,7 @@ def mode_name(spec: dict, drop: frozenset) -> str:
 def validate(model, objective, loader, device) -> float:
     model.eval()
     losses = []
-    for x, y in loader:
+    for x, y, _ in loader:
         x, y = gpu_input(x, device), y.to(device, non_blocking=True)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             logits = model(x)
@@ -103,6 +103,8 @@ def main() -> None:
     p.add_argument("--predict-only", action="store_true",
                    help="skip training; load <run dir>/best.pt and re-score the held-out location")
     p.add_argument("--scenarios", nargs="+", help="only predict / score these scenarios")
+    p.add_argument("--train-only", action="store_true",
+                   help="stop after training (thresholds are chosen next, fusion/pick_threshold.py)")
     p.add_argument("--resume", action="store_true",
                    help="skip training if best.pt exists and skip scenario / modes already scored")
     args = p.parse_args()
@@ -111,6 +113,7 @@ def main() -> None:
     folds = yaml.safe_load(open(args.folds))
     fov_cfg = yaml.safe_load(open(args.fov))
     tcfg = cfg["train"]
+    inputs = cfg.get("inputs", "base")  # base (7 channels) | availability (17), fusion/dataset.py
     steps = args.steps or tcfg["steps"]
     val_frames = args.val_frames or tcfg["val_frames"]
     torch.manual_seed(tcfg["seed"])
@@ -126,11 +129,11 @@ def main() -> None:
     caches = {t: TraceCache(cache_root, t) for t in train_traces + test_traces}
     train_caches = {t: caches[t] for t in train_traces}
     test_caches = {t: caches[t] for t in test_traces}
-    scenarios = available_scenarios(train_caches, cfg["scenarios"])
+    scenarios = available_scenarios(train_caches, cfg["scenarios"], inputs)
     if not scenarios:
         raise RuntimeError("no scenario has all its caches yet")
     wanted = cfg["scenarios"] | cfg.get("eval_scenarios", {})
-    eval_scenarios = available_scenarios(test_caches, wanted)
+    eval_scenarios = available_scenarios(test_caches, wanted, inputs)
     missing = sorted(set(wanted) - set(eval_scenarios))
     print(f"train scenarios {list(scenarios)}; eval scenarios {len(eval_scenarios)}; "
           f"not available on the test traces: {missing}")
@@ -154,7 +157,7 @@ def main() -> None:
               "commit": commit}
     print(json.dumps({k: header[k] for k in
                       ("fold", "train_frames", "val_frames", "steps")}), list(scenarios))
-    model = build(cfg["model"]).to(device)
+    model = build(cfg["model"], inputs).to(device)
     model.aux_weight = float(cfg["model"].get("aux_weight", 0.3))
     objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
     best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
@@ -162,6 +165,8 @@ def main() -> None:
         args.predict_only or (args.resume and (run_dir / "best.pt").exists()
                               and (run_dir / "trained.ok").exists())) else None
     (run_dir / "trained.ok").touch()
+    if args.train_only:
+        return
     predict(args, tcfg, caches, test_traces, eval_scenarios, fov, model, device, run_dir, header,
             best, drops)
 
@@ -172,15 +177,16 @@ def train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps
     log.write(json.dumps({"header": header}) + "\n")
 
     t0 = time.perf_counter()
-    memory = MemoryCache(caches, train_items, scenarios)
+    inputs = cfg.get("inputs", "base")
+    memory = MemoryCache(caches, train_items, scenarios, inputs)
     print(f"loaded {len(train_items)} training frames into RAM: {memory.nbytes / 2**30:.1f} GiB "
           f"in {time.perf_counter() - t0:.0f}s (freed on exit)")
     train_set = FusionTrainSet(caches, train_items, scenarios, fov, cfg["modality_dropout"],
-                               tcfg["seed"], memory=memory)
+                               tcfg["seed"], memory=memory, inputs=inputs, augment=cfg.get("augment"))
     loader = DataLoader(train_set, batch_size=tcfg["batch"], shuffle=True, drop_last=True,
                         num_workers=tcfg["workers"], pin_memory=True, persistent_workers=True)
     # validation: every scenario, all modalities present (early stopping only)
-    val_loaders = [DataLoader(FusionEvalSet(caches, val_items, spec, fov), batch_size=32,
+    val_loaders = [DataLoader(FusionEvalSet(caches, val_items, spec, fov, inputs=inputs), batch_size=32,
                               num_workers=tcfg["workers"]) for spec in scenarios.values()]
 
     opt = torch.optim.AdamW(model.parameters(), lr=tcfg["lr"], weight_decay=tcfg["weight_decay"])
@@ -249,7 +255,8 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                 n = len(caches[t].ts) if args.test_limit is None else min(args.test_limit,
                                                                          len(caches[t].ts))
                 items = [Item(t, i) for i in range(n)]
-                dl = DataLoader(FusionEvalSet(caches, items, spec, fov, drop), batch_size=32,
+                dl = DataLoader(FusionEvalSet(caches, items, spec, fov, drop, header["config"].get("inputs", "base")),
+                                batch_size=32,
                                 num_workers=tcfg["workers"])
                 out = DATA / "cache/fusion_bev" / args.run / scen / mode / t
                 out.mkdir(parents=True, exist_ok=True)
@@ -258,10 +265,14 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                 gated = isinstance(model, GatedFusion)
                 wsum = {k: np.zeros(3) for k in ("fov", "gt", "pred")}
                 wcnt = {k: 0.0 for k in wsum}
+                # trust-map statistics over FOV cells: by range bin, and inside / outside the scenario's
+                # local LiDAR failure (blocked sector, smoke plume; fusion/dataset.py::region_of)
+                by_range = {k: np.zeros((3, 256)) for k in ("all", "inside")}
+                n_range = {k: np.zeros(256) for k in by_range}
                 keep_rows = set(np.linspace(0, n - 1, 8).astype(int).tolist())
                 kept = {"rows": [], "w": [], "z": []}
                 with torch.no_grad():
-                    for x, y in dl:
+                    for x, y, region in dl:
                         xg = gpu_input(x, device)
                         with torch.autocast("cuda", dtype=torch.bfloat16):
                             logits, w, z = model.parts(xg) if gated else (model(xg), None, None)
@@ -272,6 +283,10 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                             for k, msk in (("fov", fovm), ("gt", fovm & y.to(device)), ("pred", fovm & (logits > thr))):
                                 wsum[k] += (w * msk[:, None]).sum((0, 2, 3)).double().cpu().numpy()
                                 wcnt[k] += float(msk.sum())
+                            inside = fovm & region.to(device)[:, :, None]
+                            for k, msk in (("all", fovm), ("inside", inside)):
+                                by_range[k] += (w * msk[:, None]).sum((0, 2)).double().cpu().numpy()
+                                n_range[k] += msk.sum((0, 1)).double().cpu().numpy()
                             for r in range(b):
                                 if i + r in keep_rows:
                                     kept["rows"].append(i + r)
@@ -284,6 +299,13 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                     np.savez_compressed(run_dir / "weights" / f"{scen}_{mode}_{t.replace('/', '_')}.npz",
                                         rows=np.array(kept["rows"]), w=np.array(kept["w"]), z=np.array(kept["z"]))
                     weights_of_trace = {k: (wsum[k] / max(wcnt[k], 1.0)).round(4).tolist() for k in wsum}
+                    weights_of_trace["by_range"] = (by_range["all"] / np.maximum(n_range["all"], 1)).round(3).tolist()
+                    if n_range["inside"].sum() > 0:
+                        out_sum, out_n = by_range["all"] - by_range["inside"], n_range["all"] - n_range["inside"]
+                        weights_of_trace["region"] = {
+                            "inside": (by_range["inside"].sum(1) / n_range["inside"].sum()).round(4).tolist(),
+                            "outside": (out_sum.sum(1) / max(out_n.sum(), 1)).round(4).tolist(),
+                            "inside_by_range": (by_range["inside"] / np.maximum(n_range["inside"], 1)).round(3).tolist()}
                 np.save(out / "ts.npy", caches[t].ts[:n])
                 # score with the shared eval code (same FOV mask as R / L)
                 pred = Source(f"bev:{DATA / 'cache/fusion_bev' / args.run / scen / mode}", t)

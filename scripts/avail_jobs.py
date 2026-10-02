@@ -1,0 +1,115 @@
+"""Queue the availability-aware fusion runs (plan 2026-10-03, Phase 1) and write their configs.
+
+  python scripts/avail_jobs.py [--stage caches|all] [--list]
+
+Appends jobs with ids `av_*` to <root>/queue/jobs.jsonl (same queue and runner as
+scripts/sweep_jobs.py, which leaves `av_*` jobs alone). Idempotent: an unchanged job is not re-added.
+Stages: av_lobs_* filtered LiDAR BEV + observability (CPU) ; av_cq_* camera quality (CPU) ;
+av_eval_single (GPU) ; av_fusion_* = train -> validation thresholds -> predict (GPU, one at a time:
+the pod has 60 GiB) ; av_table5_*, av_tables_* (CPU).
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from scripts.sweep_jobs import CONDS, GRT, LEVELS, PCDET, ROOT, TEST, TRAIN, TRAIN_LEVELS, tid  # noqa: E402
+
+RUNS = (("avail_gated_v1", "avail_gated"), ("avail_unet_v1", "avail_unet"))
+jobs: list[dict] = []
+
+
+def add(jid: str, kind: str, cmd: str, after: list[str] | None = None) -> str:
+    jobs.append({"id": jid, "kind": kind, "after": after or [], "cmd": cmd})
+    return jid
+
+
+def lidar_variants(levels) -> str:
+    return " ".join(["clean"] + [f"{c}:{l}" for c in CONDS if CONDS[c]["lidar"] != "clean" for l in levels])
+
+
+def camera_variants(levels) -> str:
+    return " ".join(["clean"] + [f"{c}:{l}" for c in CONDS for l in levels])
+
+
+def write_configs() -> None:
+    """configs/fusion/avail_{gated,unet}.yaml = the thresholded sweep's configs with filtered LiDAR
+    variants (f_*), the availability inputs, the azimuth-mixing augmentation and two extra held-out
+    scenarios with *local* / *double* failures."""
+    for cfg_name, src in (("avail_gated", "sweep_tc_gated"), ("avail_unet", "sweep_tc")):
+        cfg = yaml.safe_load(open(REPO / f"configs/fusion/{src}.yaml"))
+        for key in ("scenarios", "eval_scenarios"):
+            for spec in cfg[key].values():
+                if spec["lidar"] != "full_dropout":
+                    spec["lidar"] = "f_" + spec["lidar"]
+        cfg["eval_scenarios"]["smokeplume_s4"] = {   # smoke S4 in a 60 deg sector, clear elsewhere
+            "radar": "clean", "lidar": "f_clean", "camera": "tc_clean",
+            "mix": {"lidar": "f_smoke_s4", "camera": "tc_smoke_s4", "sector_deg": 60}}
+        cfg["eval_scenarios"]["night4_lsector3"] = {  # two sensors down at once
+            "radar": "clean", "lidar": "f_mud_s3", "camera": "tc_night_s4"}
+        cfg["inputs"] = "availability"
+        cfg["augment"] = {"mix_p": 0.3, "sector_deg": [20, 150]}
+        head = ("# Availability-aware fusion (written by scripts/avail_jobs.py; plan 2026-10-03, Phase 1).\n"
+                "# LiDAR = filtered variants f_* with observability maps (bev/lidar_observability.py), camera\n"
+                "# quality maps (bev/camera_quality.py), radar proxy; inputs and augmentation: fusion/dataset.py.\n"
+                "# Levels 1 and 4, the smoke plume and the double failure are never trained on.\n")
+        (REPO / f"configs/fusion/{cfg_name}.yaml").write_text(head + yaml.safe_dump(cfg, sort_keys=False))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--stage", default="all", choices=["caches", "all"])
+    p.add_argument("--list", action="store_true")
+    args = p.parse_args()
+
+    caches = []
+    for t in TEST + TRAIN:
+        levels = LEVELS if t in TEST else TRAIN_LEVELS
+        caches.append(add(f"av_lobs_{tid(t)}", "cpu",
+                          f"{GRT} bev/lidar_observability.py --trace {t} --variants {lidar_variants(levels)} --jobs 8"))
+    for t in TEST + TRAIN:
+        levels = LEVELS if t in TEST else TRAIN_LEVELS
+        caches.append(add(f"av_cq_{tid(t)}", "cpu",
+                          f"{GRT} bev/camera_quality.py --traces {t} --variants {camera_variants(levels)} --workers 8"))
+    write_configs()
+    if args.stage == "all":
+        ev = add("av_eval_single", "gpu", f"{GRT} eval/sweep_eval.py single --trace {TEST[0]} --device cuda:0",
+                 [f"av_lobs_{tid(TEST[0])}"])
+        prev, prev_table = [], []
+        for run, cfg in RUNS:
+            common = (f"--run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
+                      f"--folds configs/fusion/folds_s4.yaml --device cuda:0")
+            fu = add(f"av_fusion_{run}", "gpu",
+                     f"{GRT} fusion/train.py {common} --resume --train-only && "
+                     f"{GRT} fusion/pick_threshold.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml --write && "
+                     f"{GRT} fusion/train.py {common} --predict-only --resume", caches + prev)
+            prev = [fu]
+            b = add(f"av_table5_{run}", "cpu",
+                    f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run {run} --jobs 8", [fu, ev] + prev_table)
+            prev_table = [b]
+            add(f"av_tables_{run}", "cpu",
+                f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_ --radar t_ --lidar f_ && "
+                f"{GRT} eval/weights_figure.py --run {run} --fold fifth", [fu, ev, b])
+
+    f = ROOT / "queue/jobs.jsonl"
+    old = {}
+    for line in f.read_text().splitlines() if f.exists() else []:
+        if line.strip():
+            j = json.loads(line)
+            old[j["id"]] = j
+    new = [j for j in jobs if old.get(j["id"]) != j]
+    with open(f, "a") as out:
+        for j in new:
+            out.write(json.dumps(j) + "\n")
+    print(f"{len(jobs)} availability jobs; {len(new)} new or changed")
+    if args.list:
+        for j in jobs:
+            print(j["kind"], j["id"], "<-", j["after"])
+
+
+if __name__ == "__main__":
+    main()

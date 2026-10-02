@@ -232,11 +232,12 @@ def main() -> None:
                 old[j["id"]] = j
     new = [j for j in jobs if old.get(j["id"]) != j]
     ordered = sorted(jobs, key=lambda j: prio(j["id"]))
-    dropped = [i for i in old if i not in {x["id"] for x in jobs}]  # no longer generated: leave the queue
+    keep = [j for i, j in old.items() if i.startswith("av_")]  # scripts/avail_jobs.py owns these
+    dropped = [i for i in old if i not in {x["id"] for x in jobs} and not i.startswith("av_")]  # no longer generated
     if dropped:
         print(f"removed {len(dropped)} jobs from the queue, e.g. {dropped[:4]}")
     tmp = f.with_suffix(".tmp")
-    tmp.write_text("".join(json.dumps(j) + "\n" for j in ordered))
+    tmp.write_text("".join(json.dumps(j) + "\n" for j in ordered + keep))
     tmp.replace(f)
     gpu = sum(1 for j in jobs if j["kind"] == "gpu")
     print(f"{len(jobs)} jobs ({gpu} gpu, {len(jobs) - gpu} cpu); {len(new)} new or changed")

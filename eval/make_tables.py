@@ -43,6 +43,7 @@ def main() -> None:
     p.add_argument("--trace", default="outdoor/fifth")
     p.add_argument("--camera", default="", help="prefix of the camera variants, e.g. tc_ (trained model)")
     p.add_argument("--radar", default="", help="prefix of the radar variants, e.g. t_ (threshold chosen on validation)")
+    p.add_argument("--lidar", default="", help="prefix of the LiDAR variants, e.g. f_ (weather returns filtered)")
     args = p.parse_args()
     tag = args.trace.replace("/", "_")
     single = json.load(open(DATA / "results/sweep" / f"single_{tag}.json"))
@@ -60,7 +61,7 @@ def main() -> None:
                 v = "clean"
             else:
                 v = variant(c, sensor_of[col], level)
-            v = {"C": args.camera, "R": args.radar}.get(col, "") + v
+            v = {"C": args.camera, "R": args.radar, "L": args.lidar}.get(col, "") + v
             return single.get(f"{col}/{v}", {}).get("mean_m")
         return fus.get(f"{scen}/{MODE[col]}", {}).get("mean_m")
 
@@ -69,7 +70,7 @@ def main() -> None:
         if col in sensor_of:
             c = "mud" if cond == "lsector" else cond
             v = "clean" if (cond == "lsector" and col != "L") else variant(c, sensor_of[col], level)
-            r = boxes.get(f"{col}/{ {'C': args.camera, 'R': args.radar}.get(col, '') + v}")
+            r = boxes.get(f"{col}/{ {'C': args.camera, 'R': args.radar, 'L': args.lidar}.get(col, '') + v}")
         else:
             r = boxes.get(f"F:{args.run}/{scen}/{MODE[col]}")
         return r[group]["recall@1.0"] if r else None
@@ -87,7 +88,7 @@ def main() -> None:
                              + " | ".join(fmt(fn(cond, level, c), n) for c in COLS) + " |")
     lines.append("\n## Extra scenarios\n\n| scenario / mode | Chamfer mean (m) | median (m) |\n|---|---|---|")
     for k, v in fus.items():
-        if k.split("/")[0] in ("lidar_dropout",):
+        if k.split("/")[0] in ("lidar_dropout", "smokeplume_s4", "night4_lsector3"):
             lines.append(f"| {k} | {v['mean_m']:.3f} | {v['median_m']:.3f} |")
     out = DATA / "results/sweep" / f"tables_{args.run}.md"
     out.write_text("\n".join(lines) + "\n")

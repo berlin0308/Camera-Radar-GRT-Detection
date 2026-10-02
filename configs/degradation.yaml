@@ -85,6 +85,17 @@ lidar:
     scatter_gain: 0.5       # ASSUMED, order of [Hahner et al. 2021]'s simulated fog scatter
   mud:
     sector_deg: [30, 60, 120, 180]            # persistent blocked sector (augment/lidar_corrupt.py)
+  filter:              # augment/lidar_filter.py: outlier removal before the BEV projection (10/03)
+    # Idea [Charron et al. 2018, DROR]: keep a return only if enough neighbours lie within a radius
+    # that grows with range. Implemented in the range image; all numbers ASSUMED, chosen on three
+    # *training* traces (180 frames; docs/experiments.md 10/03): clean L keeps 98.6% of its BEV cells
+    # (the 99% asked for needs k_min 2 everywhere, which removes only 72% / 65% of the snow / smoke
+    # cells); false cells removed: rain S3 99.5%, snow S3 95.2%, smoke S2 92.3%, smoke S3 70.5%.
+    cols: 3                 # neighbourhood: +-3 columns (0.18 deg each)
+    rows: 1                 #                +-1 beam (0.7 deg)
+    k_min: [[5.0, 3], [10.0, 2], [.inf, 1]]   # neighbours needed below each range limit (m)
+    tol_abs_m: 0.05         # a neighbour's range may differ by tol_abs_m + tol_rel * r
+    tol_rel: 0.03
 
 camera:
   night:
