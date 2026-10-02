@@ -53,6 +53,7 @@ def write_configs() -> None:
             "radar": "clean", "lidar": "f_mud_s3", "camera": "tc_night_s4"}
         cfg["inputs"] = "availability"
         cfg["augment"] = {"mix_p": 0.3, "sector_deg": [20, 150]}
+        cfg["train"]["workers"] = 12  # azimuth mixing doubles the reads per sample (1.0 it/s with 8 workers)
         head = ("# Availability-aware fusion (written by scripts/avail_jobs.py; plan 2026-10-03, Phase 1).\n"
                 "# LiDAR = filtered variants f_* with observability maps (bev/lidar_observability.py), camera\n"
                 "# quality maps (bev/camera_quality.py), radar proxy; inputs and augmentation: fusion/dataset.py.\n"

@@ -26,8 +26,11 @@ projection. Output variants are named f_<variant> (filtered); rows / timestamps 
 """
 import argparse
 import json
+import os
 import sys
 import time
+
+os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = "1"  # one thread per pool worker (shared server)
 from multiprocessing import Pool
 from pathlib import Path
 
