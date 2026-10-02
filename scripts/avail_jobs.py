@@ -91,9 +91,11 @@ def main() -> None:
             b = add(f"av_table5_{run}", "cpu",
                     f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run {run} --jobs 8", [fu, ev] + prev_table)
             prev_table = [b]
+            ref = "sweep_tc_gated_v1t" if "gated" in run else "sweep_tc_v1t"
             add(f"av_tables_{run}", "cpu",
                 f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_ --radar t_ --lidar f_ && "
-                f"{GRT} eval/weights_figure.py --run {run} --fold fifth", [fu, ev, b])
+                + (f"{GRT} eval/weights_figure.py --run {run} --fold fifth && " if "gated" in run else "")
+                + f"{GRT} eval/avail_report.py --run {run} --ref {ref}", [fu, ev, b])
 
     f = ROOT / "queue/jobs.jsonl"
     old = {}

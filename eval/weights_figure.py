@@ -9,6 +9,8 @@ Writes <root>/figures/sweep/weights_curves_<run>.png   mean weight of R / L / C 
                                                         prediction and the weight map as RGB
                                                         (red = radar, green = LiDAR, blue = camera)
        <root>/results/sweep/weights_<run>.md           the same numbers as a table
+       <root>/figures/sweep/trust_<run>.png            weight vs range, inside / outside a locally failed
+                                                        sector, one map per sensor (availability runs)
 How to read it: weights sum to 1 in every cell. In clean conditions LiDAR takes almost everything
 (it is the ground truth's sensor). The claim is supported if, as a sensor degrades, its weight
 falls and the weight of the sensors that still work rises.
@@ -106,6 +108,67 @@ def main() -> None:
     fig.tight_layout()
     fig.savefig(DATA / "figures/sweep" / f"weights_maps_{args.run}.png", dpi=100)
     print(DATA / "figures/sweep" / f"weights_curves_{args.run}.png")
+    trust_figure(args, run_dir, test, (j, ir, valid))
+
+
+def trust_figure(args, run_dir: Path, test: dict, fan) -> None:
+    """trust_<run>.png (runs predicted after 2026-10-03): (a) weight vs range, (b) weight inside /
+    outside the locally failed sector, (c) one weight map per sensor for local and global failures."""
+    def stats(scen: str, mode: str = "CLR"):
+        r = test.get(f"{scen}/{mode}")
+        return None if r is None else r["traces"][args.trace].get("weights_R_L_C")
+
+    if not (stats("clean") or {}).get("by_range"):
+        return
+    res = RMAX / 256
+    rng = (np.arange(256) + 0.5) * res
+    curves = [("clean", "CLR"), ("smoke_s3", "CLR"), ("smoke_s4", "CLR"), ("smokeplume_s4", "CLR"),
+              ("night_s4", "CR"), ("rain_s4", "CR"), ("smoke_s4", "CR")]
+    curves = [c for c in curves if stats(*c)]
+    local = [s for s in ("lsector_s1", "lsector_s2", "lsector_s3", "lsector_s4", "smokeplume_s4", "night4_lsector3")
+             if (stats(s) or {}).get("region")]
+    maps = [s for s in ("clean", "lsector_s3", "smokeplume_s4", "smoke_s4", "night_s4")
+            if (run_dir / "weights" / f"{s}_CLR_{args.trace.replace('/', '_')}.npz").exists()]
+    fig = plt.figure(figsize=(3.4 * max(len(curves), len(maps), 4), 10.5))
+    gs = fig.add_gridspec(5, max(len(curves), len(maps), 4), height_ratios=[1.25, 1.1, 1, 1, 1])
+    for c, (scen, mode) in enumerate(curves):
+        a = fig.add_subplot(gs[0, c])
+        w = np.array(stats(scen, mode)["by_range"])
+        region = stats(scen, mode).get("region")
+        for m in range(3):
+            a.plot(rng, w[m], color=COLORS[m], lw=1.8, label=NAMES[m])
+            if region:
+                a.plot(rng, np.array(region["inside_by_range"])[m], color=COLORS[m], lw=1.2, ls="--")
+        a.set_ylim(0, 1), a.set_xlim(0, RMAX), a.grid(alpha=0.3)
+        a.set_title(f"{scen}, {'all three' if mode == 'CLR' else 'C+R'}" + (" (dashed: inside the plume)" if region else ""), fontsize=9)
+        a.set_xlabel("range (m)")
+    fig.axes[0].set_ylabel("mean weight over FOV cells")
+    fig.axes[0].legend(fontsize=8)
+    a = fig.add_subplot(gs[1, :])
+    for k, scen in enumerate(local):
+        reg = stats(scen)["region"]
+        for m in range(3):
+            a.bar(k * 2.6 + m * 0.36, reg["inside"][m], 0.34, color=COLORS[m])
+            a.bar(k * 2.6 + 1.2 + m * 0.36, reg["outside"][m], 0.34, color=COLORS[m], alpha=0.45)
+    a.set_xticks([k * 2.6 + 0.95 for k in range(len(local))], [f"{s}\ninside | outside" for s in local], fontsize=9)
+    a.set_ylim(0, 1), a.grid(alpha=0.3, axis="y")
+    a.set_ylabel("mean weight, C+L+R")
+    a.set_title("Weights inside (solid) and outside (pale) the locally failed LiDAR sector", fontsize=10)
+    j, ir, valid = fan
+    for c, scen in enumerate(maps):
+        d = np.load(run_dir / "weights" / f"{scen}_CLR_{args.trace.replace('/', '_')}.npz")
+        w = d["w"][len(d["rows"]) // 2].astype(np.float32) / 255.0
+        for m in range(3):
+            a = fig.add_subplot(gs[2 + m, c])
+            img = np.full(valid.shape, np.nan, np.float32)
+            img[valid] = w[m][j, ir][valid]
+            a.imshow(img, cmap="viridis", vmin=0, vmax=1, extent=(-RMAX, RMAX, 0, RMAX))
+            a.set_title(f"{scen}: {NAMES[m]} weight", fontsize=9)
+            a.axis("off")
+    fig.suptitle(f"Trust maps of the gated head, run {args.run} (weights sum to 1 in every cell)")
+    fig.tight_layout()
+    fig.savefig(DATA / "figures/sweep" / f"trust_{args.run}.png", dpi=105)
+    print(DATA / "figures/sweep" / f"trust_{args.run}.png")
 
 
 if __name__ == "__main__":
