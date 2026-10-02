@@ -7,9 +7,11 @@ Chamfer: eval/chamfer_eval.py (same FOV mask, configs/fov.yaml). Results are mer
 <data root>/results/sweep/{single,boxes}_<trace>.json; variants already in the file are skipped.
 """
 import argparse
+import fcntl
 import json
+import os
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 from pathlib import Path
 
@@ -66,26 +68,39 @@ def cmd_boxes(args) -> None:
             for mode in sorted(scen.iterdir()):
                 if (mode / args.trace / "ts.npy").exists():
                     students[f"F:{args.run}/{scen.name}/{mode.name}"] = f"fusion_bev/{args.run}/{scen.name}/{mode.name}"
+    salvage = out.with_suffix(".salvage.json")  # results rescued by hand on 2026-10-02, if any
+    if salvage.exists():
+        res = json.load(open(salvage)) | res
     todo = {k: v for k, v in students.items() if k not in res}
     names = list(todo)
 
     def score_chunk(c0: int) -> Path:  # a dozen students per process (teacher is loaded once each)
         chunk = names[c0:c0 + 12]
-        tmp = out.with_suffix(f".part{c0}.json")
+        # run and pid in the name: two `boxes` jobs for different runs share `out` and once
+        # overwrote each other's part files (2026-10-02)
+        tmp = out.with_suffix(f".part{c0}.{args.run}.{os.getpid()}.json")
         cmd = [sys.executable, str(REPO / "detect/occ_to_boxes.py"), "--trace", args.trace, "--det", args.det,
                "--out", str(tmp), "--student", *[f"{k.replace('/', '|')}={todo[k]}" for k in chunk]]
         subprocess.run(cmd, check=True)
         return tmp
 
-    # occ_to_boxes.py is single-threaded and ~1 h per chunk: run `--jobs` chunks at once
-    # (~1.2 GB RSS each); only this thread merges and writes `out`, after every finished chunk.
+    def merge(new: dict) -> None:  # `out` is shared by every run: re-read it under a lock, then write
+        with open(out.with_suffix(".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            cur = json.load(open(out)) if out.exists() else {}
+            json.dump(cur | new, open(out.with_suffix(".tmp"), "w"), indent=2)
+            os.replace(out.with_suffix(".tmp"), out)
+
+    merge({k: v for k, v in res.items() if k in students or k == "_teacher"})
+    # occ_to_boxes.py is single-threaded and 1-3 h per chunk: run `--jobs` chunks at once
+    # (~1.2 GB RSS each) and merge each one as soon as it is finished.
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for tmp in pool.map(score_chunk, range(0, len(names), 12)):
+        for fut in as_completed([pool.submit(score_chunk, c0) for c0 in range(0, len(names), 12)]):
+            tmp = fut.result()
             part = json.load(open(tmp))
-            for k, v in part["students"].items():
-                res[k.replace("|", "/")] = v
-            res["_teacher"] = part["teacher"] | {"frames": part["frames"], "det": args.det}
-            json.dump(res, open(out, "w"), indent=2)
+            new = {k.replace("|", "/"): v for k, v in part["students"].items()}
+            new["_teacher"] = part["teacher"] | {"frames": part["frames"], "det": args.det}
+            merge(new)
             tmp.unlink()
 
 
