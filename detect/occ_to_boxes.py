@@ -73,7 +73,8 @@ def occ_to_boxes(occ: np.ndarray, eps: float = 0.5, min_cells: int = 3) -> list[
         w, l = sorted((max(a, RES), max(b, RES)))
         yaw = np.radians(ang) + (np.pi / 2 if a < b else 0.0)
         cls = next((c for c, ok in RULES.items() if ok(w, l)), "other")
-        out.append({"x": float(cx), "y": float(cy), "w": float(w), "l": float(l), "yaw": float(yaw), "cls": cls, "n": int(len(p))})
+        out.append({"x": float(cx), "y": float(cy), "w": float(w), "l": float(l), "yaw": float(yaw), "cls": cls, "n": int(len(p)),
+                    "pts": p})
     return out
 
 
@@ -88,6 +89,10 @@ def main() -> None:
     p.add_argument("--radius", type=float, nargs="+", default=[1.0, 2.0], help="match radii (m)")
     p.add_argument("--config", default="configs/det_teacher.yaml")
     p.add_argument("--out", default=None, help="json summary path (default data/results/occ_to_boxes/<det>/<trace>.json)")
+    p.add_argument("--classifier", nargs="+", default=["size"],
+                   help="how a cluster gets its class (detect/camera_labels.py); more than one = students named <name>@<classifier>")
+    p.add_argument("--max-range", type=float, default=RMAX, help="score teacher boxes and clusters closer than this (m)")
+    p.add_argument("--yaw-offset", type=float, default=0.0, help="null test: misalign the camera projection by this many degrees")
     args = p.parse_args()
 
     tcfg = yaml.safe_load(open(REPO / args.config))
@@ -99,7 +104,7 @@ def main() -> None:
     cls = np.array(CLASSES)[labels - 1]
     az = -np.degrees(np.arctan2(boxes[:, 1], boxes[:, 0]))
     r = np.hypot(boxes[:, 0], boxes[:, 1])
-    keep = (scores >= th[labels - 1]) & (az > FOV[0]) & (az < FOV[1]) & (r < RMAX) & np.isin(cls, list(group))
+    keep = (scores >= th[labels - 1]) & (az > FOV[0]) & (az < FOV[1]) & (r < args.max_range) & np.isin(cls, list(group))
     lf = LidarFrames(args.trace)
     gt_ts = np.load(DATA / "cache/lidar_bev/clean" / args.trace / "lidar_ts.npy")
     rows = {int(i): int(np.argmin(np.abs(gt_ts - lf.ts[i]))) for i in np.unique(frame[keep])}
@@ -117,34 +122,59 @@ def main() -> None:
     print(f"teacher {args.det} on {args.trace}: {len(rows)} frames, {keep.sum()} boxes to find "
           f"{n_teacher}{f' (inside the {args.sector:.0f} deg blocked sector)' if args.sector else ''}", flush=True)
 
+    use_camera = any(c != "size" for c in args.classifier)
+    if use_camera:
+        from detect.camera_labels import LabelCamera, SegLabels, camera_class, classify, label_clusters  # noqa: PLC0415
+        seg, cam = SegLabels(args.trace), LabelCamera(args.yaw_offset)
+        lidar_height = json.load(open(DATA / "cache/det" / args.det / args.trace / "meta.json"))["lidar_height_m"]
+    groups = list(tcfg["groups"])
     results = {}
     for spec in args.student:
         name, path = spec.split("=")
         occ = np.load(DATA / "cache" / path / args.trace / "occ.npy", mmap_mode="r")
-        found = {rad: {g: 0 for g in tcfg["groups"]} for rad in args.radius}
-        n_student = {g: 0 for g in tcfg["groups"]}
-        hit_student = {rad: {g: 0 for g in tcfg["groups"]} for rad in args.radius}
+        zero = lambda: {rad: {g: 0 for g in groups} for rad in args.radius}  # noqa: E731
+        found, hit_student = {c: zero() for c in args.classifier}, {c: zero() for c in args.classifier}
+        n_student = {c: {g: 0 for g in groups} for c in args.classifier}
+        located, n_clusters, n_unseen = zero(), 0, 0  # class-agnostic: any cluster within the radius
         for i, row in rows.items():
             sb = occ_to_boxes(np.unpackbits(occ[row], axis=-1, count=N_RNG).astype(bool), args.eps, args.min_cells)
+            if args.max_range < RMAX:
+                sb = [b for b in sb if np.hypot(b["x"], b["y"]) < args.max_range]
+            if use_camera:
+                label_clusters(sb, seg.at(float(gt_ts[row])), cam, lidar_height)
+                n_unseen += sum(camera_class(b) is None for b in sb)
+            n_clusters += len(sb)
             ks = np.where((frame == i) & keep)[0]
-            for g in tcfg["groups"]:
-                s = np.array([[b["x"], b["y"]] for b in sb if b["cls"] == g]).reshape(-1, 2)
+            every = np.array([[b["x"], b["y"]] for b in sb]).reshape(-1, 2)
+            for g in groups:
                 t = boxes[ks[np.array([group[c] == g for c in cls[ks]], bool)], :2]
-                n_student[g] += len(s)
-                if len(s) == 0 or len(t) == 0:
-                    continue
-                dist = np.hypot(*(t[:, None, :] - s[None, :, :]).transpose(2, 0, 1))  # [T, S]
-                for rad in args.radius:
-                    found[rad][g] += int((dist.min(1) < rad).sum())
-                    hit_student[rad][g] += int((dist.min(0) < rad).sum())
-        res = {g: {"teacher": n_teacher[g], "student": n_student[g],
-                   **{f"recall@{rad}": found[rad][g] / max(n_teacher[g], 1) for rad in args.radius},
-                   **{f"precision@{rad}": hit_student[rad][g] / max(n_student[g], 1) for rad in args.radius}}
-               for g in tcfg["groups"]}
-        results[name] = res
-        print(f"  {name:14s} " + "  ".join(
-            f"{g}: R@1 {res[g]['recall@1.0']:.2f} R@2 {res[g]['recall@2.0']:.2f} P@2 {res[g]['precision@2.0']:.2f} (n_s {res[g]['student']})"
-            for g in tcfg["groups"]), flush=True)
+                if len(t) and len(every):
+                    dist = np.hypot(*(t[:, None, :] - every[None, :, :]).transpose(2, 0, 1))
+                    for rad in args.radius:
+                        located[rad][g] += int((dist.min(1) < rad).sum())
+                for how in args.classifier:
+                    s = np.array([[b["x"], b["y"]] for b in sb
+                                  if (b["cls"] if how == "size" else classify(b, how)) == g]).reshape(-1, 2)
+                    n_student[how][g] += len(s)
+                    if len(s) == 0 or len(t) == 0:
+                        continue
+                    dist = np.hypot(*(t[:, None, :] - s[None, :, :]).transpose(2, 0, 1))  # [T, S]
+                    for rad in args.radius:
+                        found[how][rad][g] += int((dist.min(1) < rad).sum())
+                        hit_student[how][rad][g] += int((dist.min(0) < rad).sum())
+        for how in args.classifier:
+            res = {g: {"teacher": n_teacher[g], "student": n_student[how][g],
+                       **{f"recall@{rad}": found[how][rad][g] / max(n_teacher[g], 1) for rad in args.radius},
+                       **{f"precision@{rad}": hit_student[how][rad][g] / max(n_student[how][g], 1) for rad in args.radius},
+                       **{f"located@{rad}": located[rad][g] / max(n_teacher[g], 1) for rad in args.radius}}
+                   for g in groups}
+            if use_camera:
+                res["_clusters"] = {"n": n_clusters, "unseen_by_camera": n_unseen}
+            key = name if args.classifier == ["size"] else f"{name}@{how}"
+            results[key] = res
+            print(f"  {key:14s} " + "  ".join(
+                f"{g}: R@1 {res[g]['recall@1.0']:.2f} R@2 {res[g]['recall@2.0']:.2f} P@2 {res[g]['precision@2.0']:.2f} (n_s {res[g]['student']})"
+                for g in groups), flush=True)
 
     out = Path(args.out) if args.out else DATA / "results/occ_to_boxes" / args.det / f"{args.trace.replace('/', '_')}{f'_sector{args.sector:.0f}' if args.sector else ''}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
