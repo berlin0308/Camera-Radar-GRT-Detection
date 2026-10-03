@@ -58,13 +58,31 @@ def model_loss(model, objective, x, y):
     sensor is present, so every expert stays usable on its own."""
     if not isinstance(model, GatedFusion):
         return objective_loss(objective, model(x), y)
-    fused, _, z = model.parts(x)
+    fused, w, z = model.parts(x)
     loss = objective_loss(objective, fused, y)
     for m in range(3):
         present = x[:, 3 + m].amax((1, 2))  # present anywhere (flags can differ per azimuth when mixed)
         if present.sum() > 0:
             loss = loss + model.aux_weight * objective_loss(objective, z[:, m], y, present)
+    if getattr(model, "gate_weight", 0.0) > 0:
+        loss = loss + model.gate_weight * gate_loss(model, x, y, w, z)
     return loss
+
+
+def gate_loss(model, x, y, w, z) -> torch.Tensor:
+    """Gate supervision (2026-10-04, Tier 1 of the availability plan): in every FOV cell the weights
+    should favour the expert that is *right there*. Target = softmax over the present sensors of
+    -(expert's own BCE) / tau, detached; loss = cross-entropy to the gate's weights, occupied cells
+    weighted (1 + gate_pos) x so that the few cells where an absent-looking LiDAR is wrong count."""
+    with torch.no_grad():
+        yy = y[:, None].float().expand_as(z)
+        err = torch.nn.functional.binary_cross_entropy_with_logits(z.float(), yy, reduction="none")
+        present = x[:, 3:6] > 0.5
+        target = torch.softmax(torch.where(present, -err / model.gate_tau, torch.full_like(err, -1e4)), 1)
+        cells = (x[:, 6] > 0.5) & present.any(1)
+        cell_w = (1.0 + model.gate_pos * y.float()) * cells
+    ce = -(target * torch.log(w.float().clamp_min(1e-6))).sum(1)
+    return (ce * cell_w).sum() / cell_w.sum().clamp_min(1.0)
 
 
 def gpu_input(x: torch.Tensor, device) -> torch.Tensor:
@@ -159,6 +177,9 @@ def main() -> None:
                       ("fold", "train_frames", "val_frames", "steps")}), list(scenarios))
     model = build(cfg["model"], inputs).to(device)
     model.aux_weight = float(cfg["model"].get("aux_weight", 0.3))
+    model.gate_weight = float(cfg["model"].get("gate_weight", 0.0))  # gate supervision, train.py::gate_loss
+    model.gate_tau = float(cfg["model"].get("gate_tau", 0.5))
+    model.gate_pos = float(cfg["model"].get("gate_pos", 9.0))
     objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
     best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
                  objective, device, run_dir, header) if not (

@@ -100,7 +100,8 @@ N_INPUTS = {"base": 7, "availability": 17}
 def build(cfg: dict, inputs: str = "base") -> nn.Module:
     cfg = dict(cfg)
     kind = cfg.pop("type", "unet")
-    cfg.pop("aux_weight", None)
+    for k in ("aux_weight", "gate_weight", "gate_tau", "gate_pos"):  # training-time options (fusion/train.py)
+        cfg.pop(k, None)
     if kind == "gated":
         return GatedFusion(N_INPUTS[inputs], expert_inputs=EXPERT_INPUTS[inputs], **cfg)
     return FusionUNet(N_INPUTS[inputs], **cfg)

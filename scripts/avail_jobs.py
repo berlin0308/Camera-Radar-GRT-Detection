@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from scripts.sweep_jobs import CONDS, GRT, LEVELS, PCDET, ROOT, TEST, TRAIN, TRAIN_LEVELS, tid  # noqa: E402
 
-RUNS = (("avail_gated_v1", "avail_gated"), ("avail_unet_v1", "avail_unet"))
+RUNS = (("avail_gated_v1", "avail_gated"), ("avail_unet_v1", "avail_unet"), ("avail_gated_gs_v1", "avail_gated_gs"))
 jobs: list[dict] = []
 
 
@@ -59,6 +59,11 @@ def write_configs() -> None:
                 "# quality maps (bev/camera_quality.py), radar proxy; inputs and augmentation: fusion/dataset.py.\n"
                 "# Levels 1 and 4, the smoke plume and the double failure are never trained on.\n")
         (REPO / f"configs/fusion/{cfg_name}.yaml").write_text(head + yaml.safe_dump(cfg, sort_keys=False))
+        if cfg_name == "avail_gated":  # Tier 1: the same head with gate supervision (fusion/train.py::gate_loss)
+            gs = dict(cfg, model=dict(cfg["model"], gate_weight=0.5, gate_tau=0.5, gate_pos=9.0))
+            (REPO / "configs/fusion/avail_gated_gs.yaml").write_text(
+                head + "# + gate supervision: weights pushed toward the expert that is right in each cell.\n"
+                + yaml.safe_dump(gs, sort_keys=False))
 
 
 def main() -> None:
@@ -92,7 +97,7 @@ def main() -> None:
             b = add(f"av_table5_{run}", "cpu",
                     f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run {run} --jobs 8", [fu, ev] + prev_table)
             prev_table = [b]
-            ref = "sweep_tc_gated_v1t" if "gated" in run else "sweep_tc_v1t"
+            ref = "avail_gated_v1" if run.endswith("gs_v1") else ("sweep_tc_gated_v1t" if "gated" in run else "sweep_tc_v1t")
             add(f"av_tables_{run}", "cpu",
                 f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_ --radar t_ --lidar f_ && "
                 + (f"{GRT} eval/weights_figure.py --run {run} --fold fifth && " if "gated" in run else "")
