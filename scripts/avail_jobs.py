@@ -68,7 +68,7 @@ def write_configs() -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--stage", default="all", choices=["caches", "all", "mask"])
+    p.add_argument("--stage", default="all", choices=["caches", "all", "mask", "soft"])
     p.add_argument("--list", action="store_true")
     args = p.parse_args()
 
@@ -119,6 +119,26 @@ def main() -> None:
             f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_ --radar t_ --lidar f_ && "
             f"{GRT} eval/weights_figure.py --run {run} --fold fifth && "
             f"{GRT} eval/avail_report.py --run {run} --ref avail_gated_v1", [fu, b])
+    if args.stage == "soft":
+        # soft mask (2026-10-05): the hard mask of avail_gated_v1m, applied only where the gate's own weight for
+        # the expert is below `gate_below` (fusion/model.py). Run dir avail_gated_v1s = copy of avail_gated_v1
+        # (best.pt hard link, thresholds.json). Validation sweep first; the held-out prediction waits for
+        # queue/state/ok_soft_predict.done (touched after Po-Lin's OK) and covers the scenarios the mask can change.
+        run, cfg = "avail_gated_v1s", "avail_gated"
+        common = (f"--run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
+                  f"--folds configs/fusion/folds_s4.yaml --device cuda:0")
+        mk = add(f"av_mask_{run}", "gpu",
+                 f"{GRT} fusion/pick_mask.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
+                 f"--lidar-scenarios clean smoke_s3 lsector_s2 lsector_s3 mud_s2 --ground-floors 0 0.3 0.5 "
+                 f"--reach-margins 0 3 --gate-below 0.2 0.35 0.5 1.0 --write", ["av_fusion_avail_gated_v1m"])
+        scen = ("clean night_s3 night_s4 smoke_s3 smoke_s4 lsector_s1 lsector_s2 lsector_s3 lsector_s4 mud_s1 mud_s2 "
+                "rain_s1 rain_s2 rain_s3 snow_s1 snow_s2 snow_s3 lidar_dropout smokeplume_s4 night4_lsector3")
+        fu = add(f"av_fusion_{run}", "gpu",
+                 f"{GRT} fusion/pick_threshold.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml --write && "
+                 f"{GRT} fusion/train.py {common} --predict-only --resume --scenarios {scen}", [mk, "ok_soft_predict"])
+        add(f"av_tables_{run}", "cpu",
+            f"{GRT} eval/weights_figure.py --run {run} --fold fifth && "
+            f"{GRT} eval/avail_report.py --run {run} --ref sweep_tc_gated_v1t", [fu])
     f = ROOT / "queue/jobs.jsonl"
     old = {}
     for line in f.read_text().splitlines() if f.exists() else []:

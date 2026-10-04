@@ -8,6 +8,8 @@ The learned gate lowers a failed sensor's weight but does not reach 0 beyond the
 The mask sets the weight to exactly 0 where the measurement says the sensor cannot see:
   LiDAR  : cells beyond the column's `reach` (+ margin) while its ground beams are gone (ground_ok < floor)
   camera : columns darker than a brightness floor
+Soft variant (2026-10-05, `--gate-below`): mark the expert absent only where the gate's own weight for it
+is already below a level, so cells the gate trusts (mild failures) keep the expert.
 Thresholds are chosen on the validation frames of the training traces (never the held-out location):
 LiDAR floor / margin by the mean C+L+R Chamfer over `--lidar-scenarios`, the camera floor by the mean
 C+R Chamfer over `--camera-scenarios`, at the run's current decision thresholds. Writes mask.json (used by
@@ -47,6 +49,8 @@ def main() -> None:
     p.add_argument("--ground-floors", type=float, nargs="+", default=[0.0, 0.3, 0.5, 0.7])
     p.add_argument("--reach-margins", type=float, nargs="+", default=[0.0, 1.0, 3.0])
     p.add_argument("--brightness-floors", type=float, nargs="+", default=[0.0, 0.15, 0.2, 0.25])
+    p.add_argument("--gate-below", type=float, nargs="+", default=[1.0],
+                   help="soft mask: only where the gate's own weight is below this (1.0 = hard mask)")
     p.add_argument("--val-frames", type=int, default=500)
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--write", action="store_true")
@@ -96,21 +100,21 @@ def main() -> None:
 
     out = {"val_frames": len(val_items), "thresholds": thr, "lidar": {}, "camera": {}}
     base = {"lidar_ground_floor": 0.0, "lidar_reach_margin_m": 0.0, "camera_brightness_floor": 0.0}
-    lidar_masks = [dict(base, lidar_ground_floor=g, lidar_reach_margin_m=m)
-                   for g, m in itertools.product(args.ground_floors, args.reach_margins)]
+    lidar_masks = [dict(base, lidar_ground_floor=g, lidar_reach_margin_m=m, gate_below=t)
+                   for g, m, t in itertools.product(args.ground_floors, args.reach_margins, args.gate_below)]
+    label = lambda m: f"g{m['lidar_ground_floor']:.1f}/r{m['lidar_reach_margin_m']:.0f}/t{m['gate_below']:.2f}"  # noqa: E731
     table = {}
     for scen in args.lidar_scenarios:
         if scen not in scenarios:
             continue
         table[scen] = score(scen, frozenset(), "CLR", lidar_masks)
-        print(f"VAL {scen:12s} CLR " + "  ".join(f"g{m['lidar_ground_floor']:.1f}/r{m['lidar_reach_margin_m']:.0f}: {v:.3f}"
-                                              for m, v in zip(lidar_masks, table[scen])), flush=True)
+        print(f"VAL {scen:12s} CLR " + "  ".join(f"{label(m)}: {v:.3f}" for m, v in zip(lidar_masks, table[scen])), flush=True)
     mean = np.mean([table[s] for s in table], axis=0)
     best = int(np.argmin(mean))
-    out["lidar"] = {"grid": [(m["lidar_ground_floor"], m["lidar_reach_margin_m"]) for m in lidar_masks],
+    out["lidar"] = {"grid": [(m["lidar_ground_floor"], m["lidar_reach_margin_m"], m["gate_below"]) for m in lidar_masks],
                     "per_scenario": table, "mean": mean.tolist(), "chosen": lidar_masks[best]}
-    print("LiDAR mask, mean over scenarios: " + "  ".join(f"g{m['lidar_ground_floor']:.1f}/r{m['lidar_reach_margin_m']:.0f}: {v:.3f}"
-                                                           for m, v in zip(lidar_masks, mean)) + f"  -> {lidar_masks[best]}")
+    print("LiDAR mask, mean over scenarios: " + "  ".join(f"{label(m)}: {v:.3f}" for m, v in zip(lidar_masks, mean))
+          + f"  -> {lidar_masks[best]}")
     cam_masks = [dict(lidar_masks[best], camera_brightness_floor=b) for b in args.brightness_floors]
     table = {}
     for scen in args.camera_scenarios:
