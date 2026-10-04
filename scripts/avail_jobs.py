@@ -68,7 +68,7 @@ def write_configs() -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--stage", default="all", choices=["caches", "all"])
+    p.add_argument("--stage", default="all", choices=["caches", "all", "mask"])
     p.add_argument("--list", action="store_true")
     args = p.parse_args()
 
@@ -103,6 +103,22 @@ def main() -> None:
                 + (f"{GRT} eval/weights_figure.py --run {run} --fold fifth && " if "gated" in run else "")
                 + f"{GRT} eval/avail_report.py --run {run} --ref {ref}", [fu, ev, b])
 
+    if args.stage == "mask":
+        # hard availability mask on the trained gated head (fusion/pick_mask.py): copy of the run dir
+        # avail_gated_v1 -> avail_gated_v1m (best.pt, thresholds.json), mask chosen on validation,
+        # thresholds re-chosen with the mask active, held-out location predicted again
+        run, cfg = "avail_gated_v1m", "avail_gated"
+        common = (f"--run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
+                  f"--folds configs/fusion/folds_s4.yaml --device cuda:0")
+        fu = add(f"av_fusion_{run}", "gpu",
+                 f"{GRT} fusion/pick_mask.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml --write && "
+                 f"{GRT} fusion/pick_threshold.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml --write && "
+                 f"{GRT} fusion/train.py {common} --predict-only --resume", ["av_fusion_avail_gated_v1"])
+        b = add(f"av_table5_{run}", "cpu", f"{PCDET} eval/sweep_eval.py boxes --trace {TEST[0]} --run {run} --jobs 8", [fu])
+        add(f"av_tables_{run}", "cpu",
+            f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_ --radar t_ --lidar f_ && "
+            f"{GRT} eval/weights_figure.py --run {run} --fold fifth && "
+            f"{GRT} eval/avail_report.py --run {run} --ref avail_gated_v1", [fu, b])
     f = ROOT / "queue/jobs.jsonl"
     old = {}
     for line in f.read_text().splitlines() if f.exists() else []:

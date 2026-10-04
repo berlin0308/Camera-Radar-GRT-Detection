@@ -81,6 +81,12 @@ class GatedFusion(nn.Module):
         a = g.head(h).float()
         present = x[:, 3:6] > 0.5  # constant planes
         present = present & torch.cat([torch.ones_like(fov[:, :1]), torch.ones_like(fov[:, :1]), fov], 1).bool()
+        mask = getattr(self, "mask", None)
+        if mask and x.shape[1] >= 17:  # hard availability mask (2026-10-04), thresholds chosen on validation
+            # LiDAR: cells beyond the column's reach while its ground beams are gone (fusion/dataset.py 8, 10, 16)
+            lidar_out = (x[:, 16] > x[:, 10] + mask["lidar_reach_margin_m"] / 22.37) & (x[:, 8] < mask["lidar_ground_floor"])
+            camera_out = x[:, 11] < mask["camera_brightness_floor"]  # brightness, 0..1
+            present = present & ~torch.stack([torch.zeros_like(lidar_out), lidar_out, camera_out], 1)
         a = a.masked_fill(~present, float("-inf"))
         none = ~present.any(1, keepdim=True)  # nothing to fuse in this cell: fall back to radar
         a = torch.where(none & (torch.arange(3, device=a.device).view(1, 3, 1, 1) == 0), torch.zeros_like(a), a)

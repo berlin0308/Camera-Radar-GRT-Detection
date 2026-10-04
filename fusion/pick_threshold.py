@@ -74,6 +74,9 @@ def main() -> None:
     model = build(cfg["model"], inputs).to(device)
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device))
     model.eval()
+    if (run_dir / "mask.json").exists() and isinstance(model, GatedFusion):
+        model.mask = json.load(open(run_dir / "mask.json"))  # thresholds are chosen with the mask active
+        print("availability mask:", model.mask)
     gated = isinstance(model, GatedFusion)
     metric = PolarChamfer2D(mode="chamfer")
     fov_t = torch.from_numpy(fov).to(device)

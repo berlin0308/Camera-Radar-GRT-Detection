@@ -256,6 +256,10 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
     # Decision threshold per mode, chosen on the validation frames of the training traces by
     # fusion/pick_threshold.py (logit > 0 under-predicts without LiDAR: CR 1.04 -> 0.38 m on
     # validation at -3, 2026-10-02). Absent file = logit > 0 (runs before 10/02).
+    mask_file = run_dir / "mask.json"  # hard availability mask (fusion/pick_mask.py), gated head only
+    if mask_file.exists() and isinstance(model, GatedFusion):
+        model.mask = json.load(open(mask_file))
+        print(f"availability mask: {model.mask}")
     thr_file = run_dir / "thresholds.json"
     thresholds = json.load(open(thr_file)) if thr_file.exists() else {}
     print(f"decision thresholds (logit): {thresholds or 'all 0'}")
