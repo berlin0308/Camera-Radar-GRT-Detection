@@ -357,6 +357,29 @@ unaffected by lighting), so augmented-night R equals clean **by construction**.
   1. The mechanism of 10/03 reading 2 is confirmed: the learned gate already *knew* where the LiDAR was blind (the trust map had the wedge) but left it 0.04–0.28 of the weight, and a confidently empty expert at that weight cancels the radar. Forcing that weight to 0 closes the 180° sector and the smoke plume weight, and moves night S4 from 0.645 to 0.588 — without training on S4.
   2. The mask is blunt: it also cuts LiDAR cells that were fine at S1 / S2 (a 60° sector, light mud), where the learned gate alone was better. A softer rule (mask only when the gate already gives the expert < 0.3) or a per-level margin are the obvious next steps, chosen on validation like this one.
   3. Smoke S4 remains the failure (1.45 vs 0.61 allowed): the mask only removes *unobserved* cells; the false smoke returns that survive the filter are within `reach`, so the LiDAR is observed and confidently wrong there. Night S4 misses by 0.019 m because at S4 (mean brightness 32 / 255 ≈ 0.13) part of the columns stay above the 0.15 floor chosen on S2 / S3 (camera weight 0.061 left).
+- **Error split of smoke S4 (`eval/fp_diagnosis.py`, every 4th row of fifth; `data_s4/results/sweep/fp_smoke_s4.md`, `fp_smokeplume_s4.md`).** Chamfer = (pred→GT + GT→pred) / 2; "spurious" = predicted cell > 1 m from any GT cell.
+
+  | smoke S4 | Chamfer | pred→GT | GT→pred | spurious share 0–5 / 5–10 / 10–23 m | spurious cells also in the LiDAR input |
+  |---|---|---|---|---|---|
+  | C+L+R, no mask | 1.691 | 2.182 | 1.199 | 0.66 / 0.10 / 0.18 | 0.92 |
+  | C+L+R, hard mask | 1.442 | 2.001 | 0.883 | 0.65 / 0.15 / 0.22 | 0.87 |
+  | C+R, hard mask | 0.560 | 0.820 | 0.299 | 0.05 / 0.20 / 0.38 | — |
+  | L filtered / unfiltered | 3.883 / 3.292 | 2.977 / 2.918 | 4.790 / 3.666 | 0.75 / 0.00 / 0.00 · 0.75 / 0.80 / 0.00 | — |
+
+  The fused C+L+R error under smoke S4 is mostly **false positives within 5 m that come from the LiDAR input**: the dense near shell of smoke returns (median reach 2.4 m) survives the filter (which removes the sparse 5–10 m returns) and the gate gives the LiDAR ~0.9 there. The mask's gain is on the other term (misses 1.20 → 0.88 m: far radar detections no longer cancelled). Same in the smoke plume (C+L+R pred→GT 1.58 m, 84% of the spurious cells in the LiDAR input). So no gate or mask rule can close smoke S4: the shell is observed, not unobserved. The lever is the LiDAR side (e.g. treat returns at the reach edge of a column whose ground beams are gone as the medium), not tried.
+- **Soft mask (`avail_gated_v1s`, 10/05; Po-Lin: run the prediction if validation prefers it; ≈ 4.5 h on one GPU for 20 scenarios): an expert is marked absent only where the measurement says so *and* the gate's own weight for it is below τ** (`mask.json: gate_below`). Validation grid ground floor {0, .3, .5} × margin {0, 3} × τ {0.2, 0.35, 0.5, 1.0}, LiDAR scenarios now including sector S2 (mild failures): mean C+L+R 0.296 without mask (the best τ = 1.0 entry, i.e. the hard masks lose to no mask once sector S2 is in) vs **0.285 at ground_ok < 0.3, margin 3 m, τ = 0.2** (sector S2 0.252 → 0.248, S3 0.415 → 0.382, mud S2 0.429 → 0.412, clean 0.007 → 0.008); camera floor 0.25 (C+R 0.458 → 0.456). Thresholds unchanged. **12 of 19 criteria** (`avail_report_avail_gated_v1s.md`):
+
+  | fifth, mean Chamfer m | no mask (`v1`) | hard (`v1m`) | **soft (`v1s`)** |
+  |---|---|---|---|
+  | sector 60° / 120° / 180° (S1 / S2 / S4) C+L+R | **0.111** / 0.220 / 0.508 | 0.165 / 0.254 / **0.469** | 0.128 / 0.224 / **0.470** (C+R 0.468: misses by 0.002) |
+  | sector S3, mud S1 / S2 C+L+R | 0.403 · 0.113 / 0.418 | 0.390 · 0.162 / 0.451 | **0.382 · 0.116 / 0.405** |
+  | smoke S4 / smoke plume C+L+R | 1.698 / 1.051 | **1.450 / 0.940** | 1.644 / 1.030 |
+  | night S3 / S4 C+R | 0.575 / 0.645 | **0.568 / 0.588** | 0.571 / 0.640 |
+  | night S4 + sector S3 C+L+R | 0.519 | **0.455** | 0.475 |
+  | weights: LiDAR in sector S2 / S3 / S4; plume; camera night S4 | 0.086 / 0.054 / 0.041; 0.279; 0.267 | 0.013 / 0.007 / 0.005; 0.179; 0.061 | 0.050 / 0.020 / 0.008; 0.266; 0.245 |
+  | criteria passed | 10 | **15** | 12 |
+
+  Reading: the two masks split the rows. The soft mask is best of the three wherever the failure is within the trained range (sector S2 / S3, mud S1 / S2) and nearly recovers the mild unseen sector S1, while keeping the 180° gain; it loses the hard mask's gains beyond the trained range (smoke S4, plume, night S4), because there the gate still gives the failed sensor 0.25–0.3 on average, above τ. Validation prefers the soft mask because it contains no S4 by design; the held-out S4 rows prefer the hard one. Which to report as *the* method is a choice about the claim (worst case vs no harm on mild failures), not a validation result; both are reported as ablations of the same checkpoint.
 
 ### 2026-10-02 — Class-aware Table 5, Stage A: occupancy localizes, the camera names (clean camera, shipped labels)
 - Why: Po-Lin (10/02): the camera looks only moderately useful for occupancy but should be very useful for detection because it carries semantics; can we show it? Chamfer is class-agnostic and Table 5's student names clusters by footprint size, so nothing measured it. Plan `Class-aware Table 5` (approved 10/02); segmentation itself cannot be the test because GRT's semseg labels come from the camera.
