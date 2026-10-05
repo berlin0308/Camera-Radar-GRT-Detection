@@ -86,10 +86,13 @@ def occ_of(proj: Projector, d_mm: np.ndarray) -> np.ndarray:
 
 
 def run(job) -> dict:
-    trace, frames, lidar_ts, variants, settings = job
+    trace, frames, lidar_ts, variants, settings, corr = job
     proj = Projector(trace)
     near = np.arange(N_RNG) * proj.res < NEAR_M
-    weather = {v: LidarWeather(v.split(":")[0], int(v.split(":")[1])) for v in variants if v != "clean"}
+    wcfg = yaml.safe_load(open(REPO / "configs/degradation.yaml"))
+    if corr:  # sensitivity test: spatially correlated false returns (augment/lidar_weather.py corr_block)
+        wcfg["lidar"]["smoke"]["corr_block"] = corr
+    weather = {v: LidarWeather(v.split(":")[0], int(v.split(":")[1]), wcfg) for v in variants if v != "clean"}
     keys = ("clean_all", "clean_near", "kept_all", "kept_near", "false_all", "false_near",
             "removed_all", "removed_near", "true_all", "true_kept", "chamfer", "n")
     acc = {(s, v): dict.fromkeys(keys, 0) for s in settings for v in variants}
@@ -127,6 +130,8 @@ def main() -> None:
     p.add_argument("--frames", type=int, default=60, help="frames per trace, evenly spaced")
     p.add_argument("--jobs", type=int, default=12)
     p.add_argument("--name", default="filter_check")
+    p.add_argument("--corr-block", type=int, nargs=2, metavar=("COLS", "BEAMS"),
+                   help="sensitivity test: weather false returns share one range per block")
     args = p.parse_args()
     settings = {s: (filter_config() if s == "config" else SETTINGS[s]) for s in args.settings}
 
@@ -138,7 +143,7 @@ def main() -> None:
         frames = np.clip(np.searchsorted(lf.ts, lidar_ts[rows] - 1e-4), 0, len(lf.ts) - 1)
         assert np.abs(lf.ts[frames] - lidar_ts[rows]).max() < 1e-3
         for c in np.array_split(np.arange(len(rows)), max(1, args.jobs // len(args.traces))):
-            jobs.append((t, frames[c], lidar_ts[rows][c], args.variants, settings))
+            jobs.append((t, frames[c], lidar_ts[rows][c], args.variants, settings, args.corr_block))
     with Pool(args.jobs) as pool:
         parts = pool.map(run, jobs)
     tot = {}
@@ -149,7 +154,8 @@ def main() -> None:
                 t[kk] += vv
     f = lambda a, b: f"{a / max(b, 1):.3f}"  # noqa: E731
     deg = [v for v in args.variants if v != "clean"]
-    lines = [f"# LiDAR filter check: {len(args.traces)} training traces x {args.frames} frames (near = < {NEAR_M:g} m)\n",
+    lines = [f"# LiDAR filter check: {len(args.traces)} training traces x {args.frames} frames (near = < {NEAR_M:g} m)"
+             + (f", false returns correlated in blocks of {args.corr_block} (columns, beams)" if args.corr_block else "") + "\n",
              "| setting | mean Chamfer (m) | clean: Chamfer, kept (all / near) | "
              + " | ".join(f"{v}: Chamfer, false removed (all / near), true kept" for v in deg) + " |",
              "|---|---|---|" + "---|" * len(deg)]

@@ -53,18 +53,34 @@ class GatedFusion(nn.Module):
     Limits: the fused logit is a convex combination of the experts, so the head cannot reason
     across sensors beyond choosing between them; the black-box `FusionUNet` is the reference for
     what that costs.
+
+    `residual=True` (2026-10-06): every expert is anchored on GRT radar's own logit,
+        base = logit(p_R) - logit(radar_tau)   (> 0 where radar alone, at its validation threshold, says occupied)
+        z_m  = base + delta_m                   (delta_m = expert output, zero at initialisation)
+    and the gate gets a 4th option "keep radar" (z = base). The untrained model equals radar alone, and
+    the gate can always fall back to it, so C+R cannot be worse than radar by construction of the head
+    (only through the learned weights). Without radar, base is a learned constant. The 3 weights
+    returned keep the R / L / C read-out: "keep radar" is added to the radar weight (`last_w4` has all 4).
     """
 
     def __init__(self, in_channels: int = 7, base_channels: int = 16, depth: int = 4,
                  expert_channels: int = 12, expert_depth: int = 3,
-                 expert_inputs: list[list[int]] | None = None) -> None:
+                 expert_inputs: list[list[int]] | None = None, residual: bool = False,
+                 radar_tau: float = 0.01) -> None:
         super().__init__()
         # channels each expert reads: its own map + FOV (+ its own availability evidence and the
         # range coordinate with `inputs: availability`, see fusion/dataset.py); never another sensor
         self.expert_inputs = expert_inputs or EXPERT_INPUTS["base"]
         self.experts = nn.ModuleList(FusionUNet(len(ch), expert_channels, expert_depth) for ch in self.expert_inputs)
         self.gate = FusionUNet(in_channels, base_channels, depth)
-        self.gate.head = nn.Conv2d(base_channels, 3, 1)
+        self.residual = residual
+        self.gate.head = nn.Conv2d(base_channels, 4 if residual else 3, 1)
+        if residual:
+            self.radar_offset = float(torch.logit(torch.tensor(radar_tau)))
+            self.base_absent = nn.Parameter(torch.tensor(-4.0))  # logit used as the anchor when radar is off
+            for e in self.experts:  # start as radar alone
+                nn.init.zeros_(e.head.weight)
+                nn.init.zeros_(e.head.bias)
 
     def parts(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """-> fused logits [B, H, W], weights [B, 3, H, W] (R, L, C), expert logits [B, 3, H, W]."""
@@ -81,6 +97,11 @@ class GatedFusion(nn.Module):
         a = g.head(h).float()
         present = x[:, 3:6] > 0.5  # constant planes
         present = present & torch.cat([torch.ones_like(fov[:, :1]), torch.ones_like(fov[:, :1]), fov], 1).bool()
+        if self.residual:
+            radar_on = present[:, :1]
+            p = x[:, 0].float().clamp(1 / 510, 1 - 1 / 510)
+            base = torch.where(radar_on[:, 0], torch.logit(p) - self.radar_offset, self.base_absent.float())
+            z = base[:, None] + z.float()
         mask = getattr(self, "mask", None)
         if mask and x.shape[1] >= 17:  # hard availability mask (2026-10-04), thresholds chosen on validation
             # LiDAR: cells beyond the column's reach while its ground beams are gone (fusion/dataset.py 8, 10, 16)
@@ -88,9 +109,20 @@ class GatedFusion(nn.Module):
             camera_out = x[:, 11] < mask["camera_brightness_floor"]  # brightness, 0..1
             out = torch.stack([torch.zeros_like(lidar_out), lidar_out, camera_out], 1)
             if mask.get("gate_below", 1.0) < 1.0:  # soft mask (2026-10-05): only where the gate already doubts the expert
-                w0 = torch.softmax(a.masked_fill(~present, float("-inf")), dim=1)
+                p0 = torch.cat([present, radar_on], 1) if self.residual else present
+                w0 = torch.softmax(a.masked_fill(~p0, float("-inf")), dim=1)[:, :3]
                 out = out & (w0 < mask["gate_below"])
             present = present & ~out
+        if self.residual:
+            present4 = torch.cat([present, radar_on], 1)
+            a = a.masked_fill(~present4, float("-inf"))
+            none = ~present4.any(1, keepdim=True)  # nothing at all: the "keep" option with the constant anchor
+            a = torch.where(none & (torch.arange(4, device=a.device).view(1, 4, 1, 1) == 3), torch.zeros_like(a), a)
+            w4 = torch.softmax(a, dim=1)
+            self.last_w4 = w4
+            fused = (w4[:, :3] * z).sum(1) + w4[:, 3] * base
+            w = torch.cat([w4[:, :1] + w4[:, 3:], w4[:, 1:3]], 1)
+            return fused, w, z
         a = a.masked_fill(~present, float("-inf"))
         none = ~present.any(1, keepdim=True)  # nothing to fuse in this cell: fall back to radar
         a = torch.where(none & (torch.arange(3, device=a.device).view(1, 3, 1, 1) == 0), torch.zeros_like(a), a)

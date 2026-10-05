@@ -41,6 +41,10 @@ class LidarWeather:
         else:
             self.alpha = c["alpha_a"] * c["rate_mm_h"][i] ** c["alpha_b"]  # 1/m
         self.scatter_gain = c["scatter_gain"]
+        # sensitivity test only (2026-10-06, augment/filter_check.py --corr-block): draw the false-return range
+        # once per block of [columns, beams] of the staggered image (+-5 cm jitter), i.e. "clumpy" smoke whose
+        # neighbouring beams agree; the caches never set it
+        self.corr_block = c.get("corr_block")
         s = cfg["sensor"]
         self.r0, self.rho0 = s["r0_m"], s["rho0"]
         self.rho_median, self.rho_sigma = s["rho_median"], s["rho_sigma"]
@@ -82,6 +86,14 @@ class LidarWeather:
             cdf = np.cumsum(pdf)
             cdf /= cdf[-1]
             top = np.interp(r_free[false], grid, cdf)  # CDF value at the free range
-            u = fast.random(int(false.sum())) * top
+            if self.corr_block:
+                bc, bb = self.corr_block
+                field = fast.random((-(-r.shape[0] // bb), -(-r.shape[1] // bc)))
+                field = np.repeat(np.repeat(field, bb, 0), bc, 1)[:r.shape[0], :r.shape[1]]
+                u = field[false] * top
+            else:
+                u = fast.random(int(false.sum())) * top
             out[false] = np.interp(u, cdf, grid)
+            if self.corr_block:
+                out[false] += fast.uniform(-0.05, 0.05, int(false.sum())).astype(np.float32)
         return np.rint(out * 1000.0).astype(rng_mm.dtype)
