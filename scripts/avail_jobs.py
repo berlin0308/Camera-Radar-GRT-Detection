@@ -64,11 +64,22 @@ def write_configs() -> None:
             (REPO / "configs/fusion/avail_gated_gs.yaml").write_text(
                 head + "# + gate supervision: weights pushed toward the expert that is right in each cell.\n"
                 + yaml.safe_dump(gs, sort_keys=False))
+            # 10/05: same head on the LiDAR filtered with the near-range coherence test (variants g_*)
+            g = yaml.safe_load(yaml.safe_dump(cfg))
+            for key in ("scenarios", "eval_scenarios"):
+                for spec in g[key].values():
+                    if spec["lidar"].startswith("f_"):
+                        spec["lidar"] = "g_" + spec["lidar"][2:]
+                    if "mix" in spec and spec["mix"]["lidar"].startswith("f_"):
+                        spec["mix"]["lidar"] = "g_" + spec["mix"]["lidar"][2:]
+            (REPO / "configs/fusion/avail_gated_g.yaml").write_text(
+                head + "# + LiDAR variants g_* (filter with the near-range coherence test, configs/degradation.yaml).\n"
+                + yaml.safe_dump(g, sort_keys=False))
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--stage", default="all", choices=["caches", "all", "mask", "soft"])
+    p.add_argument("--stage", default="all", choices=["caches", "all", "mask", "soft", "filter2"])
     p.add_argument("--list", action="store_true")
     args = p.parse_args()
 
@@ -139,6 +150,29 @@ def main() -> None:
         add(f"av_tables_{run}", "cpu",
             f"{GRT} eval/weights_figure.py --run {run} --fold fifth && "
             f"{GRT} eval/avail_report.py --run {run} --ref sweep_tc_gated_v1t", [fu])
+    if args.stage == "filter2":
+        # LiDAR filter with the near-range coherence test (configs/degradation.yaml lidar.filter.near,
+        # 2026-10-05): caches g_* (CPU), L/g_* single-sensor scores, then the gated head retrained on g_*
+        # (waits for queue/state/ok_filter2_train.done = Po-Lin's OK), thresholds from validation, predicted.
+        g_caches = []
+        for t in TEST + TRAIN:
+            levels = LEVELS if t in TEST else TRAIN_LEVELS
+            g_caches.append(add(f"av_gobs_{tid(t)}", "cpu",
+                                f"{GRT} bev/lidar_observability.py --trace {t} --prefix g_ "
+                                f"--variants {lidar_variants(levels)} --jobs 8"))
+        add("av_eval_single_g", "gpu", f"{GRT} eval/sweep_eval.py single --trace {TEST[0]} --device cuda:0",
+            [f"av_gobs_{tid(TEST[0])}"])
+        run, cfg = "avail_gated_g1", "avail_gated_g"
+        common = (f"--run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
+                  f"--folds configs/fusion/folds_s4.yaml --device cuda:0")
+        fu = add(f"av_fusion_{run}", "gpu",
+                 f"{GRT} fusion/train.py {common} --resume --train-only && "
+                 f"{GRT} fusion/pick_threshold.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml --write && "
+                 f"{GRT} fusion/train.py {common} --predict-only --resume", g_caches + ["ok_filter2_train"])
+        add(f"av_tables_{run}", "cpu",
+            f"{GRT} eval/make_tables.py --run {run} --fold fifth --camera tc_ --radar t_ --lidar g_ && "
+            f"{GRT} eval/weights_figure.py --run {run} --fold fifth && "
+            f"{GRT} eval/avail_report.py --run {run} --ref sweep_tc_gated_v1t", [fu, "av_eval_single_g"])
     f = ROOT / "queue/jobs.jsonl"
     old = {}
     for line in f.read_text().splitlines() if f.exists() else []:

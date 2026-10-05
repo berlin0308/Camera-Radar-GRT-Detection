@@ -110,7 +110,8 @@ def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_f
     d = client.destagger(info, img)
     if use_filter:
         f = filter_config()
-        keep = keep_mask(d.astype(np.float32) / 1000.0, f["cols"], f["rows"], f["k_min"], f["tol_abs_m"], f["tol_rel"])
+        keep = keep_mask(d.astype(np.float32) / 1000.0, f["cols"], f["rows"], f["k_min"], f["tol_abs_m"], f["tol_rel"],
+                         f.get("near"))
         d = np.where(keep, d, 0)
     if cond == "mud":  # no returns inside the blocked sector (same columns as the BEV-level mask)
         width = CFG["lidar"]["mud"]["sector_deg"][int(variant.split(":")[1]) - 1]

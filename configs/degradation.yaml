@@ -96,6 +96,15 @@ lidar:
     k_min: [[5.0, 3], [10.0, 2], [.inf, 1]]   # neighbours needed below each range limit (m)
     tol_abs_m: 0.05         # a neighbour's range may differ by tol_abs_m + tol_rel * r
     tol_rel: 0.03
+    # 10/05, variants g_* (f_* caches keep the filter above without `near`): dense smoke returns within a
+    # few metres pass the k_min test (smoke S3: 30% of the false cells stay) because they are numerous;
+    # their ranges are incoherent, a surface's are not. Below r_m a return needs k agreeing neighbours in a
+    # +-cols x +-rows window (38 neighbours). Chosen on the same three *training* traces (180 frames) by the
+    # rule fixed beforehand: lowest mean BEV Chamfer vs clean over clean, rain S3, snow S3, smoke S2, smoke S3
+    # (augment/filter_check.py; data_s4/results/sweep/filter_check{,2}.md): 0.881 -> 0.254 m. Cost: clean
+    # keeps 92.9% of its cells (85.7% within 5 m), clean Chamfer 0.003 -> 0.006 m. ASSUMED; it targets the
+    # incoherence of our own smoke model's returns, which real dense smoke may not share.
+    near: {r_m: 3.0, cols: 6, rows: 1, k: 20}
 
 camera:
   night:

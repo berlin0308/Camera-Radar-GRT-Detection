@@ -44,11 +44,11 @@ def neighbours_needed(r: np.ndarray, k_min) -> np.ndarray:
     return k
 
 
-def keep_mask(r: np.ndarray, cols: int, rows: int, k_min, tol_abs_m: float, tol_rel: float) -> np.ndarray:
-    """Destaggered range [beams, columns] in metres (0 = no return) -> bool mask of returns to keep."""
-    hit = r > 0
+def neighbour_counts(r: np.ndarray, cols: int, rows: int, tol_abs_m: float, tol_rel: float) -> tuple[np.ndarray, np.ndarray]:
+    """-> (neighbours within the range tolerance, neighbours with any return) per pixel."""
     tol = tol_abs_m + tol_rel * r
-    count = np.zeros(r.shape, dtype=np.int16)
+    agree = np.zeros(r.shape, dtype=np.int16)
+    valid = np.zeros(r.shape, dtype=np.int16)
     for dr in range(-rows, rows + 1):
         for dc in range(-cols, cols + 1):
             if dr == 0 and dc == 0:
@@ -61,8 +61,27 @@ def keep_mask(r: np.ndarray, cols: int, rows: int, k_min, tol_abs_m: float, tol_
                 else:
                     shifted[-dr:] = nb[:dr]
                 nb = shifted
-            count += (nb > 0) & (np.abs(nb - r) <= tol)
-    return hit & (count >= neighbours_needed(r, k_min))
+            agree += (nb > 0) & (np.abs(nb - r) <= tol)
+            valid += nb > 0
+    return agree, valid
+
+
+def keep_mask(r: np.ndarray, cols: int, rows: int, k_min, tol_abs_m: float, tol_rel: float,
+              near: dict | None = None) -> np.ndarray:
+    """Destaggered range [beams, columns] in metres (0 = no return) -> bool mask of returns to keep.
+
+    `near` (optional, 2026-10-05): a stricter test below near["r_m"] for a dense medium close to the sensor
+    (smoke): its returns are about as many as a surface's but their ranges are incoherent, so a return must
+    have at least near["k"] agreeing neighbours in a near["cols"] x near["rows"] window, and at least
+    near["frac"] of its neighbours *with a return* must agree (an object edge keeps ~half)."""
+    hit = r > 0
+    agree, _ = neighbour_counts(r, cols, rows, tol_abs_m, tol_rel)
+    keep = hit & (agree >= neighbours_needed(r, k_min))
+    if near:
+        a, v = neighbour_counts(r, near.get("cols", cols), near.get("rows", rows), tol_abs_m, tol_rel)
+        ok = (a >= near.get("k", 0)) & (a >= near.get("frac", 0.0) * v)
+        keep &= (r >= near["r_m"]) | ok
+    return keep
 
 
 def filter_range_image(rng_mm: np.ndarray, intrinsics: str, cfg: dict | None = None) -> np.ndarray:
@@ -71,5 +90,5 @@ def filter_range_image(rng_mm: np.ndarray, intrinsics: str, cfg: dict | None = N
     info = sensor_info(intrinsics)
     d = client.destagger(info, rng_mm)
     keep = keep_mask(d.astype(np.float32) / 1000.0, cfg["cols"], cfg["rows"], cfg["k_min"],
-                     cfg["tol_abs_m"], cfg["tol_rel"])
+                     cfg["tol_abs_m"], cfg["tol_rel"], cfg.get("near"))
     return client.destagger(info, np.where(keep, d, 0).astype(rng_mm.dtype), inverse=True)
