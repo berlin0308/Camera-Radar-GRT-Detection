@@ -16,6 +16,7 @@ Usage:
   python eval/chamfer_eval.py --name R_clean_fov --pred grt:... --az-min -42 --az-max 42 --traces ...
 """
 
+import sys
 import argparse
 import json
 import subprocess
@@ -27,7 +28,8 @@ from nrdk.metrics import PolarChamfer2D
 from roverd.sensors import DynamicSensor
 
 REPO = Path(__file__).resolve().parents[1]
-DATA = Path("/home/nas/Personal/Berlin/data")
+sys.path.insert(0, str(REPO))
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 N_AZ, N_RNG = 1024, 256
 
 

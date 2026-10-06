@@ -1,0 +1,19 @@
+# Camera -> LiDAR extrinsics used by bev/camera_to_bev.py.
+# status: self-calibrated (2026-09-30). I/Q-1M publishes no camera<->LiDAR extrinsics and the lab has
+# none (Tianshu Huang, 2026-09-28: calibration was not rigorous, timing has issues). Values below are
+# from calib/self_calibrate.py: edge alignment of LiDAR depth steps with image edges on 81 frames of
+# the three handheld test traces (report: data/results/calibration/handheld/report.json).
+#   edge score: all-zero assumption 0.275, optimum 0.296, mismatched image / LiDAR pairs (null) 0.245
+#   per-trace optima agree: yaw -0.2..0.2, pitch 0.8..1.1, roll -0.2..0.4 deg, tx 0.10..0.12,
+#   ty -0.05..0.00, tz -0.11..-0.06 m; the two halves of the frames differ by up to 1 deg in pitch.
+#   camera time offset: score peaks between 0 and -1 camera frames (< 33 ms).
+# Accuracy is about 1 deg / 3 cm, not survey grade. Bike traces use the same values (Tianshu: the
+# bike mount keeps the same extrinsics; checked in data/results/calibration/bike/report.json).
+status: self-calibrated
+# Base rotation maps OpenCV camera axes (x right, y down, z forward) to LiDAR FLU axes
+# (x forward, y left, z up); these small angles (deg) are applied on top, in the LiDAR frame.
+yaw_deg: 0.0    # + = camera looks further left
+pitch_deg: 1.0  # + = camera looks further down
+roll_deg: 0.2
+# Camera optical centre in the LiDAR frame (m): x forward, y left, z up.
+t: [0.10, 0.0, -0.08]

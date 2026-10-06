@@ -34,7 +34,8 @@ from xwr.rsp import iq_from_iiqq
 from xwr.rsp import jax as rsp
 
 REPO = Path(__file__).resolve().parents[1]
-DATA = Path("/home/nas/Personal/Berlin/data")
+sys.path.insert(0, str(REPO))
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 N_AZ, N_RNG = 1024, 256
 EL_SIZE, AZ_SIZE = 8, 128
 

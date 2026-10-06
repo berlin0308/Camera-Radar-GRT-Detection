@@ -31,14 +31,17 @@ import matplotlib.ticker  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+import yaml  # noqa: E402
 from roverd.sensors import OSLidarDepth  # noqa: E402
 from roverd.transforms.ouster import Destagger  # noqa: E402
 
-DATA = Path("/home/nas/Personal/Berlin/data")
+from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 FIG = DATA / "figures"
 N_AZ, N_RNG = 1024, 256
 # nrdk Occupancy2D (grt/config/transforms/lidar2d.yaml): crop_az 0.25, crop_el 0.4
 CROP_AZ, CROP_EL = 0.25, 0.4
+_FOV_CFG = yaml.safe_load(open(REPO / "configs/fov.yaml"))
+FOV = (float(_FOV_CFG["az_min"]), float(_FOV_CFG["az_max"]))
 
 
 def load_gt(trace: str, i: int) -> np.ndarray:
@@ -135,7 +138,7 @@ def to_fan(polar: np.ndarray, thicken: int = 2) -> np.ndarray:
 
 
 def draw_fan(ax, pred: np.ndarray | None, gt: np.ndarray, color, title: str,
-             fov: tuple[float, float] | None = (-42.0, 42.0),
+             fov: tuple[float, float] | None = FOV,
              sector: np.ndarray | None = None) -> None:
     """Prediction (colour) over GT (light grey) in a top-down fan with range rings."""
     h = fan_lookup()[2].shape[0]
@@ -169,7 +172,7 @@ def draw_fan(ax, pred: np.ndarray | None, gt: np.ndarray, color, title: str,
 
 
 def draw_polar(ax, pred: np.ndarray | None, gt: np.ndarray, color, title: str,
-               fov: tuple[float, float] | None = (-42.0, 42.0),
+               fov: tuple[float, float] | None = FOV,
                sector: np.ndarray | None = None) -> None:
     """Same content in the model's own grid: x = azimuth (deg), y = range (m)."""
     rgb = np.ones((N_RNG, N_AZ, 3))
@@ -296,9 +299,9 @@ def cmd_panel(args) -> None:
 
     trace, run, scen = args.trace, args.run, args.scenario
     res = DATA / "results/chamfer"
-    lr = np.load(res / f"fusion_{run}_{scen}_LR" / trace / "metrics.npz")["chamfer_m"]
-    r_m = np.load(res / "R_clean_fov42_provisional" / trace / "metrics.npz")["chamfer_m"]
-    l_m = np.load(res / f"L_{scen}_fov42_provisional" / trace / "metrics.npz")["chamfer_m"]
+    lr = np.load(res / f"fusion_{run}_{scen}_LR_fov56" / trace / "metrics.npz")["chamfer_m"]
+    r_m = np.load(res / "R_clean_fov56" / trace / "metrics.npz")["chamfer_m"]
+    l_m = np.load(res / f"L_{scen}_fov56" / trace / "metrics.npz")["chamfer_m"]
     lidar_ts = np.load(DATA / "cache/lidar_bev/clean" / trace / "lidar_ts.npy")
     width = float(scen.replace("sector", ""))
     # Rule (decided 9/25, before looking): among frames whose blocked sector holds at least
@@ -343,7 +346,7 @@ def cmd_panel(args) -> None:
         fig.suptitle(
             f"{trace}, frame {i}: median-LR frame among the {len(pool):,} frames whose blocked "
             f"sector holds ≥ {args.min_sector_gt:.0%} of GT · "
-            f"grey = GT · orange = provisional camera FOV ±42° · shaded = blocked LiDAR sector",
+            f"grey = GT · orange = camera FOV ±56° · shaded = blocked LiDAR sector",
             fontsize=11)
         fig.tight_layout()
         out = FIG / f"bev_panel_{scen}_{style}.png"

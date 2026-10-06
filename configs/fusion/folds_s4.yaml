@@ -1,0 +1,17 @@
+# Same folds as configs/fusion/folds.yaml for the subset data root (IQ1M_DATA=.../data_s4), whose
+# caches already hold every 4th GT frame. train_stride 4 = every 16th frame of the full data (1.25 Hz,
+# ~10.6k training frames): the training cache holds 9 radar variants at 262 KB per frame, and the pod
+# has a 60 GiB memory limit, so ~25 GiB is what fits next to the other jobs (one fusion run at a time).
+locations:
+  fifth: [outdoor/fifth]
+  shadyside.central: [outdoor/shadyside.central]
+  shadyside.west: [outdoor/shadyside.west]
+  edgewood: [bike/edgewood.back, bike/edgewood.out]
+  ptbreeze: [bike/ptbreeze.back, bike/ptbreeze.out]
+folds: [fifth, shadyside.central, shadyside.west, edgewood, ptbreeze]
+report_groups:
+  outdoor: [fifth, shadyside.central, shadyside.west]
+  bike: [edgewood, ptbreeze]
+train_stride: 4
+val_fraction: 0.15
+val_gap_s: 10.0

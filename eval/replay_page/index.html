@@ -155,28 +155,28 @@ tr.best td.num { font-weight: 500; color: var(--ink); }
         <li><i class="sw" style="--c: var(--lidar)"></i><div><b>L, 60° sector blocked.</b> <span>LiDAR with one wedge blanked, like mud on the window; the wedge moves every 10 s.</span></div></li>
         <li><i class="sw" style="--c: var(--fusion)"></i><div><b>LR fusion.</b> <span>Pilot fusion head on radar + blocked LiDAR. It has no camera yet.</span></div></li>
         <li><i class="sw" style="--c: var(--pending)"></i><div><b>C, CLR.</b> <span>Camera and camera-fusion slots, empty until camera calibration is done.</span></div></li>
-        <li><i class="sw line" style="--c: var(--fov)"></i><div><b>Orange lines.</b> <span>Provisional camera field of view, ±42°. Scores count only inside it.</span></div></li>
+        <li><i class="sw line" style="--c: var(--fov)"></i><div><b>Orange lines.</b> <span>Camera field of view, −56° to +56°, from the official lens calibration. Scores count only inside it.</span></div></li>
         <li><i class="sw wedge"></i><div><b>Shaded wedge.</b> <span>The LiDAR sector that is blocked right now.</span></div></li>
       </ul>
     </section>
 
     <section>
-      <h2>Whole-trace Chamfer, inside ±42°</h2>
+      <h2>Whole-trace Chamfer, inside ±56°</h2>
       <div class="table-box">
         <table>
           <thead><tr><th>Tile</th><th class="num">Mean (m)</th><th class="num">Median (m)</th></tr></thead>
           <tbody>
-            <tr><td><i class="dot" style="--c: var(--cfar)"></i>R_CFAR</td><td class="num">1.170</td><td class="num">0.879</td></tr>
-            <tr><td><i class="dot" style="--c: var(--grt)"></i>R_GRT</td><td class="num">1.145</td><td class="num">0.555</td></tr>
-            <tr><td><i class="dot" style="--c: var(--lidar)"></i>L, 60° blocked</td><td class="num">1.760</td><td class="num">0.667</td></tr>
-            <tr class="best"><td><i class="dot" style="--c: var(--fusion)"></i>LR fusion</td><td class="num">0.678</td><td class="num">0.266</td></tr>
+            <tr><td><i class="dot" style="--c: var(--cfar)"></i>R_CFAR</td><td class="num">1.217</td><td class="num">0.928</td></tr>
+            <tr><td><i class="dot" style="--c: var(--grt)"></i>R_GRT</td><td class="num">0.999</td><td class="num">0.535</td></tr>
+            <tr><td><i class="dot" style="--c: var(--lidar)"></i>L, 60° blocked</td><td class="num">1.065</td><td class="num">0.453</td></tr>
+            <tr class="best"><td><i class="dot" style="--c: var(--fusion)"></i>LR fusion</td><td class="num">0.403</td><td class="num">0.206</td></tr>
           </tbody>
         </table>
       </div>
       <ul class="notes">
         <li>43,628 frames. Lower is better. Each tile's title in the replay shows that frame's score.</li>
-        <li>On frames where the blocked wedge actually hides something (65% of frames), the medians are LiDAR 1.43, GRT radar 0.52 and fusion 0.39 m.</li>
-        <li>These numbers are provisional: the FOV comes from the lens spec, and the fusion head is a single-fold pilot without the camera.</li>
+        <li>On frames where the blocked wedge actually hides something (65% of frames), the medians are LiDAR 0.79, GRT radar 0.52 and fusion 0.29 m.</li>
+        <li>Still provisional: the camera's mounting angle (extrinsics) is not known yet, and the fusion head is a single-fold pilot without the camera.</li>
       </ul>
     </section>
   </div>
