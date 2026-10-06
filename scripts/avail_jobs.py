@@ -175,7 +175,6 @@ def main() -> None:
         # on g_* (vs A: the new filter). One fusion run at a time (B waits for A). Thresholds on validation
         # with a grid that includes logit > 0 = radar alone's own threshold.
         thr = "2 1 0 -1 -2 -3 -4 -5 -6"
-        prev = []
         for run, cfg, extra in (("avail_resid_v1", "avail_resid", []),
                                 ("avail_resid_g1", "avail_resid_g", [f"av_gobs_{tid(t)}" for t in TEST + TRAIN])):
             common = (f"--run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
@@ -184,8 +183,8 @@ def main() -> None:
                      f"{GRT} fusion/train.py {common} --resume --train-only && "
                      f"{GRT} fusion/pick_threshold.py --run {run} --fold fifth --config configs/fusion/{cfg}.yaml "
                      f"--thresholds {thr} --write && "
-                     f"{GRT} fusion/train.py {common} --predict-only --resume", extra + prev)
-            prev = [fu]
+                     f"{GRT} fusion/train.py {common} --predict-only --resume", extra)
+            # A and B run side by side (10/06): A's predict needs ~3 GiB RAM, B's training cache ~32 GiB
             lid = "g_" if cfg.endswith("_g") else "f_"
             single = ["av_eval_single_g"] if lid == "g_" else []
             add(f"av_tables_{run}", "cpu",
