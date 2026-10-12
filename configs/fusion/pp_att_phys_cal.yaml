@@ -1,0 +1,158 @@
+# Written by scripts/paper_jobs.py: configs/fusion/avail_resid_g.yaml + {"inputs": "physics_p10", "model": {"pooling": "attenuation", "exponent": "physics"}, "predict_drops!": [[], ["lidar"], ["camera"], ["lidar", "camera"]]}
+# Phase 1b A, calibrated: pp_att_phys with u scaled by the clean per-column p10 (clean sensor -> u ~ 1); replaces pp_att_mono_dl (confounded by the failed monotone gate, stopped 10/09 23:20)
+augment:
+  mix_p: 0.3
+  sector_deg:
+  - 20
+  - 150
+cache: null
+eval_scenarios:
+  lsector_s1:
+    camera: tc_clean
+    lidar: g_mud_s1
+    radar: clean
+  lsector_s4:
+    camera: tc_clean
+    lidar: g_mud_s4
+    radar: clean
+  mud_s1:
+    camera: tc_mud_s1
+    lidar: g_mud_s1
+    radar: mud_s1
+  mud_s4:
+    camera: tc_mud_s4
+    lidar: g_mud_s4
+    radar: mud_s4
+  night4_lsector3:
+    camera: tc_night_s4
+    lidar: g_mud_s3
+    radar: clean
+  night_s1:
+    camera: tc_night_s1
+    lidar: g_clean
+    radar: clean
+  night_s4:
+    camera: tc_night_s4
+    lidar: g_clean
+    radar: clean
+  rain_s1:
+    camera: tc_rain_s1
+    lidar: g_rain_s1
+    radar: rain_s1
+  rain_s4:
+    camera: tc_rain_s4
+    lidar: g_rain_s4
+    radar: rain_s4
+  smoke_s1:
+    camera: tc_smoke_s1
+    lidar: g_smoke_s1
+    radar: smoke_s1
+  smoke_s4:
+    camera: tc_smoke_s4
+    lidar: g_smoke_s4
+    radar: smoke_s4
+  smokeplume_s4:
+    camera: tc_clean
+    lidar: g_clean
+    mix:
+      camera: tc_smoke_s4
+      lidar: g_smoke_s4
+      sector_deg: 60
+    radar: clean
+  snow_s1:
+    camera: tc_snow_s1
+    lidar: g_snow_s1
+    radar: snow_s1
+  snow_s4:
+    camera: tc_snow_s4
+    lidar: g_snow_s4
+    radar: snow_s4
+inputs: physics_p10
+modality_dropout:
+  camera: 0.3
+  lidar: 0.5
+  radar: 0.15
+model:
+  aux_weight: 0.3
+  base_channels: 16
+  depth: 4
+  expert_channels: 12
+  expert_depth: 3
+  type: gated
+  residual: true
+  radar_tau: 0.013725490196078431
+  pooling: attenuation
+  exponent: physics
+predict_drops:
+- []
+- - lidar
+- - camera
+- - lidar
+  - camera
+scenarios:
+  clean:
+    camera: tc_clean
+    lidar: g_clean
+    radar: clean
+  lidar_dropout:
+    camera: tc_clean
+    lidar: full_dropout
+    radar: clean
+  lsector_s2:
+    camera: tc_clean
+    lidar: g_mud_s2
+    radar: clean
+  lsector_s3:
+    camera: tc_clean
+    lidar: g_mud_s3
+    radar: clean
+  mud_s2:
+    camera: tc_mud_s2
+    lidar: g_mud_s2
+    radar: mud_s2
+  mud_s3:
+    camera: tc_mud_s3
+    lidar: g_mud_s3
+    radar: mud_s3
+  night_s2:
+    camera: tc_night_s2
+    lidar: g_clean
+    radar: clean
+  night_s3:
+    camera: tc_night_s3
+    lidar: g_clean
+    radar: clean
+  rain_s2:
+    camera: tc_rain_s2
+    lidar: g_rain_s2
+    radar: rain_s2
+  rain_s3:
+    camera: tc_rain_s3
+    lidar: g_rain_s3
+    radar: rain_s3
+  smoke_s2:
+    camera: tc_smoke_s2
+    lidar: g_smoke_s2
+    radar: smoke_s2
+  smoke_s3:
+    camera: tc_smoke_s3
+    lidar: g_smoke_s3
+    radar: smoke_s3
+  snow_s2:
+    camera: tc_snow_s2
+    lidar: g_snow_s2
+    radar: snow_s2
+  snow_s3:
+    camera: tc_snow_s3
+    lidar: g_snow_s3
+    radar: snow_s3
+train:
+  batch: 16
+  lr: 0.001
+  patience: 5
+  seed: 0
+  steps: 12000
+  val_every: 1000
+  val_frames: 1000
+  weight_decay: 0.0001
+  workers: 12

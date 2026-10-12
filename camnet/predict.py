@@ -31,7 +31,13 @@ def main() -> None:
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--batch", type=int, default=48)
     p.add_argument("--workers", type=int, default=12)
+    p.add_argument("--frames-from", help="dir of <GT row:06d>.png 640x360 pinhole frames (e.g. Cosmos output, "
+                   "augment/cosmos_frames.py); only rows with a file are predicted, the rest stay empty + valid.npy")
+    p.add_argument("--name", help="output variant name (default tc_<variant>); required with --frames-from")
+    p.add_argument("--out", default=str(DATA / "cache/camera_bev"), help="BEV cache root")
     args = p.parse_args()
+    if args.frames_from and not args.name:
+        p.error("--frames-from needs --name")
     device = torch.device(args.device)
     model = CamBEV(n_az=len(FOV_COLS), pretrained=False).to(device)
     model.load_state_dict(torch.load(DATA / "results/camnet" / args.run / "best.pt", map_location=device))
@@ -41,13 +47,19 @@ def main() -> None:
     for t in args.traces:
         tf = TraceFrames(t, need_gt=False)
         for v in args.variants:
-            name = "tc_clean" if v == "clean" else "tc_" + v.replace(":", "_s")
-            out = DATA / "cache/camera_bev" / name / t
+            name = args.name or ("tc_clean" if v == "clean" else "tc_" + v.replace(":", "_s"))
+            out = Path(args.out) / name / t
             if (out / "ts.npy").exists():
                 print(f"{name}/{t}: finished, skipping", flush=True)
                 continue
             out.mkdir(parents=True, exist_ok=True)
-            ds = CamBevSet({t: tf}, [(t, i) for i in range(len(tf.ts))], degrade=None if v == "clean" else v)
+            if args.frames_from:
+                fdir = Path(args.frames_from)
+                rows = [i for i in range(len(tf.ts)) if (fdir / f"{i:06d}.png").exists()]
+            else:
+                rows = list(range(len(tf.ts)))
+            ds = CamBevSet({t: tf}, [(t, i) for i in rows], degrade=None if v == "clean" else v,
+                           frames_from=args.frames_from)
             occ = np.lib.format.open_memmap(out / "occ.npy", "w+", np.uint8, (len(tf.ts), N_AZ, 32))
             i = 0
             with torch.no_grad():
@@ -57,13 +69,17 @@ def main() -> None:
                     full = np.zeros((len(x), N_AZ, 256), dtype=bool)
                     full[:, FOV_COLS] = (z.float() > thr).cpu().numpy()
                     full[:, :, 0] = False  # range bin 0 is cleared in the GT
-                    occ[i:i + len(x)] = np.packbits(full, axis=-1)
+                    occ[rows[i:i + len(x)]] = np.packbits(full, axis=-1)
                     i += len(x)
             occ.flush()
-            json.dump({"trace": t, "variant": v, "model": args.run, "frames": len(tf.ts), "threshold": thr},
+            valid = np.zeros(len(tf.ts), dtype=bool)
+            valid[rows] = True
+            np.save(out / "valid.npy", valid)
+            json.dump({"trace": t, "variant": v, "model": args.run, "frames": len(tf.ts), "threshold": thr,
+                       "frames_from": args.frames_from, "valid_frames": len(rows)},
                       open(out / "meta.json", "w"), indent=2)
             np.save(out / "ts.npy", tf.ts)
-            print(f"{name}/{t}: {len(tf.ts)} frames", flush=True)
+            print(f"{name}/{t}: {len(rows)} frames", flush=True)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ sys.path.insert(0, str(REPO))
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from nrdk.metrics import PolarChamfer2D  # noqa: E402
+from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chunked: same values, no OOM)
 from torch.utils.data import DataLoader  # noqa: E402
 
 from camnet.data import FOV_COLS, CamBevSet, TraceFrames  # noqa: E402

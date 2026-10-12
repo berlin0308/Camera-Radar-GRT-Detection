@@ -1,0 +1,45 @@
+# Teacher v2 (P1.14 (1), 10/08): thresholds re-chosen off the test trace by detect/pick_teacher_thresholds.py
+# on outdoor/shadyside.central (voxelnext_nusc_dense, 1200 frames, every frame). Rule (pre-registered):
+# per class the lowest of [0.3, 0.4, 0.5, 0.6, 0.7] with persistence >= 0.9 and >= 20 kept boxes in the
+# eval region, both measured inside it; else the 9/29 value (configs/det_teacher.yaml), flagged.
+# Evidence per class: thresh -> (persistence in region, kept boxes in region).
+#   pedestrian: 0.3  [0.3: (0.97, 4826), 0.4: (0.99, 3247), 0.5: (0.99, 2328), 0.6: (1.00, 1667), 0.7: (1.00, 1113)]
+#   car: 0.3  [0.3: (0.99, 1512), 0.4: (1.00, 1264), 0.5: (1.00, 1069), 0.6: (1.00, 882), 0.7: (1.00, 707)]
+#   truck: 0.3  [0.3: (0.98, 105), 0.4: (0.99, 78), 0.5: (1.00, 66), 0.6: (1.00, 53), 0.7: (1.00, 23)]
+#   bicycle: 0.5  [0.3: (0.85, 108), 0.4: (0.87, 45), 0.5: (0.95, 21), 0.6: (0.88, 8), 0.7: (0.83, 6)]
+#   traffic_cone: 0.5  FLAGGED (rule not met, 9/29 value kept)  [0.3: (0.85, 546), 0.4: (0.87, 157), 0.5: (0.84, 58), 0.6: (0.87, 15), 0.7: (1.00, 3)]
+model: voxelnext
+z_shift_rule: ground -> -1.84 m (nuScenes LIDAR_TOP height); LiDAR height per trace
+  from detect/iq1m_lidar.py
+classes:
+  pedestrian:
+    thresh: 0.3
+    match_radius_m: 1.0
+  car:
+    thresh: 0.3
+    match_radius_m: 2.0
+  truck:
+    thresh: 0.3
+    match_radius_m: 2.0
+  bicycle:
+    thresh: 0.5
+    match_radius_m: 1.0
+  traffic_cone:
+    thresh: 0.5
+    match_radius_m: 1.0
+dropped:
+- barrier
+- construction_vehicle
+- trailer
+- bus
+- motorcycle
+groups:
+  vehicle:
+  - car
+  - truck
+  vru:
+  - pedestrian
+  - bicycle
+eval_region: configs/fov.yaml (+-56 deg) and range < 22.37 m
+thresholds_source: outdoor/shadyside.central voxelnext_nusc_dense (teacher v2); 9/29
+  values were chosen on outdoor/fifth (test)

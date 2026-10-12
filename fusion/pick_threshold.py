@@ -23,7 +23,7 @@ from torch.utils.data import DataLoader
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from nrdk.metrics import PolarChamfer2D  # noqa: E402
+from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chunked: same values, no OOM)
 
 from fusion.dataset import (  # noqa: E402
     FusionEvalSet, Item, TraceCache, available_scenarios, fov_columns, split_train_val)
@@ -45,6 +45,7 @@ def main() -> None:
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--write", action="store_true", help="write <run dir>/thresholds.json (used by predict)")
     p.add_argument("--dead-m", type=float, default=3.0, help="ignore scenario rows whose best Chamfer is above this")
+    p.add_argument("--shared", action="store_true", help="one threshold for every mode (D*-v2: a decision on belief must not depend on which sensors happen to be present)")
     args = p.parse_args()
 
     cfg = yaml.safe_load(open(args.config))
@@ -123,6 +124,14 @@ def main() -> None:
         chosen[mode] = min(means, key=means.get)
         print(f"{mode:4s} mean over {len(rows)} scenarios: " + "  ".join(f"{t:>4g}: {v:.3f}" for t, v in means.items())
               + f"  -> {chosen[mode]}")
+    if args.shared:
+        rows = [s[m] for s in out["scenarios"].values() for m in s]
+        rows = [r for r in rows if min(v["mean_m"] for v in r.values()) <= args.dead_m] or rows
+        means = {thr: float(np.mean([r[str(thr)]["mean_m"] for r in rows])) for thr in args.thresholds}
+        shared = min(means, key=means.get)
+        print(f"shared over {len(rows)} (scenario, mode) rows: " + "  ".join(f"{t:>4g}: {v:.3f}" for t, v in means.items())
+              + f"  -> {shared}")
+        chosen = {m: shared for m in chosen}
     out["chosen"] = chosen
     json.dump(out, open(run_dir / "threshold_val.json", "w"), indent=1)
     if args.write:

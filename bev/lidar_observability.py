@@ -23,6 +23,12 @@ projection. Output variants are named f_<variant> (filtered); rows / timestamps 
   python bev/lidar_observability.py --trace outdoor/fifth --variants clean rain:1 smoke:4 mud:2 --jobs 8
   python bev/lidar_observability.py --trace outdoor/fifth --variants clean rain:3 mud:2 --no-filter \
       --check --limit 300          # verification against the cached BEVs, writes nothing
+Variants `hsmoke:<level>` (10/08, P2.4) use the mismatched Hahner et al. fog simulator at the smoke level's alpha instead of
+augment/lidar_weather.py (augment/lidar_fog_hahner.py, CC BY-NC research code, imported only for these variants; CLAUDE.md
+rule 11), with the frame's reflectivity image (`lidar/rfl`).
+`--entropy` (10/08, B1 baseline) adds `entropy.npy` uint8 [N, 256] to finished <prefix><variant> caches: the local
+Shannon entropy (bev/entropy.py, 16 x 16 blocks, bits x 32) of the same range image that makes the BEV (after
+weather, filter and mud sector; range in 0.1 m steps, 8-bit, 0 = no return), all beams, per coarse azimuth cell.
 """
 import argparse
 import json
@@ -44,6 +50,7 @@ from ouster.sdk import client  # noqa: E402
 from augment.lidar_corrupt import sector_mask  # noqa: E402
 from augment.lidar_filter import filter_config, keep_mask  # noqa: E402
 from augment.lidar_weather import LidarWeather  # noqa: E402
+from bev.entropy import SCALE as ENT_SCALE, column_entropy  # noqa: E402
 from detect.iq1m_lidar import LidarFrames  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
@@ -102,11 +109,26 @@ class Projector:
                                     np.clip(reach / (N_RNG * self.res), 0, 1)])
 
 
-def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_filter: bool) -> np.ndarray:
-    """Staggered range image -> destaggered, degraded (+ filtered) image in mm."""
+def make_weather(variants) -> dict:
+    out = {}
+    for v in variants:
+        cond, level = v.split(":")[0], (int(v.split(":")[1]) if ":" in v else 0)
+        if cond == "hsmoke":
+            from augment.lidar_fog_hahner import HahnerFog  # noqa: PLC0415 (CC BY-NC research code, see header)
+            out[v] = HahnerFog(LidarWeather("smoke", level).alpha)
+        elif cond not in ("clean", "mud"):
+            out[v] = LidarWeather(cond, level)
+    return out
+
+
+def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_filter: bool,
+            rfl: np.ndarray | None = None) -> np.ndarray:
+    """Staggered range image (+ its reflectivity image for `needs_rfl` simulators) -> destaggered, degraded
+    (+ filtered) image in mm."""
     cond = variant.split(":")[0]
     if cond not in ("clean", "mud"):
-        img = weather[variant](img, ts)
+        w = weather[variant]
+        img = w(img, ts, rfl) if getattr(w, "needs_rfl", False) else w(img, ts)
     d = client.destagger(info, img)
     if use_filter:
         f = filter_config()
@@ -122,19 +144,26 @@ def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_f
 
 
 def run_chunk(job) -> dict:
-    trace, variants, rows, frames, lidar_ts, out_dirs, use_filter, check = job
+    trace, variants, rows, frames, lidar_ts, out_dirs, use_filter, check, entropy = job
     proj = Projector(trace)
-    weather = {v: LidarWeather(v.split(":")[0], int(v.split(":")[1])) for v in variants
-               if v.split(":")[0] not in ("clean", "mud")}
-    mm = {v: {k: np.load(Path(d) / f"{k}.npy", mmap_mode="r+") for k in ("occ", "obs", "ground")}
+    weather = make_weather(variants)
+    rfl_frames = LidarFrames(trace, with_rfl=True) if any(getattr(w, "needs_rfl", False) for w in weather.values()) else None
+    names = ("entropy.tmp",) if entropy else ("occ", "obs", "ground")
+    mm = {v: {k: np.load(Path(d) / f"{k}.npy", mmap_mode="r+") for k in names}
           for v, d in out_dirs.items()} if not check else {}
     ref = {v: np.load(DATA / "cache/lidar_bev" / variant_name(v) / trace / "occ.npy", mmap_mode="r")
            for v in variants} if check else {}
     stats = {v: {"cells": 0, "diff": 0} for v in variants}
     for row, i, ts in zip(rows, frames, lidar_ts):
         img = proj.lf.range_image(int(i))
+        rfl = np.asarray(rfl_frames.rfl.read(int(i), samples=1))[0] if rfl_frames is not None else None
         for v in variants:
-            occ, trav, ground = proj(degrade(img, float(ts), v, weather, proj.lf.meta, use_filter))
+            d_mm = degrade(img, float(ts), v, weather, proj.lf.meta, use_filter, rfl)
+            if entropy:
+                e = column_entropy(np.clip(d_mm[:, proj.az] // 100, 0, 255).astype(np.uint8))
+                mm[v]["entropy.tmp"][row] = np.clip(np.rint(e.reshape(N_AZ // CA, CA).mean(1) * ENT_SCALE), 0, 255)
+                continue
+            occ, trav, ground = proj(d_mm)
             if check:
                 want = np.unpackbits(ref[v][row], axis=-1, count=N_RNG).astype(bool)
                 stats[v]["cells"] += int(want.sum())
@@ -159,7 +188,10 @@ def main() -> None:
     p.add_argument("--check", action="store_true", help="compare the occupancy with the cached BEVs; write nothing")
     p.add_argument("--limit", type=int, help="only the first N rows (tests)")
     p.add_argument("--jobs", type=int, default=8)
+    p.add_argument("--entropy", action="store_true", help="add entropy.npy to finished caches (B1 baseline)")
     args = p.parse_args()
+    if args.entropy and (args.limit or args.check):
+        p.error("--entropy writes full-length files: no --limit / --check")
 
     src = DATA / "cache/lidar_bev/clean" / args.trace
     ts, lidar_ts = np.load(src / "ts.npy"), np.load(src / "lidar_ts.npy")
@@ -171,6 +203,15 @@ def main() -> None:
     todo, out_dirs = [], {}
     for v in args.variants:
         d = Path(args.out) / (args.prefix + variant_name(v)) / args.trace
+        if args.entropy:
+            assert (d / "meta.json").exists(), f"{d}: export the cache first"
+            if (d / "entropy.npy").exists():
+                print(f"{d}/entropy.npy: finished, skipping")
+                continue
+            todo.append(v)
+            np.lib.format.open_memmap(d / "entropy.tmp.npy", "w+", np.uint8, (n, N_AZ // CA)).flush()
+            out_dirs[v] = str(d)
+            continue
         if not args.check and (d / "meta.json").exists():
             print(f"{d}: finished, skipping")
             continue
@@ -185,9 +226,17 @@ def main() -> None:
         return
     start = time.perf_counter()
     chunks = np.array_split(np.arange(n), max(1, min(args.jobs * 4, n // 50 or 1)))
-    jobs = [(args.trace, todo, c, frames[c], lidar_ts[c], out_dirs, not args.no_filter, args.check) for c in chunks]
+    jobs = [(args.trace, todo, c, frames[c], lidar_ts[c], out_dirs, not args.no_filter, args.check, args.entropy)
+            for c in chunks]
     with Pool(args.jobs) as pool:
         results = pool.map(run_chunk, jobs)
+    if args.entropy:
+        for v, d in out_dirs.items():
+            e = np.load(Path(d) / "entropy.tmp.npy", mmap_mode="r")
+            print(f"{args.prefix}{variant_name(v)}/{args.trace}: mean entropy {e[:].mean() / ENT_SCALE:.2f} bits")
+            (Path(d) / "entropy.tmp.npy").replace(Path(d) / "entropy.npy")
+        print(f"{args.trace}: entropy of {len(todo)} variants x {n} rows in {time.perf_counter() - start:.0f}s")
+        return
     if args.check:
         for v in todo:
             cells = sum(r["stats"][v]["cells"] for r in results)

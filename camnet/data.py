@@ -66,8 +66,9 @@ class TraceFrames:
 
 class CamBevSet(Dataset):
     def __init__(self, traces: dict[str, TraceFrames], items: list[tuple[str, int]], flip: bool = False,
-                 degrade: str | None = None, clean: str = "clean") -> None:
+                 degrade: str | None = None, clean: str = "clean", frames_from: str | None = None) -> None:
         self.traces, self.items, self.flip, self.degrade, self.clean = traces, items, flip, degrade, clean
+        self.frames_from = Path(frames_from) if frames_from else None  # <dir>/<row:06d>.png pinhole frames
         k = pinhole(*PINHOLE, 113.0)
         calib = json.load(open(REPO / "configs/calibration/iq1m_camera.json"))
         self.undistort = undistort_maps(calib, k, PINHOLE)
@@ -81,6 +82,11 @@ class CamBevSet(Dataset):
 
     def pinhole_rgb(self, trace: str, row: int) -> np.ndarray:
         tf = self.traces[trace]
+        if self.frames_from is not None:  # pre-rendered pinhole frames (augment/cosmos_frames.py)
+            img = cv2.imread(str(self.frames_from / f"{row:06d}.png"))
+            if img is None or img.shape[:2] != (PINHOLE[1], PINHOLE[0]):
+                raise IOError(f"{self.frames_from}: no {PINHOLE[0]}x{PINHOLE[1]} frame for row {row}")
+            return self._degrade(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), trace, row)
         img = tf.cached("pinhole", row)
         if img is not None:
             return self._degrade(img, trace, row)
@@ -108,7 +114,7 @@ class CamBevSet(Dataset):
     def __getitem__(self, k: int):
         trace, row = self.items[k]
         tf = self.traces[trace]
-        img = None if self.degrade else tf.cached("cyl", row)
+        img = None if (self.degrade or self.frames_from is not None) else tf.cached("cyl", row)
         if img is None:
             img = cv2.remap(self.pinhole_rgb(trace, row), *self.cyl, cv2.INTER_LINEAR)
         if tf.gt is not None:

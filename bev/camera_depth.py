@@ -17,6 +17,9 @@ Output: data/cache/camera_depth/<name>/<trace>/{depth.npy (float16 [N, H, W], m,
 `augment.camera_physics.degrade` to the pinhole image before the depth model (it needs the clean
 variant's depth + ground scale of the same trace for the distance-dependent effects).
 `--valid-stride k` only computes every k-th frame (the rest stay 0 and `valid.npy` is False there).
+`--frames-from <dir>` reads pre-rendered pinhole frames `<dir>/<GT row:06d>.png` (same size / K as
+this script would render, see augment/cosmos_frames.py) instead of the AVI; only rows with a file
+are computed and marked valid, the cache keeps the full GT length so the downstream tools align.
 A finished cache is skipped; an interrupted one resumes from each worker's last checkpoint.
 """
 
@@ -36,34 +39,13 @@ from transformers import (AutoImageProcessor, AutoModelForDepthEstimation,
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-from bev.camera_geometry import nearest_camera, pinhole, undistort_maps  # noqa: E402
+from bev.camera_geometry import Frames, nearest_camera, pinhole, undistort_maps  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 MODELS = {
     "depth_pro": "apple/DepthPro-hf",
     "da2_metric_outdoor_large": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Large-hf",
     "da2_metric_outdoor_base": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Base-hf",
 }
-
-
-class Frames:
-    """Sequential MJPEG reader that skips forward (camera indices must be non-decreasing)."""
-
-    def __init__(self, path: Path) -> None:
-        self.cap = cv2.VideoCapture(str(path))
-        self.pos, self.frame = -1, None
-
-    def get(self, i: int) -> np.ndarray:
-        if i < self.pos:
-            raise ValueError("camera indices must be non-decreasing")
-        if i > self.pos + 30:  # far jump: seek (every MJPEG frame is a keyframe)
-            self.cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-            self.pos = i - 1
-        while self.pos < i:
-            ok, self.frame = self.cap.read()
-            if not ok:
-                raise IOError(f"could not read camera frame {self.pos + 1}")
-            self.pos += 1
-        return self.frame
 
 
 class Depth:
@@ -108,6 +90,8 @@ def main() -> None:
     p.add_argument("--degrade", help="condition:level, e.g. night:2 (augment/camera_physics.py)")
     p.add_argument("--clean", default="clean", help="clean variant used by --degrade (depth, scale)")
     p.add_argument("--valid-stride", type=int, default=1, help="compute every k-th frame only")
+    p.add_argument("--frames-from", help="dir of <GT row:06d>.png pinhole frames (--width x 9/16, "
+                   "--hfov); only rows with a file are computed, the AVI is not read")
     p.add_argument("--shard", type=int, help=argparse.SUPPRESS)  # internal: worker index
     args = p.parse_args()
 
@@ -144,12 +128,17 @@ def main() -> None:
              "--name", args.name or args.model, "--clean", args.clean,
              "--valid-stride", str(args.valid_stride),
              *(["--degrade", args.degrade] if args.degrade else []),
+             *(["--frames-from", args.frames_from] if args.frames_from else []),
              "--shard", str(k)], env=env, preexec_fn=lambda: os.nice(10))
             for k in range(len(args.gpus))]
         if any(wk.wait() for wk in workers):
             raise RuntimeError(f"{t}: a depth worker failed")
-        valid = np.zeros(len(ts), dtype=bool)
-        valid[::args.valid_stride] = True
+        if args.frames_from:
+            fdir = Path(args.frames_from)
+            valid = np.array([(fdir / f"{args.start + i:06d}.png").exists() for i in range(len(ts))])
+        else:
+            valid = np.zeros(len(ts), dtype=bool)
+            valid[::args.valid_stride] = True
         np.save(out / "valid.npy", valid)
         for f in out.glob("progress_*.txt"):
             f.unlink()
@@ -158,6 +147,7 @@ def main() -> None:
         json.dump({"trace": t, "model": MODELS[args.model], "frames": int(len(ts)),
                    "start": args.start, "K": k_new.tolist(), "size": [w, h],
                    "degrade": args.degrade, "valid_stride": args.valid_stride,
+                   "frames_from": args.frames_from, "valid_frames": int(valid.sum()),
                    "hfov_deg": args.hfov,
                    "depth": "z-depth along the pinhole optical axis (m), raw model scale",
                    "intrinsics": "configs/calibration/iq1m_camera.json (OpenCV fisheye)",
@@ -172,11 +162,13 @@ def run_shard(args, trace: str, cam_idx: np.ndarray, k_new: np.ndarray,
               size: tuple[int, int], out: Path) -> None:
     bounds = np.linspace(0, len(cam_idx), len(args.gpus) + 1).astype(int)
     lo, hi = bounds[args.shard], bounds[args.shard + 1]
-    calib = json.load(open(REPO / "configs/calibration/iq1m_camera.json"))
-    maps = undistort_maps(calib, k_new, size)
+    fdir = Path(args.frames_from) if args.frames_from else None
+    if fdir is None:
+        calib = json.load(open(REPO / "configs/calibration/iq1m_camera.json"))
+        maps = undistort_maps(calib, k_new, size)
+        frames = Frames(DATA / "iq1m" / trace / "camera/video.avi")
     model = Depth(args.model, torch.device(f"cuda:{args.gpus[args.shard]}"), k_new[0, 0], size)
     depth = np.load(out / "depth.npy", mmap_mode="r+")
-    frames = Frames(DATA / "iq1m" / trace / "camera/video.avi")
     degrade = None
     if args.degrade:
         from augment.camera_physics import Degrader
@@ -184,14 +176,22 @@ def run_shard(args, trace: str, cam_idx: np.ndarray, k_new: np.ndarray,
         degrade = Degrader(cond, int(level), trace, args.clean, k_new)
     rows = np.arange(lo, hi)
     rows = rows[rows % args.valid_stride == 0]
+    if fdir is not None:  # pre-rendered frames: only the rows that have one
+        rows = rows[[(fdir / f"{args.start + i:06d}.png").exists() for i in rows]]
     progress = out / f"progress_{args.shard}.txt"
     if progress.exists():  # resume: rows before this one are on disk
         rows = rows[rows >= int(progress.read_text())]
     start, total = time.perf_counter(), len(rows)
     for b0 in range(0, len(rows), args.batch):
         r = rows[b0:b0 + args.batch]
-        imgs = [cv2.cvtColor(cv2.remap(frames.get(int(cam_idx[i])), *maps, cv2.INTER_LINEAR),
-                             cv2.COLOR_BGR2RGB) for i in r]
+        if fdir is not None:
+            imgs = [cv2.cvtColor(cv2.imread(str(fdir / f"{args.start + i:06d}.png")), cv2.COLOR_BGR2RGB)
+                    for i in r]
+            if any(im.shape[:2] != (size[1], size[0]) for im in imgs):
+                raise ValueError(f"{fdir}: frames must be {size[0]}x{size[1]} pinhole images")
+        else:
+            imgs = [cv2.cvtColor(cv2.remap(frames.get(int(cam_idx[i])), *maps, cv2.INTER_LINEAR),
+                                 cv2.COLOR_BGR2RGB) for i in r]
         if degrade is not None:
             imgs = [degrade(im, int(i)) for im, i in zip(imgs, r)]
         depth[r] = model(imgs).astype(np.float16)

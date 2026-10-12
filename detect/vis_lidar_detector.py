@@ -155,8 +155,14 @@ def main() -> None:
             "support_by_class": {c: float(np.nanmean(sup[(cls == c) & np.isfinite(sup)]))
                                  for c in CLASSES if np.isfinite(sup[cls == c]).any()},
             "persistence_by_class": {c: float(np.nanmean(persist[(cls == c) & np.isfinite(persist)]))
-                                     for c in CLASSES if np.isfinite(persist[cls == c]).any()}}
+                                     for c in CLASSES if np.isfinite(persist[cls == c]).any()},
+            # the same two inside the eval region (teacher v2 rule, P1.14, 10/08)
+            "class_counts_kept_in_fov": {c: int(((cls == c) & keep & fov).sum()) for c in CLASSES},
+            "persistence_by_class_in_fov": {c: float(np.nanmean(persist[(cls == c) & fov & np.isfinite(persist)]))
+                                            for c in CLASSES if np.isfinite(persist[(cls == c) & fov]).any()}}
     json.dump(summ, open(fig_dir / "summary.json", "w"), indent=2)
+    if args.thresh is not None:
+        json.dump(summ, open(fig_dir / f"summary_t{args.thresh:g}.json", "w"), indent=2)
     print(json.dumps(summ, indent=2))
 
     # ---- summary figure
@@ -206,7 +212,7 @@ def main() -> None:
     per_frame = np.array([((frame == i) & keep & fov).sum() for i in frames])
     order = np.argsort(per_frame, kind="stable")
     picks = [int(frames[order[int(q * (len(order) - 1))]]) for q in np.linspace(0.5, 0.97, args.k)]
-    fig, ax = plt.subplots(args.k, 3, figsize=(18, 5.2 * args.k))
+    fig, ax = plt.subplots(args.k, 3, figsize=(18, 5.2 * args.k), squeeze=False)
     for r, i in enumerate(picks):
         g = gt_for(i)
         pts = lf.points(i)

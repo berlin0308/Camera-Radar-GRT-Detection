@@ -29,7 +29,7 @@ from torch.utils.data import DataLoader
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from nrdk.metrics import PolarChamfer2D  # noqa: E402
+from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chunked: same values, no OOM)
 
 from fusion.dataset import FusionEvalSet, Item, TraceCache, available_scenarios, fov_columns, split_train_val  # noqa: E402
 from fusion.model import GatedFusion, build  # noqa: E402

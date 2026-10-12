@@ -31,7 +31,9 @@ def main() -> None:
     new, ref = load(args.run), load(args.ref)
     single = json.load(open(DATA / "results/sweep" / f"single_{args.trace.replace('/', '_')}.json"))
     m = lambda d, k: d[k]["mean_m"]  # noqa: E731
-    w = lambda k: new[k]["traces"][args.trace].get("weights_R_L_C")  # noqa: E731
+    traces = new["clean/CLR"]["traces"]
+    tr = args.trace if args.trace in traces else next(iter(traces))  # fold-level --trace (ptbreeze): weights of its first trace
+    w = lambda k: new[k]["traces"][tr].get("weights_R_L_C")  # noqa: E731
     radar = single["R/t_clean"]["mean_m"]
     lines = [f"# Availability criteria, run `{args.run}` (reference `{args.ref}`), fold `{args.fold}`\n",
              "| # | criterion | value | limit | reference run | pass |", "|---|---|---|---|---|---|"]

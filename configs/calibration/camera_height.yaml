@@ -7,6 +7,8 @@ lidar_height_m:
   handheld: 1.00  # outdoor, 19 train traces, per-trace medians 0.93-1.13 (test traces 1.09-1.17)
   bike: 1.12      # bike, 16 train traces, 1.07-1.16 (test traces 1.10-1.15)
   # own capture: measure the rig with a tape (or run bev/lidar_ground_height.py on it)
+  realworld: null  # red-rover rig day (week of 10/19): the taped LiDAR height goes here; unset until measured
 split_platform:
   outdoor: handheld
   bike: bike
+  realworld: realworld

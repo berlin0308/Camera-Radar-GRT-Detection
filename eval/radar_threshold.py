@@ -25,7 +25,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from nrdk.metrics import PolarChamfer2D  # noqa: E402
+from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chunked: same values, no OOM)
 
 from fusion.dataset import N_RNG, Item, TraceCache, fov_columns, split_train_val  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
@@ -72,13 +72,14 @@ def cmd_pick(args) -> None:
     out["chosen"], out["chosen_over"] = min(means, key=means.get), sorted(alive)
     print(f"mean over {sorted(alive)}: " + "  ".join(f"{t:g}: {m:.3f}" for t, m in means.items())
           + f"  -> prob > {out['chosen']}")
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    json.dump(out, open(OUT, "w"), indent=1)
-    print("->", OUT)
+    out_path = Path(args.out) if args.out else OUT
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    json.dump(out, open(out_path, "w"), indent=1)
+    print("->", out_path)
 
 
 def cmd_export(args) -> None:
-    thr = args.threshold if args.threshold is not None else json.load(open(OUT))["chosen"]
+    thr = args.threshold if args.threshold is not None else json.load(open(args.json or OUT))["chosen"]
     q = int(round(thr * 255))  # prob.npy is uint8 = round(prob * 255)
     root = DATA / "cache/radar_bev"
     for d in sorted(root.iterdir()):
@@ -112,10 +113,12 @@ def main() -> None:
     a.add_argument("--val-frames", type=int, default=1000)
     a.add_argument("--device", default="cuda:0")
     a.add_argument("--dead-m", type=float, default=3.0, help="ignore variants whose best Chamfer is above this")
+    a.add_argument("--out", help="output json (default results/sweep/radar_threshold.json; other folds: _<fold>.json)")
     a.set_defaults(fn=cmd_pick)
     e = sub.add_parser("export")
     e.add_argument("--trace", default="outdoor/fifth")
     e.add_argument("--threshold", type=float, help="override the chosen probability threshold")
+    e.add_argument("--json", help="threshold json to read `chosen` from (default results/sweep/radar_threshold.json)")
     e.set_defaults(fn=cmd_export)
     args = p.parse_args()
     args.fn(args)

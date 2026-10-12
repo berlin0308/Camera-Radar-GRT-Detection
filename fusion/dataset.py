@@ -18,6 +18,10 @@ measurement, not learned (an empty LiDAR cell and an unobserved one look the sam
   14-15 radar proxy       per frame: share of FOV cells with prob > 0.5, mean prob (x RADAR_GAIN)
   16 range coordinate     0 at the sensor .. 1 at 22.4 m
 A sensor that is absent or dropped has its availability channels at 0.
+`inputs: entropy` (2026-10-08, baseline B1 = Seeing Through Fog) adds each sensor's measurement entropy instead:
+  7  lidar entropy        per azimuth: local entropy of the range image (bev/lidar_observability.py --entropy)
+  8  camera entropy       per azimuth: local entropy of the camera image (bev/camera_quality.py --entropy)
+  (radar: computed in the model from channel 0, fusion/model.py::EntropyFusion), 0 when the sensor is absent / dropped.
 Target: clean LiDAR GT occupancy (bool [1024, 256]).
 
 All caches are frame-aligned with GRT's test dataloader (same radar timestamps); this is checked.
@@ -32,13 +36,17 @@ import yaml
 from torch.utils.data import Dataset
 
 from augment.lidar_corrupt import sector_mask
+from eval.availability import far_reach_adj, u_camera, u_lidar
 
 N_AZ, N_RNG = 1024, 256
 MODALITIES = ("radar", "lidar", "camera")
 CACHE_DIR = {"radar": "radar_bev", "lidar": "lidar_bev", "camera": "camera_bev"}
-N_INPUTS = {"base": 7, "availability": 17}
+N_INPUTS = {"base": 7, "availability": 17, "entropy": 9, "physics": 19, "physics_p10": 19, "physics_v2": 19}
+# `physics` (Phase 1b, 10/09) = availability + the measured per-sensor availability of eval/availability.py as two
+# per-column channels: [17] u_L = min(obs / clean, far-reach / clean), [18] u_C = min(brightness, contrast_far) / clean
 # channels of each sensor: 0 = its map, the rest = its availability evidence (mixed / dropped together)
-SENSOR_CHANNELS = {"radar": [0, 14, 15], "lidar": [1, 7, 8, 9, 10], "camera": [2, 11, 12, 13]}
+SENSOR_CHANNELS = {"radar": [0, 14, 15], "lidar": [1, 7, 8, 9, 10, 17], "camera": [2, 11, 12, 13, 18]}
+ENTROPY_CHANNELS = {"radar": [0], "lidar": [1, 7], "camera": [2, 8]}
 RADAR_GAIN = 20.0
 _MUD_DEG = yaml.safe_load(open(Path(__file__).resolve().parents[1] / "configs/degradation.yaml"))["lidar"]["mud"]["sector_deg"]
 
@@ -55,6 +63,10 @@ def to_uint8(x: np.ndarray) -> torch.Tensor:
 
 
 AUX_FILES = {"lidar": ("obs", "ground"), "camera": ("quality",)}
+AUX_BY_INPUTS = {"availability": AUX_FILES, "entropy": {"lidar": ("entropy",), "camera": ("entropy",)},
+                 "physics": {"lidar": ("obs", "ground", "clutter"), "camera": ("quality",)}}
+AUX_BY_INPUTS["physics_p10"] = AUX_BY_INPUTS["physics"]  # same files, u scaled by clean p10 (eval/availability.py)
+AUX_BY_INPUTS["physics_v2"] = AUX_BY_INPUTS["physics"]   # D*-v2: x[17] = reach term only (far_reach_adj), obs in-model
 
 
 class TraceCache:
@@ -81,9 +93,9 @@ class TraceCache:
         d = self.cache / CACHE_DIR[modality] / variant / self.trace
         return (d / "prob.npy").exists() or (d / "occ.npy").exists()
 
-    def has_aux(self, modality: str, variant: str) -> bool:
+    def has_aux(self, modality: str, variant: str, inputs: str = "availability") -> bool:
         d = self.cache / CACHE_DIR[modality] / variant / self.trace
-        return all((d / f"{f}.npy").exists() for f in AUX_FILES.get(modality, ()))
+        return all((d / f"{f}.npy").exists() for f in AUX_BY_INPUTS[inputs].get(modality, ()))
 
     def _array(self, modality: str, variant: str) -> tuple[str, np.ndarray]:
         key = (modality, variant)
@@ -98,11 +110,11 @@ class TraceCache:
             self._arrays[key] = (kind, np.load(d / f"{kind}.npy", mmap_mode="r"))
         return self._arrays[key]
 
-    def _aux_arrays(self, modality: str, variant: str) -> tuple[np.ndarray, ...]:
-        key = (modality, variant)
+    def _aux_arrays(self, modality: str, variant: str, inputs: str = "availability") -> tuple[np.ndarray, ...]:
+        key = (modality, variant, inputs)
         if key not in self._aux:
             d = self.cache / CACHE_DIR[modality] / variant / self.trace
-            self._aux[key] = tuple(np.load(d / f"{f}.npy", mmap_mode="r") for f in AUX_FILES[modality])
+            self._aux[key] = tuple(np.load(d / f"{f}.npy", mmap_mode="r") for f in AUX_BY_INPUTS[inputs][modality])
         return self._aux[key]
 
     def read(self, modality: str, variant: str, i: int) -> np.ndarray:
@@ -111,10 +123,10 @@ class TraceCache:
             return np.asarray(arr[i], dtype=np.float32) / 255.0
         return np.unpackbits(np.asarray(arr[i]), axis=-1, count=N_RNG).astype(np.float32)
 
-    def aux(self, modality: str, variant: str, i: int) -> tuple[np.ndarray, ...]:
+    def aux(self, modality: str, variant: str, i: int, inputs: str = "availability") -> tuple[np.ndarray, ...]:
         """Raw uint8 availability arrays of frame i (lidar: obs [256, 64], ground [3, 256];
-        camera: quality [3, 256])."""
-        return tuple(np.asarray(a[i]) for a in self._aux_arrays(modality, variant))
+        camera: quality [3, 256]; with inputs "entropy": entropy [256])."""
+        return tuple(np.asarray(a[i]) for a in self._aux_arrays(modality, variant, inputs))
 
     def target(self, i: int) -> np.ndarray:
         return np.unpackbits(np.asarray(self.gt[i]), axis=-1, count=N_RNG).astype(bool)
@@ -138,8 +150,8 @@ def available_scenarios(caches: dict[str, TraceCache], scenarios: dict, inputs: 
         for m in MODALITIES:
             variant = spec[m]
             present = all(c.has(m, variant) for c in caches.values())
-            if present and inputs == "availability" and variant != "full_dropout":
-                present = all(c.has_aux(m, variant) for c in caches.values())
+            if present and inputs in AUX_BY_INPUTS and variant != "full_dropout":
+                present = all(c.has_aux(m, variant, inputs) for c in caches.values())
             if present:
                 resolved[m] = variant
             elif m == "camera" and variant == "clean":
@@ -148,7 +160,7 @@ def available_scenarios(caches: dict[str, TraceCache], scenarios: dict, inputs: 
                 ok = False
         mix = spec.get("mix")
         if mix:
-            ok = ok and all(c.has(m, v) and (inputs != "availability" or c.has_aux(m, v))
+            ok = ok and all(c.has(m, v) and (inputs not in AUX_BY_INPUTS or c.has_aux(m, v, inputs))
                             for m, v in mix.items() if m in MODALITIES for c in caches.values())
             resolved["mix"] = dict(mix)
         if ok:
@@ -170,7 +182,8 @@ def region_of(spec: dict, t: float) -> np.ndarray:
 
 def _one_input(cache, i: int, spec: dict, fov: np.ndarray, drop: frozenset, inputs: str) -> np.ndarray:
     x = np.zeros((N_INPUTS[inputs], N_AZ, N_RNG), dtype=np.float32)
-    avail = inputs == "availability"
+    avail = inputs in ("availability", "physics", "physics_p10", "physics_v2")
+    scale = "p10" if inputs in ("physics_p10", "physics_v2") else "median"
     for c, m in enumerate(MODALITIES):
         if spec[m] is None or m in drop or not cache.valid(m, spec[m], i):
             continue
@@ -179,14 +192,23 @@ def _one_input(cache, i: int, spec: dict, fov: np.ndarray, drop: frozenset, inpu
         # reported as absent, as a real system would detect a dead / blocked sensor. Without
         # this, "present but empty" LiDAR dragged fusion 24% below radar-only (pilot, fifth).
         x[3 + c] = 0.0 if (m == "lidar" and not x[c].any()) else 1.0
+        if inputs == "entropy" and m != "radar" and x[3 + c, 0, 0] == 1.0:
+            x[6 + c] = (np.repeat(cache.aux(m, spec[m], i, inputs)[0], 4) / 255.0)[:, None]
         if not avail or x[3 + c, 0, 0] == 0.0:
             continue
         if m == "lidar":
-            obs, ground = cache.aux(m, spec[m], i)
+            obs, ground, *clutter = cache.aux(m, spec[m], i, inputs)
             x[7] = np.repeat(np.repeat(obs, 4, axis=0), 4, axis=1) / 255.0
             x[8:11] = (np.repeat(ground, 4, axis=1) / 255.0)[:, :, None]
+            if clutter and inputs == "physics_v2":
+                x[17] = far_reach_adj(obs[None], clutter[0][None], scale)[0]
+            elif clutter:
+                x[17] = np.repeat(u_lidar(obs[None], clutter[0][None], scale)[0], 4)[:, None]
         elif m == "camera":
-            x[11:14] = (np.repeat(cache.aux(m, spec[m], i)[0], 4, axis=1) / 255.0)[:, :, None]
+            quality = cache.aux(m, spec[m], i, inputs)[0]
+            x[11:14] = (np.repeat(quality, 4, axis=1) / 255.0)[:, :, None]
+            if inputs.startswith("physics"):
+                x[18] = np.repeat(u_camera(quality[None], scale)[0], 4)[:, None]
         else:
             inside = x[0][fov]
             x[14] = min(1.0, RADAR_GAIN * float((inside > 0.5).mean()))
@@ -199,8 +221,9 @@ def _one_input(cache, i: int, spec: dict, fov: np.ndarray, drop: frozenset, inpu
 
 def mix_azimuth(x: np.ndarray, other: np.ndarray, columns: np.ndarray, sensors=("lidar", "camera")) -> np.ndarray:
     """Inside `columns` take the sensors' maps, present flags and availability channels from `other`."""
+    channels = ENTROPY_CHANNELS if len(x) == N_INPUTS["entropy"] else SENSOR_CHANNELS
     for m in sensors:
-        ch = [c for c in SENSOR_CHANNELS[m] if c < len(x)] + [3 + MODALITIES.index(m)]
+        ch = [c for c in channels[m] if c < len(x)] + [3 + MODALITIES.index(m)]
         x[np.ix_(ch, np.flatnonzero(columns))] = other[np.ix_(ch, np.flatnonzero(columns))]
     return x
 
@@ -239,7 +262,7 @@ class MemoryCache:
         for k, it in enumerate(items):
             by_trace.setdefault(it.trace, []).append(k)
         need = sum(n * (N_AZ * N_RNG if m == "radar" else N_AZ * N_RNG // 8) for m, _ in variants) / 2**30
-        with_aux = [key for key in variants if inputs == "availability" and key[0] in AUX_FILES
+        with_aux = [key for key in variants if inputs in AUX_BY_INPUTS and key[0] in AUX_BY_INPUTS[inputs]
                     and key[1] != "full_dropout"]
         need += len(with_aux) * n * 20e3 / 2**30
         if need > self.MAX_GIB:
@@ -264,7 +287,7 @@ class MemoryCache:
                 self.arrays[key][1][ks] = arr[rows]
                 self.valids[key][ks] = [caches[t].valid(*key, int(r)) for r in rows]
                 if key in with_aux:
-                    src = caches[t]._aux_arrays(*key)
+                    src = caches[t]._aux_arrays(*key, inputs)
                     if key not in self.auxs:
                         self.auxs[key] = [np.empty((n,) + a.shape[1:], dtype=np.uint8) for a in src]
                     for dst, a in zip(self.auxs[key], src):
@@ -281,8 +304,8 @@ class MemoryCache:
             return arr[k].astype(np.float32) / 255.0
         return np.unpackbits(arr[k], axis=-1, count=N_RNG).astype(np.float32)
 
-    def aux(self, modality: str, variant: str, k: int) -> tuple[np.ndarray, ...]:
-        return tuple(a[k] for a in self.auxs[(modality, variant)])
+    def aux(self, modality: str, variant: str, k: int, inputs: str | None = None) -> tuple[np.ndarray, ...]:
+        return tuple(a[k] for a in self.auxs[(modality, variant)])  # one input layout per MemoryCache
 
     def target(self, k: int) -> np.ndarray:
         return np.unpackbits(self.gt[k], axis=-1, count=N_RNG).astype(bool)
