@@ -37,7 +37,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from eval.availability import OBS10  # noqa: E402
-from iq1m_paths import DATA  # noqa: E402
+from iq1m_paths import CACHE, DATA  # noqa: E402
 
 EPS = 1e-6
 # Blocked-radar switch (10/12, grids v1-v3): a radome-blocked radar (mud S3 / S4) reports a probability map whose maximum
@@ -64,10 +64,12 @@ def dempster(masses: list[tuple[torch.Tensor, torch.Tensor]]) -> tuple[torch.Ten
 class EvidentialFusion(nn.Module):
     def __init__(self, in_channels: int = 19, radar_tau: float = 0.0137, b_lidar: float = 1.0, b_camera: float = 1.0,
                  c_camera: float = 0.5, c_shadow: float = 0.0, c_radar: float = 1.0, er: bool = False,
-                 occ_floor: float = 0.0, layout: str = "physics_p10") -> None:
+                 occ_floor: float = 0.0, layout: str = "physics_p10", use_cell: bool = False, alive_switch: bool = True) -> None:
         super().__init__()
-        assert in_channels == 19 and layout in ("physics_p10", "physics_v2"), "D* needs `physics_p10` or `physics_v2`"
-        self.v2 = layout == "physics_v2"
+        assert in_channels == 19 and layout in ("physics_p10", "physics_v2", "physics_v3"), "D* needs a physics_* layout"
+        self.v2 = layout in ("physics_v2", "physics_v3")
+        self.v3 = layout == "physics_v3"            # radar credibility from x[14] (frame) and x[15] (per cell)
+        self.use_cell, self.alive_switch = use_cell, alive_switch
         self.register_buffer("occ_floor", torch.tensor(occ_floor))
         self.radar_offset = float(torch.logit(torch.tensor(radar_tau)))
         self.register_buffer("b", torch.tensor([1.0, b_lidar, b_camera]))
@@ -82,7 +84,12 @@ class EvidentialFusion(nn.Module):
         fov = x[:, 6] > 0.5
         s = torch.sigmoid(torch.logit(x[:, 0].clamp(1 / 510, 1 - 1 / 510)) - self.radar_offset)
         p_max = torch.where(fov, x[:, 0], torch.zeros_like(x[:, 0])).amax((1, 2), keepdim=True)
-        u_r = present[:, 0].float() * self.b[0] * (p_max >= P_ALIVE).float()      # radome-blocked radar -> unknown
+        alive = (p_max >= P_ALIVE).float() if self.alive_switch else torch.ones_like(p_max)
+        u_r = present[:, 0].float() * self.b[0] * alive                            # radome-blocked radar -> unknown
+        if self.v3:                                   # D*-v3: measured radar credibility (ego-speed x cube entropy, per cell)
+            u_r = u_r * x[:, 14]
+            if self.use_cell:
+                u_r = u_r * x[:, 15]
         occ_l, obs = x[:, 1] > 0.5, x[:, 7] > 0
         if self.v2:
             # D*-v2 (10/12): a LiDAR *return* is evidence of occupancy wherever the column is observed (dropout leaves the
@@ -115,6 +122,10 @@ GRID = {"b_camera": (0.6, 0.8), "c_camera": (1.0,), "c_shadow": (1.0,), "c_radar
 # D*-v2 grid (10/12): the LiDAR asymmetry (occ_floor), the ER conflict discount and the LiDAR credibility; the rest from v4
 GRID_V2 = {"b_lidar": (0.8, 1.0), "b_camera": (0.8,), "c_camera": (1.0,), "c_shadow": (1.0,), "c_radar": (1.0,),
            "occ_floor": (0.0, 0.5, 1.0), "er": (False, True)}
+# D*-v3 grid (10/13): v2's winner (b_L 1, occ_floor 1, no ER) + the radar credibility: frame term always on, per-cell term
+# and the old P_ALIVE switch as options; b_C re-checked
+GRID_V3 = {"b_lidar": (1.0,), "b_camera": (0.6, 0.8), "c_camera": (1.0,), "c_shadow": (1.0,), "c_radar": (1.0,),
+           "occ_floor": (1.0,), "er": (False,), "use_cell": (False, True), "alive_switch": (False, True)}
 PICK_SCENARIOS = ["clean", "night_s3", "smoke_s2", "smoke_s3", "rain_s3", "snow_s3", "mud_s3", "lsector_s3", "lidar_dropout"]
 
 
@@ -133,9 +144,9 @@ def pick(args) -> None:
     fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
     device = torch.device(args.device)
     train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
-    caches = {t: TraceCache(DATA / "cache", t) for t in train_traces}
+    caches = {t: TraceCache(CACHE, t) for t in train_traces}
     layout = cfg.get("inputs", "physics_p10")
-    grid = GRID_V2 if layout == "physics_v2" else GRID
+    grid = GRID_V3 if layout == "physics_v3" else GRID_V2 if layout == "physics_v2" else GRID
     scenarios = {k: v for k, v in available_scenarios(caches, cfg["scenarios"], layout).items() if k in PICK_SCENARIOS}
     res = {t: json.load(open(DATA / "iq1m" / t / "radar/radar.json"))["range_resolution"] for t in train_traces}
     val_items = []

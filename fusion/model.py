@@ -294,8 +294,8 @@ class RafFusion(nn.Module):
 # radar / lidar / camera expert input channels per input layout (fusion/dataset.py)
 EXPERT_INPUTS = {"base": [[0, 6], [1, 6], [2, 6]],
                  "availability": [[0, 6, 14, 15, 16], [1, 6, 7, 8, 9, 10, 16], [2, 6, 11, 12, 13, 16]]}
-EXPERT_INPUTS["physics"] = EXPERT_INPUTS["physics_p10"] = EXPERT_INPUTS["physics_v2"] = EXPERT_INPUTS["availability"]  # u_m steer the attenuation only
-N_INPUTS = {"base": 7, "availability": 17, "entropy": 9, "physics": 19, "physics_p10": 19, "physics_v2": 19}
+EXPERT_INPUTS["physics"] = EXPERT_INPUTS["physics_p10"] = EXPERT_INPUTS["physics_v2"] = EXPERT_INPUTS["physics_v3"] = EXPERT_INPUTS["availability"]  # u_m steer the attenuation only
+N_INPUTS = {"base": 7, "availability": 17, "entropy": 9, "physics": 19, "physics_p10": 19, "physics_v2": 19, "physics_v3": 19}
 
 
 def build(cfg: dict, inputs: str = "base") -> nn.Module:

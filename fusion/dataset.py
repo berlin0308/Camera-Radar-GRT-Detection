@@ -30,18 +30,19 @@ All caches are frame-aligned with GRT's test dataloader (same radar timestamps);
 from dataclasses import dataclass
 from pathlib import Path
 
+import json
 import numpy as np
 import torch
 import yaml
 from torch.utils.data import Dataset
 
 from augment.lidar_corrupt import sector_mask
-from eval.availability import far_reach_adj, u_camera, u_lidar
+from eval.availability import far_reach_adj, u_camera, u_lidar, u_radar_cell, u_radar_frame
 
 N_AZ, N_RNG = 1024, 256
 MODALITIES = ("radar", "lidar", "camera")
 CACHE_DIR = {"radar": "radar_bev", "lidar": "lidar_bev", "camera": "camera_bev"}
-N_INPUTS = {"base": 7, "availability": 17, "entropy": 9, "physics": 19, "physics_p10": 19, "physics_v2": 19}
+N_INPUTS = {"base": 7, "availability": 17, "entropy": 9, "physics": 19, "physics_p10": 19, "physics_v2": 19, "physics_v3": 19}
 # `physics` (Phase 1b, 10/09) = availability + the measured per-sensor availability of eval/availability.py as two
 # per-column channels: [17] u_L = min(obs / clean, far-reach / clean), [18] u_C = min(brightness, contrast_far) / clean
 # channels of each sensor: 0 = its map, the rest = its availability evidence (mixed / dropped together)
@@ -58,8 +59,11 @@ def fov_columns(az_min: float, az_max: float) -> np.ndarray:
 
 def to_uint8(x: np.ndarray) -> torch.Tensor:
     """Inputs travel to the GPU as uint8 (x * 255; exact for prob maps and 0/1 planes), 4x less
-    host→device traffic than float32. Undo with `x.float() / 255` on the GPU (`fusion.train`)."""
-    return torch.from_numpy(np.rint(x * 255.0).astype(np.uint8))
+    host→device traffic than float32. Undo with `x.float() / 255` on the GPU (`fusion.train`).
+    Scales x in place (callers pass a fresh buffer): half the time of the copying form, same bytes (lever F, 10/14)."""
+    np.multiply(x, 255.0, out=x)
+    np.rint(x, out=x)
+    return torch.from_numpy(x.astype(np.uint8))
 
 
 AUX_FILES = {"lidar": ("obs", "ground"), "camera": ("quality",)}
@@ -67,6 +71,8 @@ AUX_BY_INPUTS = {"availability": AUX_FILES, "entropy": {"lidar": ("entropy",), "
                  "physics": {"lidar": ("obs", "ground", "clutter"), "camera": ("quality",)}}
 AUX_BY_INPUTS["physics_p10"] = AUX_BY_INPUTS["physics"]  # same files, u scaled by clean p10 (eval/availability.py)
 AUX_BY_INPUTS["physics_v2"] = AUX_BY_INPUTS["physics"]   # D*-v2: x[17] = reach term only (far_reach_adj), obs in-model
+# D*-v3: + radar availability from the model's own input cube and the ego-speed: x[14] = frame term, x[15] = per-cell term
+AUX_BY_INPUTS["physics_v3"] = {**AUX_BY_INPUTS["physics"], "radar": ("cube_stats", "cube_frame")}
 
 
 class TraceCache:
@@ -81,6 +87,9 @@ class TraceCache:
         self._arrays: dict[tuple[str, str], tuple[str, np.ndarray]] = {}
         self._valid: dict[tuple[str, str], np.ndarray | None] = {}
         self._aux: dict[tuple[str, str], tuple[np.ndarray, ...]] = {}
+        sp = cache / "radar_bev/clean" / trace / "speed.npy"           # D*-v3: SLAM ego-speed per frame + the chirp's v_max
+        self.speed = np.load(sp) if sp.exists() else None
+        self.v_max = json.load(open(sp.with_name("speed_meta.json")))["v_max"] if sp.exists() else None
 
     def valid(self, modality: str, variant: str, i: int) -> bool:
         key = (modality, variant)
@@ -182,8 +191,8 @@ def region_of(spec: dict, t: float) -> np.ndarray:
 
 def _one_input(cache, i: int, spec: dict, fov: np.ndarray, drop: frozenset, inputs: str) -> np.ndarray:
     x = np.zeros((N_INPUTS[inputs], N_AZ, N_RNG), dtype=np.float32)
-    avail = inputs in ("availability", "physics", "physics_p10", "physics_v2")
-    scale = "p10" if inputs in ("physics_p10", "physics_v2") else "median"
+    avail = inputs in ("availability", "physics", "physics_p10", "physics_v2", "physics_v3")
+    scale = "p10" if inputs in ("physics_p10", "physics_v2", "physics_v3") else "median"
     for c, m in enumerate(MODALITIES):
         if spec[m] is None or m in drop or not cache.valid(m, spec[m], i):
             continue
@@ -200,7 +209,7 @@ def _one_input(cache, i: int, spec: dict, fov: np.ndarray, drop: frozenset, inpu
             obs, ground, *clutter = cache.aux(m, spec[m], i, inputs)
             x[7] = np.repeat(np.repeat(obs, 4, axis=0), 4, axis=1) / 255.0
             x[8:11] = (np.repeat(ground, 4, axis=1) / 255.0)[:, :, None]
-            if clutter and inputs == "physics_v2":
+            if clutter and inputs in ("physics_v2", "physics_v3"):
                 x[17] = far_reach_adj(obs[None], clutter[0][None], scale)[0]
             elif clutter:
                 x[17] = np.repeat(u_lidar(obs[None], clutter[0][None], scale)[0], 4)[:, None]
@@ -209,6 +218,10 @@ def _one_input(cache, i: int, spec: dict, fov: np.ndarray, drop: frozenset, inpu
             x[11:14] = (np.repeat(quality, 4, axis=1) / 255.0)[:, :, None]
             if inputs.startswith("physics"):
                 x[18] = np.repeat(u_camera(quality[None], scale)[0], 4)[:, None]
+        elif inputs == "physics_v3":
+            cube_stats, cube_frame = cache.aux(m, spec[m], i, inputs)
+            x[14] = u_radar_frame(float(cache.speed[i]), cache.v_max, float(cube_frame[2]))
+            x[15] = np.repeat(u_radar_cell(np.asarray(cube_stats[1])), N_AZ // 8, axis=0)
         else:
             inside = x[0][fov]
             x[14] = min(1.0, RADAR_GAIN * float((inside > 0.5).mean()))

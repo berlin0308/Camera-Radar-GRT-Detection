@@ -41,7 +41,7 @@ from fusion.dataset import (  # noqa: E402
     fov_columns, split_train_val)
 from fusion.model import GatedFusion, build  # noqa: E402
 
-from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
+from iq1m_paths import CACHE, DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 
 
 def objective_loss(objective, logits, target, weight=None):
@@ -138,7 +138,7 @@ def main() -> None:
     val_frames = args.val_frames or tcfg["val_frames"]
     torch.manual_seed(tcfg["seed"])
     device = torch.device(args.device)
-    cache_root = Path(cfg["cache"]) if cfg.get("cache") else DATA / "cache"
+    cache_root = Path(cfg["cache"]) if cfg.get("cache") else CACHE
     fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
 
     locations = folds["locations"]
@@ -340,7 +340,7 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                 np.save(out / "ts.npy", caches[t].ts[:n])
                 # score with the shared eval code (same FOV mask as R / L)
                 pred = Source(f"bev:{DATA / 'cache/fusion_bev' / args.run / scen / mode}", t)
-                gt = Source(f"bev:{DATA / 'cache/lidar_bev/clean'}", t)
+                gt = Source(f"bev:{CACHE / 'lidar_bev/clean'}", t)
                 gt.ts = gt.ts[:n]
                 bins = chamfer(pred, gt, fov, str(device), 64)
                 res = json.load(open(DATA / "iq1m" / t / "radar/radar.json"))["range_resolution"]

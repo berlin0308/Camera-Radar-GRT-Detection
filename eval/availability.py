@@ -23,7 +23,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bev.lidar_clutter import far_frac  # noqa: E402
-from iq1m_paths import DATA  # noqa: E402
+from iq1m_paths import CACHE, DATA  # noqa: E402
 
 B0, CF0, OBS0 = 80.7, 146.0, 0.129          # clean validation medians (training traces, FOV columns), 10/09
 # scale "p10" (10/09 night, after pp_att_phys): per-column clean validation 10th percentiles, so that a clean sensor
@@ -55,7 +55,26 @@ def u_lidar(obs: np.ndarray, clutter: np.ndarray, scale: str = "median") -> np.n
 
 
 def _dir(sensor: str, variant: str, trace: str) -> Path:
-    return DATA / "cache" / ("camera_bev" if sensor == "C" else "lidar_bev") / variant / trace
+    return CACHE / ("camera_bev" if sensor == "C" else "lidar_bev") / variant / trace
+
+
+# Radar availability (D*-v3, 10/13; bev/radar_cube_stats.py, bev/ego_speed_cache.py). Frame term = speed ramp x entropy
+# term; both constants are not fitted on test data: SPEED_RAMP = 0.2 x v_max is where GRT Fig. 20 (bike chirp) and our
+# fifth curve both flatten; H_OK = clean p90 of the frame-mean Doppler entropy on the training traces' clean cubes
+# (set from --stats; 0.90 until measured), H = 1 is a pure-noise cube (mud S3 reads 0.98).
+SPEED_RAMP, SPEED_FLOOR, H_OK = 0.2, 0.0, 0.892
+
+
+def u_radar_frame(speed: float, v_max: float, entropy: float) -> float:
+    """Per-frame radar credibility in [0, 1] from ego-speed / max Doppler and the cube's mean Doppler entropy."""
+    f = max(SPEED_FLOOR, min(1.0, speed / (SPEED_RAMP * v_max)))
+    g = max(0.0, min(1.0, (1.0 - entropy) / (1.0 - H_OK)))
+    return float(f * g)
+
+
+def u_radar_cell(entropy_cell: np.ndarray) -> np.ndarray:
+    """[8, 256] per-cell Doppler entropy -> [8, 256] credibility (1 = coherent return, 0 = noise-like)."""
+    return np.clip((1.0 - entropy_cell.astype(np.float32)) / (1.0 - H_OK), 0, 1)
 
 
 def far_reach_adj(obs: np.ndarray, clutter: np.ndarray, scale: str = "p10") -> np.ndarray:
@@ -81,7 +100,7 @@ def load_u(sensor: str, variant: str, trace: str, rows=slice(None)) -> np.ndarra
 def frame_u(sensor: str, variant: str, trace: str, rows=slice(None)) -> np.ndarray:
     """[n]: frame-level availability = the per-column u averaged over the FOV (an absent sensor = 0)."""
     if variant == "full_dropout":
-        return np.zeros(len(np.load(DATA / "cache/lidar_bev/clean" / trace / "ts.npy")[rows]))
+        return np.zeros(len(np.load(CACHE / "lidar_bev/clean" / trace / "ts.npy")[rows]))
     u = load_u(sensor, variant, trace, rows)
     assert u is not None, f"{sensor} {variant} {trace}: availability cache missing"
     return u[:, FOV].mean(-1)
