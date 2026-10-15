@@ -19,7 +19,8 @@ from iq1m_paths import DATA  # noqa: E402
 
 FOLDS = {"fifth": ("t2s_fifth", "avail_resid_g1", ["outdoor/fifth"]),
          "ptbreeze": ("t2s_ptbreeze", "pp_g1_ptb", ["bike/ptbreeze.back", "bike/ptbreeze.out"]),
-         "shadyside.central": ("t2s_central", "pp_g1_cen", ["outdoor/shadyside.central"])}
+         "shadyside.central": ("t2s_central", "pp_g1_cen", ["outdoor/shadyside.central"]),
+         "shadyside.central, R1 anchored threshold": ("t2s_central_r1", "pp_g1_cen", ["outdoor/shadyside.central"])}
 ROWS16 = ["clean"] + [f"{c}_s{l}" for c in ("night", "rain", "snow", "smoke", "mud") for l in (1, 2, 3)]
 ROWS21 = ["clean"] + [f"{c}_s{l}" for c in ("night", "rain", "snow", "smoke", "mud") for l in (1, 2, 3, 4)]
 C = DATA / "results/chamfer"

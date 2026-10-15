@@ -117,6 +117,13 @@ S3 −0.13 / −0.48 / +0.05 and under rain / mud S3 −0.19 to −0.65 (resolve
 operating point (the camera-absent path is +0.049 worse than radar at its own threshold), not the fusion. This is the
 method candidate for Gate 2 on the C+R side.
 
+**Threshold rule (10/16, pre-registered).** Anchoring the adapter's threshold to GRT radar's own operating point (on
+validation rows from other locations, the camera-absent output keeps as many cells as the radar) leaves fifth and
+ptbreeze unchanged (−4.5) and moves central from −5.0 to −4.5. Final three-fold table, 16-row mean vs g1: **0.569 vs
+0.649, 0.876 vs 1.108, 0.387 vs 0.413** (better on every fold); claim 1 13 / 15 / 13 (g1 13 / 11 / 15); night-S3 regret
+vs radar +0.008 / +0.016 / +0.009. A per-frame occupancy rule was tested in the same diagnostic and rejected (fifth
+clean +0.013).
+
 ## 6. The night camera is not blind
 
 Camera-only Chamfer at night S3 on fifth: 1.628 m, vs a constant prior map (mean training occupancy) 3.771 m and an
