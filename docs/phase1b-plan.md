@@ -106,6 +106,18 @@ Po-Lin's reassessment (10/12 02:00: reliability must be a per-region mask from e
 
 **Lever F closed (10/14):** the evaluation loader is CPU-bound, not NAS-bound (cold ≈ warm); an in-place uint8 conversion gives 1.3–1.5× (12 workers 170 → 225 frames/s); local staging dropped for good.
 
+**Selector D-v2 (10/14, pre-registered): fails on both folds.** Radar health from cube entropy (and ego-speed) cut the selector's loss (16 rows fifth 1.011 → 0.704, ptbreeze 1.469 / 1.417 → 1.117 / 1.241) but not below C+R-always (0.649; 1.079 / 1.135): the entropy fires on every mild rain / snow / mud frame and the camera-alone fallback loses to the trained head there. Ego-speed adds nothing; the stopped penalty is mostly scene (camera 3.3× worse in the same frames; speed part ≈ 1.6×). Exploratory, post-hoc "override only" (C+R by default, R only when the camera is blind and the radar healthy): 0.643 / 1.047 / 1.118, below C+R on all three traces via night S3; a candidate pending paired CIs and a fresh fold.
+
+**Council handoff, CPU week (10/14; `docs/handoff-council-2026-10-14.md`, `docs/experiments.md`).** (1) Per-cell oracle at night S3 0.481 ({C+R, R}) / 0.441 (+ camera) vs per-frame 0.482 / 0.477: per-cell selection gains nothing at night; the fork's ≤ 0.40 bar is not met → **T2 dropped by the rule** (Tianshu had consented). (2) Override CIs: 16-row mean below C+R-always on all three traces (−0.006 / −0.032 / −0.017, resolved), night S3 −0.08 / −0.45 / −0.27 vs g1, still +0.06 / +0.10 / +0.17 above radar. (3) Claim-2 audit: the frame-level u_L removes the Hahner / S4 catastrophes but over-flags our own smoke S3 and sector S3 (loses up to 0.22 m); per-sector u_L does not recover the plume; per-cell oracle 0.276 on Hahner S3 vs best rule 0.654. (4) Night camera: 1.628 at S3 beats the constant prior (3.771) in 96 % of frames; 3× worse than radar, not blind. Next GPU, pending Po-Lin: g1 with degraded-camera dropout (≈ 10 GPU-h), third fold (≈ 10–12 GPU-h).
+
+## 2g. Stage 3 (10/14–15; council handoff "otherwise" branch, ≈ 25 GPU-h, Po-Lin's OK 10/14)
+
+**A · soft student vs hard teacher.** `pp_g1_bdrop` (g1 with availability-conditioned camera dropout) on fifth: night S3 C+R 0.622 (g1 0.656, −0.034 resolved; override on g1 0.577; radar 0.518), 16-row mean 0.675 (worse than g1's 0.649), claim 1 12 / 16, mud S3 2.038 vs 1.761 (the camera is dropped where it was still the better sensor), Hahner unchanged (1.43). The override on top of it gives the best night number so far (0.563), still above radar. The soft rule does not reach the hard one.
+
+**B · third fold `shadyside.central`.** g1 claim 1 15 / 16 (night S3 misses by 3 %); override 16-row mean 0.415 vs C+R-always 0.413 (+0.002, resolved), night S3 0.337 vs 0.341: **no gain on a fold the rule was not designed on**, because the head already nearly ignores the weak camera there. Hahner S3 C+L+R 0.749 vs own 0.223: the LiDAR transfer failure replicates on a third fold; the selector caps it at 0.495.
+
+**Reading.** Over three folds the override is a safety layer (never worse than C+R-always by more than 0.002, better by 0.006–0.032 where the head keeps a bad camera), not a method. The replicated, fold-independent facts are the mechanism table and the LiDAR transfer failure. Gate 1 framing: E + D as the reliability floor; re-register the night bar as bounded regret with a CI.
+
 ## 3. Rules kept
 
 No single-sensor training on degraded data; no tuning the simulators to GRADE / Hahner (they stay judges); two heads

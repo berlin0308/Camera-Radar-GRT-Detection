@@ -78,6 +78,8 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--limit", type=int, help="only the first N rows (tests; nothing is written)")
     p.add_argument("--entropy", action="store_true", help="write entropy.npy (B1 baseline) instead of quality.npy")
+    p.add_argument("--rows-dir", help="only the rows in <rows-dir>/<trace>/cam_<variant name>.npy (T2 scale-up, 10/15); "
+                   "variants without a rows file are skipped, other rows stay 0")
     args = p.parse_args()
     name, fn, shape = ("entropy", entropy, (N_COARSE,)) if args.entropy else ("quality", quality, (3, N_COARSE))
     assert CYL[0] > 0
@@ -89,17 +91,26 @@ def main() -> None:
             if out.exists() and not args.limit:
                 print(f"{out}: finished, skipping", flush=True)
                 continue
-            rows = list(range(n if not args.limit else min(n, args.limit)))
+            if args.rows_dir:
+                rf = Path(args.rows_dir) / t / f"cam_{variant_name(v)}.npy"
+                if not rf.exists():
+                    continue
+                rows = [int(r) for r in np.load(rf)]
+                q = np.zeros((n,) + shape, dtype=np.uint8)
+            else:
+                rows = list(range(n if not args.limit else min(n, args.limit)))
+                q = np.zeros((len(rows),) + shape, dtype=np.uint8)
             ds = CamBevSet({t: tf}, [(t, i) for i in rows], degrade=None if v == "clean" else v)
-            q = np.zeros((len(rows),) + shape, dtype=np.uint8)
             i = 0
             for x, _ in DataLoader(ds, batch_size=args.batch, num_workers=args.workers):
-                q[i:i + len(x)] = fn(x)
+                idx = rows[i:i + len(x)] if args.rows_dir else slice(i, i + len(x))
+                q[idx] = fn(x)
                 i += len(x)
             if args.entropy:
-                print(f"{variant_name(v)}/{t}: {len(rows)} rows, mean entropy in the FOV {q[:, q[0] > 0].mean() / SCALE:.2f} bits", flush=True)
+                print(f"{variant_name(v)}/{t}: {len(rows)} rows, mean entropy in the FOV {q[rows][:, q[rows[0]] > 0].mean() / SCALE:.2f} bits", flush=True)
             else:
-                m = q[:, :, q[0, 0] > 0].mean((0, 2)) if (q[0, 0] > 0).any() else np.zeros(3)
+                qr = q[rows]
+                m = qr[:, :, qr[0, 0] > 0].mean((0, 2)) if (qr[0, 0] > 0).any() else np.zeros(3)
                 print(f"{variant_name(v)}/{t}: {len(rows)} rows, mean brightness {m[0]:.0f}, contrast near {m[1]:.0f}, far {m[2]:.0f}", flush=True)
             if not args.limit:
                 out.parent.mkdir(parents=True, exist_ok=True)

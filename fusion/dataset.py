@@ -37,7 +37,7 @@ import yaml
 from torch.utils.data import Dataset
 
 from augment.lidar_corrupt import sector_mask
-from eval.availability import far_reach_adj, u_camera, u_lidar, u_radar_cell, u_radar_frame
+from eval.availability import FOV as AVAIL_FOV, far_reach_adj, u_camera, u_lidar, u_radar_cell, u_radar_frame
 
 N_AZ, N_RNG = 1024, 256
 MODALITIES = ("radar", "lidar", "camera")
@@ -334,6 +334,9 @@ class FusionTrainSet(Dataset):
     `augment = {mix_p, sector_deg: [lo, hi]}`: with probability mix_p the LiDAR and the camera of a
     second random training scenario replace the first inside a random azimuth sector, so the head
     sees *local* failures (one region blocked or in smoke) built from real degraded model outputs.
+    `augment.blind_dropout_camera = tau` (10/14, council handoff): a training frame whose camera
+    availability u_C (eval/availability.py, FOV mean) is below tau is fed with the camera *absent*
+    (present flag 0), so the loss itself teaches the fallback that BCE never rewarded.
     """
 
     def __init__(self, caches, items: list[Item], scenarios: dict[str, dict], fov: np.ndarray,
@@ -352,13 +355,18 @@ class FusionTrainSet(Dataset):
         rng = np.random.default_rng((self.seed, k, torch.initial_seed() % (2**31)))
         _, spec = self.scenarios[rng.integers(len(self.scenarios))]
         drop = {m for m, p in self.dropout.items() if rng.random() < p}
-        if all(spec[m] is None or m in drop for m in MODALITIES):
-            drop.discard("radar")  # never remove every sensor
-        drop = frozenset(drop)
         if self.memory is not None:
             cache, i = self.memory, k
         else:
             cache, i = self.caches[item.trace], item.index
+        tau = self.augment.get("blind_dropout_camera")   # 10/14: a camera below the availability threshold is dropped
+        if tau is not None and spec["camera"] is not None and "camera" not in drop and self.inputs in AUX_BY_INPUTS:
+            q = cache.aux("camera", spec["camera"], i, self.inputs)[0]            # quality [3, 256]
+            if u_camera(np.asarray(q)[None])[0][AVAIL_FOV].mean() < tau:
+                drop.add("camera")
+        if all(spec[m] is None or m in drop for m in MODALITIES):
+            drop.discard("radar")  # never remove every sensor
+        drop = frozenset(drop)
         x = build_input(cache, i, spec, self.fov, drop, self.inputs)
         if self.augment and rng.random() < self.augment.get("mix_p", 0.0):
             _, other = self.scenarios[rng.integers(len(self.scenarios))]

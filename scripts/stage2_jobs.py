@@ -85,7 +85,7 @@ def fusion_jobs(run: str, cfg: str, fold: str, ref: str, after: list[str], table
            f"{train} --predict-only --resume"]
     gpu += [f"{GRT} eval/resid_threshold_check.py --run {run} --config {cfg} --fold {fold} --device cuda:0"] if gated else []
     traces = PTB if fold == FOLD else ["outdoor/fifth"]
-    tr = fold if fold == FOLD else "outdoor/fifth"
+    tr = (PTB[0] if len(PTB) == 1 else fold) if fold == FOLD else "outdoor/fifth"   # a one-trace fold scores by its trace path
     cpu = [f"{GRT} eval/make_tables.py --run {run} --fold {fold} --trace {tr} --camera tc_ --radar t_ --lidar g_"]
     cpu += [f"{GRT} eval/weights_figure.py --run {run} --fold {fold} --trace {traces[0]}",
             f"{GRT} eval/avail_report.py --run {run} --ref {ref} --fold {fold} --trace {tr}"] if gated else []

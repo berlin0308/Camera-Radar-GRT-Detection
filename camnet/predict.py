@@ -35,6 +35,8 @@ def main() -> None:
                    "augment/cosmos_frames.py); only rows with a file are predicted, the rest stay empty + valid.npy")
     p.add_argument("--name", help="output variant name (default tc_<variant>); required with --frames-from")
     p.add_argument("--out", default=str(DATA / "cache/camera_bev"), help="BEV cache root")
+    p.add_argument("--rows-dir", help="only the rows in <rows-dir>/<trace>/cam_<name>.npy (T2 scale-up, 10/15); "
+                   "variants without a rows file are skipped; the rest of occ.npy stays empty and valid.npy marks the rows")
     args = p.parse_args()
     if args.frames_from and not args.name:
         p.error("--frames-from needs --name")
@@ -52,12 +54,17 @@ def main() -> None:
             if (out / "ts.npy").exists():
                 print(f"{name}/{t}: finished, skipping", flush=True)
                 continue
-            out.mkdir(parents=True, exist_ok=True)
-            if args.frames_from:
+            if args.rows_dir:
+                rf = Path(args.rows_dir) / t / f"cam_{name}.npy"
+                if not rf.exists():
+                    continue
+                rows = [int(r) for r in np.load(rf)]
+            elif args.frames_from:
                 fdir = Path(args.frames_from)
                 rows = [i for i in range(len(tf.ts)) if (fdir / f"{i:06d}.png").exists()]
             else:
                 rows = list(range(len(tf.ts)))
+            out.mkdir(parents=True, exist_ok=True)
             ds = CamBevSet({t: tf}, [(t, i) for i in rows], degrade=None if v == "clean" else v,
                            frames_from=args.frames_from)
             occ = np.lib.format.open_memmap(out / "occ.npy", "w+", np.uint8, (len(tf.ts), N_AZ, 32))
