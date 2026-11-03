@@ -1,5 +1,12 @@
 # Cosmos-Transfer2.5 trial: server runbook (written by the cloud session, 2026-09-30/10-01)
 
+> **Done 2026-10-01 (server session).** §1–4 ran as written with small deviations: rows 9334–9486 (153, two
+> chunks) instead of 93; frames picked from `cam_idx.npy` (`--clip-rows`, the step is 5/6/7, not 6); one
+> duplicated frame + padding to 186; scoring via `augment/cosmos_frames.py` → `camera_depth.py --frames-from`
+> → `chamfer_eval.py --rows`; edge score with `--min-pts 5` (this clip has few LiDAR depth steps) and an
+> **input-control** variant. Driver: `scripts/run_cosmos_q3.sh`. Results and verdict: `docs/experiments.md`
+> (2026-10-01). §5's distilled figure is void: `inference.py --model` only accepts depth / edge / seg / vis.
+
 Status and results so far: Notion "Cosmos trial on Modal — status 9/30 night". Cloud results are on the
 480×270 replay preview; this runbook redoes the decisive part on the 1920×1080 frames and scores it
 against the LiDAR GT (Q3). Branch: `cloud/cosmos-modal-trial` (merge into `degradation-sweep` first).

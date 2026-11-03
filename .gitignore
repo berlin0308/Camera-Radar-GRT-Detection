@@ -65,3 +65,6 @@ Cosmos-Drive-Dreams/assets/example_from_hf/
 .DS_Store
 Thumbs.db
 .pid
+
+# throwaway feasibility checks (never wired into caches / configs)
+scratch/

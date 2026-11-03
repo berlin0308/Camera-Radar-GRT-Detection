@@ -5,8 +5,10 @@ Criteria fixed 10/06 (fifth, validation thresholds):
   1. C+R <= min(R alone, C alone) in >= 15 of the 16 clean + S1-S3 rows; C+R <= R where the camera is dark (night S1-S3)
   2. C+L+R rows of the 10/03 criterion 4 within +3% of `--ref`
   3. (with --ref2 = run A, for run B) smoke S2 / S3 C+L+R lower than run A; clean / rain / snow C+L+R within +3%
-  4. reported, not targets: S4 rows; mean C+R over all 25 condition x level rows vs picking the best single
-     sensor per row (the "rule-based selection" bar of docs/paper-goal.md)
+  4. reported, not targets: S4 rows; mean C+R over the 21 clean + condition x level rows vs picking the best single
+     sensor per row (the "rule-based selection" bar of docs/paper-goal.md; an oracle, not a rule)
+--rows (P0.1, 10/07) adds a row-set table, means and medians, with an empty-map row (nrdk on_empty = 64 bins):
+  16 = clean + S1-S3 (trained), 21 = clean + S1-S4 (default, the sentence above), 21nomud = 21 without mud S3 / S4.
 Single sensors: R = GRT radar at its validation threshold (t_*), C = trained camera (tc_*), from
 results/sweep/single_<trace>.json. Writes results/sweep/claim_report_<run>.md.
 """
@@ -29,6 +31,10 @@ def rows(levels):
     return [("clean", 0)] + [(c, l) for c in CONDS for l in levels]
 
 
+ROW_SETS = {"16": rows([1, 2, 3]), "21": rows([1, 2, 3, 4]),
+            "21nomud": [r for r in rows([1, 2, 3, 4]) if r not in (("mud", 3), ("mud", 4))]}
+
+
 def scen(c, l):
     return "clean" if l == 0 else f"{c}_s{l}"
 
@@ -40,17 +46,18 @@ def main() -> None:
     p.add_argument("--ref2", help="run A, when --run is run B")
     p.add_argument("--fold", default="fifth")
     p.add_argument("--trace", default="outdoor/fifth")
+    p.add_argument("--rows", nargs="+", default=["21"], choices=list(ROW_SETS))
     args = p.parse_args()
     load = lambda r: json.load(open(DATA / "results/fusion" / r / f"fold_{args.fold}/test_summary.json"))["test"]  # noqa: E731
     new, ref = load(args.run), load(args.ref)
     single = json.load(open(DATA / "results/sweep" / f"single_{args.trace.replace('/', '_')}.json"))
-    m = lambda d, k: d[k]["mean_m"] if k in d else float("nan")  # noqa: E731
+    m = lambda d, k, stat="mean_m": d[k][stat] if k in d else float("nan")  # noqa: E731
 
-    def r_alone(c, l):  # night leaves the radar untouched (augmented night R = clean by construction)
-        return m(single, "R/t_" + ("clean" if c in ("clean", "night") else scen(c, l)))
+    def r_alone(c, l, stat="mean_m"):  # night leaves the radar untouched (augmented night R = clean by construction)
+        return m(single, "R/t_" + ("clean" if c in ("clean", "night") else scen(c, l)), stat)
 
-    def c_alone(c, l):
-        return m(single, "C/tc_" + scen(c, l))
+    def c_alone(c, l, stat="mean_m"):
+        return m(single, "C/tc_" + scen(c, l), stat)
 
     out = [f"# Claim report, run `{args.run}` (reference `{args.ref}`), fold `{args.fold}`\n",
            "## 1. C+R vs both single sensors, clean + S1–S3\n",
@@ -103,6 +110,32 @@ def main() -> None:
                f"{np.mean([m(ref, scen(c, l) + '/CR') for c, l in all_rows]):.3f}; best single sensor per row {sel:.3f}; "
                f"radar always {np.mean([r_alone(c, l) for c, l in all_rows]):.3f}; camera always "
                f"{np.mean([c_alone(c, l) for c, l in all_rows]):.3f}.")
+    rj = DATA / "iq1m" / args.trace / "radar/radar.json"
+    if not rj.exists():  # fold-level --trace (ptbreeze): the range resolution is the same on every trace
+        rj = next((DATA / "iq1m").glob("*/*/radar/radar.json"))
+    empty = 64 * json.load(open(rj))["range_resolution"]
+    out += ["", "### Row sets (mean over rows of the per-row frame means / of the per-row frame medians)\n",
+            f"| rows | n | C+R `{args.run}` | C+R `{args.ref}` | best single per row (oracle) | radar always | camera always | empty map |",
+            "|---|---|---|---|---|---|---|---|"]
+    for name in args.rows:
+        rs = ROW_SETS[name]
+        agg = {st: [np.mean(v) for v in ([m(new, scen(c, l) + "/CR", st) for c, l in rs],
+                                          [m(ref, scen(c, l) + "/CR", st) for c, l in rs],
+                                          [min(r_alone(c, l, st), c_alone(c, l, st)) for c, l in rs],
+                                          [r_alone(c, l, st) for c, l in rs], [c_alone(c, l, st) for c, l in rs])]
+               for st in ("mean_m", "median_m")}
+        out.append(f"| {name} | {len(rs)} | " + " | ".join(f"{a:.3f} / {b:.3f}" for a, b in zip(agg['mean_m'], agg['median_m']))
+                   + f" | {empty:.2f} |")
+    t16 = ROW_SETS["16"]
+    cr16 = np.mean([m(new, scen(c, l) + "/CR") for c, l in t16])
+    sel16 = np.mean([min(r_alone(c, l), c_alone(c, l)) for c, l in t16])
+    hold = [(c, l) for c, l in t16 if (c, l) in (("night", 3), ("smoke", 2), ("smoke", 3))]
+    hold_ok = all(m(new, scen(c, l) + "/CR") <= r_alone(c, l) for c, l in hold)
+    out.append(f"\nClaim 1 of the paper bar on the 16 trained rows: mean C+R {cr16:.3f} vs per-row best single sensor "
+               f"{sel16:.3f} ({cr16 / sel16 - 1:+.1%}) → below: **{'yes' if cr16 < sel16 else 'no'}**; C+R ≤ R on the trained "
+               f"hold rows (night S3, smoke S2, smoke S3): **{'yes' if hold_ok else 'no'}**; "
+               f"**claim 1 met on the 16 trained rows: {'yes' if cr16 < sel16 and hold_ok else 'no'}** "
+               "(\"clearly\" needs the CIs of eval/bootstrap_ci.py).")
     path = DATA / "results/sweep" / f"claim_report_{args.run}.md"
     path.write_text("\n".join(out) + "\n")
     print("\n".join(out))

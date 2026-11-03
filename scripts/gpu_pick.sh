@@ -1,0 +1,16 @@
+# Sourced by the drivers. gpu: an idle GPU if any, else the one with the most free memory, skipping GPUs another chain
+# picked in the last 15 min (a job's memory shows up only after it has loaded; 10/18 four chains chose one GPU at once
+# and ran out of memory). Picks are serialised with a lock and logged in data_s4/logs/jobs/gpu_picks.
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+gpu() {
+  local R=/home/nas/Personal/Berlin/data_s4/logs/jobs/gpu_picks now recent pick
+  exec 9>$R.lock; flock 9
+  touch $R; now=$(date +%s)
+  recent=$(awk -v n=$now '$1 > n - 900 {print $2}' $R | sort -u | tr '\n' ' ')
+  pick=$(nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | \
+         awk -F', ' -v skip=" $recent" '{idle = ($2 < 500 && $3 < 5) ? 0 : 1; s = (index(skip, " " $1 " ") ? 1 : 0); print s, idle, $2, $1}' | \
+         sort -n -k1,1 -k2,2 -k3,3 | head -1 | awk '{print $4}')
+  echo "$now $pick" >> $R
+  flock -u 9; exec 9>&-
+  echo $pick
+}

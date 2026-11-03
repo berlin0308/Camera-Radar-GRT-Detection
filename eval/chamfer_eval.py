@@ -24,11 +24,11 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from nrdk.metrics import PolarChamfer2D
 from roverd.sensors import DynamicSensor
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chunked: same values, no OOM)
 from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 N_AZ, N_RNG = 1024, 256
 
@@ -96,7 +96,10 @@ def main() -> None:
     p.add_argument("--out", default=str(DATA / "results/chamfer"))
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--batch", type=int, default=64)
+    p.add_argument("--rows", help="summarise GT rows A:B only (half-open; metrics.npz stays full length). "
+                   "Rows outside a partial cache are scored as empty (on_empty), so slice them off here")
     args = p.parse_args()
+    sel = slice(*map(int, args.rows.split(":"))) if args.rows else slice(None)
 
     mask = fov_mask(args.az_min, args.az_max)
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
@@ -111,15 +114,15 @@ def main() -> None:
         out = Path(args.out) / args.name / trace
         out.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out / "metrics.npz", chamfer_bins=bins, chamfer_m=bins * res, ts=gt.ts)
-        per_trace[trace] = summary(bins, res) | {"range_resolution": res}
-        pooled_m.append(bins * res)
+        per_trace[trace] = summary(bins[sel], res) | {"range_resolution": res}
+        pooled_m.append((bins * res)[sel])
         print(trace, json.dumps(per_trace[trace]))
 
     pooled = np.concatenate(pooled_m)
     result = {
         "name": args.name, "pred": args.pred, "gt": args.gt,
         "fov_deg": [args.az_min, args.az_max], "fov_columns": int(mask.sum()),
-        "commit": commit, "traces": per_trace,
+        "rows": args.rows, "commit": commit, "traces": per_trace,
         "pooled": {"frames": int(len(pooled)), "mean_m": float(pooled.mean()),
                    "median_m": float(np.median(pooled))},
     }

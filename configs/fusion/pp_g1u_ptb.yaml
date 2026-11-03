@@ -1,0 +1,118 @@
+# 10/16 (Po-Lin): pp_g1_ptb's checkpoint, no training, on the formal LiDAR inputs u_* (no filter, 0.6 m cut)
+# = pp_g1_ptb.yaml with every LiDAR variant g_/f_ -> u_, Hahner smoke S2-S4 added, LiDAR-reading modes only; thresholds re-picked on u_ validation
+# 10/16 14:30: eval trimmed to the claim-2 rows (CLR / LR) before any score on this fold; fifth took 4 h for all 33 scenarios x 3 modes
+augment:
+  mix_p: 0.3
+  sector_deg:
+  - 20
+  - 150
+cache: null
+eval_scenarios:
+  lsector_s4:
+    camera: tc_clean
+    lidar: u_mud_s4
+    radar: clean
+  night4_lsector3:
+    camera: tc_night_s4
+    lidar: u_mud_s3
+    radar: clean
+  smoke_s4:
+    camera: tc_smoke_s4
+    lidar: u_smoke_s4
+    radar: smoke_s4
+  hsmoke_s2:
+    radar: smoke_s2
+    lidar: u_hsmoke_s2
+    camera: tc_smoke_s2
+  hsmoke_s3:
+    radar: smoke_s3
+    lidar: u_hsmoke_s3
+    camera: tc_smoke_s3
+  hsmoke_s4:
+    radar: smoke_s4
+    lidar: u_hsmoke_s4
+    camera: tc_smoke_s4
+inputs: availability
+modality_dropout:
+  camera: 0.3
+  lidar: 0.5
+  radar: 0.15
+model:
+  aux_weight: 0.3
+  base_channels: 16
+  depth: 4
+  expert_channels: 12
+  expert_depth: 3
+  type: gated
+  residual: true
+  radar_tau: 0.013725490196078431
+predict_drops:
+- []
+- - camera
+scenarios:
+  clean:
+    camera: tc_clean
+    lidar: u_clean
+    radar: clean
+  lidar_dropout:
+    camera: tc_clean
+    lidar: full_dropout
+    radar: clean
+  lsector_s2:
+    camera: tc_clean
+    lidar: u_mud_s2
+    radar: clean
+  lsector_s3:
+    camera: tc_clean
+    lidar: u_mud_s3
+    radar: clean
+  mud_s2:
+    camera: tc_mud_s2
+    lidar: u_mud_s2
+    radar: mud_s2
+  mud_s3:
+    camera: tc_mud_s3
+    lidar: u_mud_s3
+    radar: mud_s3
+  night_s2:
+    camera: tc_night_s2
+    lidar: u_clean
+    radar: clean
+  night_s3:
+    camera: tc_night_s3
+    lidar: u_clean
+    radar: clean
+  rain_s2:
+    camera: tc_rain_s2
+    lidar: u_rain_s2
+    radar: rain_s2
+  rain_s3:
+    camera: tc_rain_s3
+    lidar: u_rain_s3
+    radar: rain_s3
+  smoke_s2:
+    camera: tc_smoke_s2
+    lidar: u_smoke_s2
+    radar: smoke_s2
+  smoke_s3:
+    camera: tc_smoke_s3
+    lidar: u_smoke_s3
+    radar: smoke_s3
+  snow_s2:
+    camera: tc_snow_s2
+    lidar: u_snow_s2
+    radar: snow_s2
+  snow_s3:
+    camera: tc_snow_s3
+    lidar: u_snow_s3
+    radar: snow_s3
+train:
+  batch: 16
+  lr: 0.001
+  patience: 5
+  seed: 0
+  steps: 12000
+  val_every: 1000
+  val_frames: 1000
+  weight_decay: 0.0001
+  workers: 12

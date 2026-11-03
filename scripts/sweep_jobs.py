@@ -232,8 +232,8 @@ def main() -> None:
                 old[j["id"]] = j
     new = [j for j in jobs if old.get(j["id"]) != j]
     ordered = sorted(jobs, key=lambda j: prio(j["id"]))
-    keep = [j for i, j in old.items() if i.startswith("av_")]  # scripts/avail_jobs.py owns these
-    dropped = [i for i in old if i not in {x["id"] for x in jobs} and not i.startswith("av_")]  # no longer generated
+    keep = [j for i, j in old.items() if i.startswith(("av_", "pp_"))]  # owned by scripts/avail_jobs.py / paper jobs
+    dropped = [i for i in old if i not in {x["id"] for x in jobs} and not i.startswith(("av_", "pp_"))]  # no longer generated
     if dropped:
         print(f"removed {len(dropped)} jobs from the queue, e.g. {dropped[:4]}")
     tmp = f.with_suffix(".tmp")

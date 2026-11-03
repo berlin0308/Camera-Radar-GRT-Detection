@@ -35,12 +35,13 @@ from nrdk.roverd.lidar import Occupancy2DData  # noqa: E402
 from torch.utils.data import DataLoader  # noqa: E402
 
 from eval.chamfer_eval import Source, chamfer, summary  # noqa: E402
+from eval.polar_chamfer import PolarChamfer2D  # noqa: E402
 from fusion.dataset import (  # noqa: E402
     MODALITIES, FusionEvalSet, FusionTrainSet, Item, MemoryCache, TraceCache, available_scenarios,
     fov_columns, split_train_val)
 from fusion.model import GatedFusion, build  # noqa: E402
 
-from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
+from iq1m_paths import CACHE, DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 
 
 def objective_loss(objective, logits, target, weight=None):
@@ -57,7 +58,8 @@ def model_loss(model, objective, x, y):
     """Fused loss; for the gated head also each expert's own loss on the samples where its
     sensor is present, so every expert stays usable on its own."""
     if not isinstance(model, GatedFusion):
-        return objective_loss(objective, model(x), y)
+        loss = objective_loss(objective, model(x), y)
+        return loss + model.rel_loss(x) if hasattr(model, "rel_loss") else loss  # B2: direct reliability supervision
     fused, w, z = model.parts(x)
     loss = objective_loss(objective, fused, y)
     for m in range(3):
@@ -136,7 +138,7 @@ def main() -> None:
     val_frames = args.val_frames or tcfg["val_frames"]
     torch.manual_seed(tcfg["seed"])
     device = torch.device(args.device)
-    cache_root = Path(cfg["cache"]) if cfg.get("cache") else DATA / "cache"
+    cache_root = Path(cfg["cache"]) if cfg.get("cache") else CACHE
     fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
 
     locations = folds["locations"]
@@ -180,7 +182,11 @@ def main() -> None:
     model.gate_weight = float(cfg["model"].get("gate_weight", 0.0))  # gate supervision, train.py::gate_loss
     model.gate_tau = float(cfg["model"].get("gate_tau", 0.5))
     model.gate_pos = float(cfg["model"].get("gate_pos", 9.0))
-    objective = Occupancy2D(range_weighted=True, positive_weight=1.0, bce_weight=0.9)
+    # positive_weight (Phase 1b, 10/09): `loss.positive_weight` moves BCE's operating point; 1 / sigmoid(t_R) - 1
+    # makes logit 0 the radar's validation-chosen threshold t_R (configs written by scripts/paper_jobs.py)
+    objective = Occupancy2D(range_weighted=True, positive_weight=float(cfg.get("loss", {}).get("positive_weight", 1.0)),
+                            bce_weight=0.9)
+    objective.chamfer = PolarChamfer2D(mode="chamfer", az_min=objective.az_min, az_max=objective.az_max)  # chunked
     best = train(args, cfg, tcfg, caches, train_items, val_items, scenarios, fov, steps, model,
                  objective, device, run_dir, header) if not (
         args.predict_only or (args.resume and (run_dir / "best.pt").exists()
@@ -334,7 +340,7 @@ def predict(args, tcfg, caches, test_traces, scenarios, fov, model, device, run_
                 np.save(out / "ts.npy", caches[t].ts[:n])
                 # score with the shared eval code (same FOV mask as R / L)
                 pred = Source(f"bev:{DATA / 'cache/fusion_bev' / args.run / scen / mode}", t)
-                gt = Source(f"bev:{DATA / 'cache/lidar_bev/clean'}", t)
+                gt = Source(f"bev:{CACHE / 'lidar_bev/clean'}", t)
                 gt.ts = gt.ts[:n]
                 bins = chamfer(pred, gt, fov, str(device), 64)
                 res = json.load(open(DATA / "iq1m" / t / "radar/radar.json"))["range_resolution"]

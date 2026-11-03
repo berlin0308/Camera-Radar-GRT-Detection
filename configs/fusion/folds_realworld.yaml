@@ -1,0 +1,23 @@
+# Real-world captures (P0.8, 10/07; realworld/ingest.py). The five I/Q-1M locations stay unchanged (fusion/train.py
+# resolves the training scenarios on them even with --predict-only); every capture is one extra, test-only location.
+# A capture is never trained on: its fold reuses the fifth checkpoint and thresholds (copied, not re-picked):
+#   R=/home/nas/Personal/Berlin/data_s4/results/fusion/<run>; mkdir -p $R/fold_rigday1
+#   ln -f $R/fold_fifth/best.pt $R/fold_rigday1/ && cp $R/fold_fifth/thresholds.json $R/fold_rigday1/
+#   (and cp $R/fold_fifth/mask.json if the run has one)
+#   IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 python fusion/train.py --run <run> --config <the run's config> \
+#       --folds configs/fusion/folds_realworld.yaml --fold rigday1 --device cuda:0 --predict-only --resume --scenarios clean
+# Static-scene passes: run realworld/score_static.py first (it makes the clean tripod pass the GT of each pass).
+locations:
+  fifth: [outdoor/fifth]
+  shadyside.central: [outdoor/shadyside.central]
+  shadyside.west: [outdoor/shadyside.west]
+  edgewood: [bike/edgewood.back, bike/edgewood.out]
+  ptbreeze: [bike/ptbreeze.back, bike/ptbreeze.out]
+  rigday1: [realworld/rigday1]
+folds: [fifth, shadyside.central, shadyside.west, edgewood, ptbreeze]
+report_groups:
+  outdoor: [fifth, shadyside.central, shadyside.west]
+  bike: [edgewood, ptbreeze]
+train_stride: 4
+val_fraction: 0.15
+val_gap_s: 10.0
