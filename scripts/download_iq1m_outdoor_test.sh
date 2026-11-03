@@ -4,11 +4,12 @@
 # Resumable: rerun to continue. Run detached, e.g.
 #   tmux new -d -s iq1m-test 'bash scripts/download_iq1m_outdoor_test.sh'
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 
-RCLONE=~/.local/bin/rclone
+RCLONE=rclone
 REMOTE="osn-ro:/cmu-wiselab-iq1m/data/outdoor"
-LOCAL="/home/nas/Personal/Berlin/data/iq1m/outdoor"
-LOG_DIR="/home/nas/Personal/Berlin/data/logs"
+LOCAL="$CAPSTONE_ROOT/data/iq1m/outdoor"
+LOG_DIR="$CAPSTONE_ROOT/data/logs"
 TRACES=(fifth shadyside.central shadyside.west)
 WAIT_SESSION="${WAIT_SESSION:-iq1m-dl}"  # finish an earlier download into the same dir first
 
@@ -28,7 +29,7 @@ for t in "${TRACES[@]}"; do
         --stats 5m --stats-one-line -v \
         --log-file "$LOG_DIR/dl_outdoor_${t}.log"
     # Anonymized video replaces the raw one (see red-rover I/Q-1M download docs).
-    ln -sfn "$LOCAL/$t/_camera/video.avi" "$LOCAL/$t/camera/video.avi"
+    ln -sfn ../_camera/video.avi "$LOCAL/$t/camera/video.avi"
     echo "[$(ts)] DONE $t ($(du -sh "$LOCAL/$t" | cut -f1))"
 done
 echo "[$(ts)] ALL DONE"

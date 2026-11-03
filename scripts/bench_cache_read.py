@@ -9,7 +9,7 @@ same bytes as the copying form it replaced.
 10/14 finding: cold = warm (37 vs 39 fps, 1 process); 42 % of the time was `to_uint8`, not reads; block reads
 (one pread per 32 frames) gave 1.0-1.2x consecutive and 0.6x random and were dropped.
 
-  IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 python scripts/bench_cache_read.py --out results/sweep/bench_cache_read.md
+  IQ1M_DATA=$CAPSTONE_ROOT/data_s4 python scripts/bench_cache_read.py --out results/sweep/bench_cache_read.md
 """
 import argparse
 import os

@@ -5,11 +5,12 @@
 # camera/video.avi symlinks (absent on the remote) are kept. Resumable: rerun to continue.
 #   tmux new -d -s iq1m-all 'bash scripts/download_iq1m_all.sh'
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 
-RCLONE=~/.local/bin/rclone
+RCLONE=rclone
 REMOTE="osn-ro:/cmu-wiselab-iq1m/data"
-LOCAL="/home/nas/Personal/Berlin/data/iq1m"
-LOG_DIR="/home/nas/Personal/Berlin/data/logs"
+LOCAL="$CAPSTONE_ROOT/data/iq1m"
+LOG_DIR="$CAPSTONE_ROOT/data/logs"
 
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 mkdir -p "$LOG_DIR"
@@ -23,7 +24,7 @@ for split in outdoor bike indoor; do
         --log-file "$LOG_DIR/dl_all_${split}.log"
     # anonymized video replaces the raw one (red-rover I/Q-1M download docs)
     find "$LOCAL/$split" -path "*/_camera/video.avi" | while read -r v; do
-        ln -sfn "$v" "$(dirname "$(dirname "$v")")/camera/video.avi"
+        ln -sfn ../_camera/video.avi "$(dirname "$(dirname "$v")")/camera/video.avi"
     done
     echo "[$(ts)] DONE $split ($(du -sh "$LOCAL/$split" | cut -f1))"
 done

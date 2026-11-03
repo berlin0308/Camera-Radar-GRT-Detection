@@ -14,6 +14,7 @@
 import argparse
 import json
 import multiprocessing as mp
+import os
 import sys
 from pathlib import Path
 
@@ -55,6 +56,9 @@ def name(method: str, fold: str, seed: int, scen: str, mode: str) -> str | None:
 
 def load(n: str, traces: list):
     z = [C / n / t / "metrics.npz" for t in traces]
+    for p in z:
+        if p.is_symlink() and not p.exists():  # not "never computed": a broken path must not empty a report cell
+            raise FileNotFoundError(f"{p} is a dangling link to {os.readlink(p)}")
     if not all(p.exists() for p in z):
         return None
     z = [np.load(p) for p in z]
@@ -105,6 +109,13 @@ def _single(args):
     return out
 
 
+def link_metrics(out: Path, src: Path) -> None:
+    """out/metrics.npz -> src/metrics.npz (same input as an earlier scenario); a relative link, kept if one is already there."""
+    out.mkdir(parents=True, exist_ok=True)
+    if not os.path.lexists(out / "metrics.npz"):
+        (out / "metrics.npz").symlink_to(os.path.relpath(src / "metrics.npz", out))
+
+
 def singles() -> None:
     jobs, seen = [], {}
     for scen, spec in SCEN.items():
@@ -113,10 +124,7 @@ def singles() -> None:
             for t in sum(FOLDS.values(), []):
                 out = C / f"v3_single_{s}_{scen}" / t
                 if (s, t, k) in seen:      # same input as an earlier scenario: link
-                    src = seen[(s, t, k)]
-                    out.mkdir(parents=True, exist_ok=True)
-                    if not (out / "metrics.npz").exists():
-                        (out / "metrics.npz").symlink_to(src / "metrics.npz")
+                    link_metrics(out, seen[(s, t, k)])
                     continue
                 seen[(s, t, k)] = out
                 jobs.append((s, spec, t, out))
@@ -391,7 +399,7 @@ def ranking(out, summary, meths, groups, radius):
     out.append(f"\n**Pairs resolved in opposite directions by Chamfer and detection: {n_opp}.**\n")
 
 
-def report() -> None:
+def report(out_dir: Path) -> None:
     out = ["# Protocol v3 — development folds (fifth, shadyside.central, ptbreeze), seeds 0 / 1\n",
            "R = GRT prob ≥ 3/255 (the R1 anchor's operating point), C = trained camera, L = u_* LiDAR; RALF (R+C) = RALF's C+R mode, "
            "RALF / RAA (R+C+L) = C+L+R mode. Chamfer (m) / F@0.5 m, frames pooled over the fold's test traces.\n"]
@@ -399,13 +407,15 @@ def report() -> None:
     tier_tables(out)
     claims(out, summary)
     detection(out, summary)
-    (DATA / "results/sweep/protocol_v3_report.md").write_text("\n".join(out) + "\n")
-    json.dump(summary, open(DATA / "results/sweep/protocol_v3_report.json", "w"), indent=1, default=float)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "protocol_v3_report.md").write_text("\n".join(out) + "\n")
+    json.dump(summary, open(out_dir / "protocol_v3_report.json", "w"), indent=1, default=float)
     print("\n".join(out[:40]))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("stage", choices=["singles", "report"])
+    ap.add_argument("--out", type=Path, default=DATA / "results/sweep", help="report: output directory")
     a = ap.parse_args()
-    singles() if a.stage == "singles" else report()
+    singles() if a.stage == "singles" else report(a.out)

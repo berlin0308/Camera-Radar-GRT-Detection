@@ -34,6 +34,9 @@ of single-sensor models on degraded data · no C+L+R clean numbers as a claim ·
 10. **No Tartan\* / AOP data.** Tartan\* (AWR1843AOP) is not used anywhere in the capstone pipeline; AOP data must never enter it (loaders, caches, training, eval, figures). The only real-world source is **red-rover, recorded by Po-Lin himself** (same AWR1843 layout as I/Q-1M, so the GRT checkpoint, trained camera model and fusion heads run unchanged). Decided 10/1.
 11. **Non-commercial third-party code stays out of the Oshkosh deliverable.** `third_party/LiDAR_fog_sim` (Hahner et al., CC BY-NC 4.0) is used for research evaluation only (the mismatched LiDAR fog simulator, P2.4). Every repo file that imports or derives from it starts with the header line `# NOT FOR THE OSHKOSH DELIVERABLE: uses CC BY-NC 4.0 code (third_party/LiDAR_fog_sim)` and is excluded when the work product is handed to Oshkosh (under the CMU Educational Project Agreement template, §5, students license their work product to the sponsor incl. commercial use, which we cannot do for NC code). Decided 10/08.
 
+12. **Paths.** Never write an absolute root in code: use `iq1m_paths` (Python) or `scripts/lib/paths.sh` (drivers, sourced first); `tests/test_no_absolute_root.py` checks this. A driver runs its own checkout's code and honours a caller's `IQ1M_DATA`, so an Explore run must set its own; `calib/self_calibrate.py` (`data/results/calibration`) and the Hahner tables always use the full root, so give those runs their own names. Start the queue runner only from the main checkout: the queue is shared, and jobs run in the runner's checkout. `nrdk` is imported from the main checkout's editable install in every worktree. A submodule checkout in a worktree is not the "second copy" the Layout forbids.
+13. **Drivers stop on a failed step.** A `run_*.sh` driver uses `set -euo pipefail`, exits non-zero and prints no done line after a failure; `tests/test_driver_failures.py` checks each one with stub interpreters. A driver another one waits on uses `chain_begin`, and the waiter uses `wait_for_chain` (`scripts/lib/chain.sh`), so a failure stops the waiter instead of hanging it. Do not put shell options in `scripts/lib/paths.sh`.
+
 ## Operating model (decided 2026-11-03)
 One **main** session orchestrates; work runs in separate sessions, one lane each. A session's context does not return to main (main gets the start of its latest report), so results must land in the PR and Notion.
 
@@ -43,23 +46,23 @@ One **main** session orchestrates; work runs in separate sessions, one lane each
 | **Research** | Learning, research, next steps; reads the code and Notion | None; does not change the repo | Notion child page |
 | **Explore** | Small exploratory development | `explore/*` in its own worktree | Conclusion + branch; no PR by default. To adopt it, main dispatches it to Eng |
 
-- **Main** does not edit code. It dispatches, verifies, asks Po-Lin for approval and syncs Notion. Main runs in `/home/nas/Personal/Andy`, which is not a git repo, so pass `cwd: /home/nas/Personal/Andy/MSCV-Capstone` when starting a worktree session.
+- **Main** does not edit code. It dispatches, verifies, asks Po-Lin for approval and syncs Notion. Main runs in `/home/nas/Personal/Andy`, which is not a git repo.
+- **Worktrees:** the app refuses to create worktrees under `/home/nas`, so main creates each one by hand with `git worktree add` next to the main checkout, runs `git submodule update --init GRT/nrdk` in it, sets `core.fileMode=false` with `git config --worktree` (plus the submodule), and starts the session with `cwd` at that folder and `use_worktree: false`. Main removes the worktree after merge.
 - **Brief:** scope, what done looks like, what must not be touched.
 - **Eng flow:** implement in the worktree → run tests and `/code-review` → push and open the PR → stop and report → main checks the diff and test output, not just the report → Po-Lin approves → merge → main syncs Notion → archive the session.
 - **Report format:** start with the PR link and its status, then what changed, the verification results, and what is not done. The first 400 characters must be enough for main to judge it.
 - **One writer** per set of files at a time.
 - **Shared data:** all lanes share the same data. Explore writes under its own `IQ1M_DATA` or run-name prefix and never overwrites formal results. Rules 7 and 9 apply to every lane.
 - **Notion:** only main writes the Capstone home page, Experiments Log and Fall 26 Plan, so only verified results reach them. Research may add its own child pages.
-- **Design review:** official [elephant-goldfish](https://github.com/google/elephant-goldfish-model) plugin (`/egm:egm-*`). Eng work that needs design decisions goes through `egm-draft` → `egm-review` → `egm-resolve`, and Po-Lin approves the design before implementation; small, clear fixes skip it. Research uses `egm-brainstorm` and `egm-drift-report`; Explore uses `egm-brainstorm` when useful. The local `.claude/commands/eg-*` variant is retired once the plugin is installed. EGM reviews designs and does not replace tests, `/code-review` or Po-Lin's judgement.
+- **Design review:** official [elephant-goldfish](https://github.com/google/elephant-goldfish-model) plugin (`/egm:egm-*`). Eng work that needs design decisions goes through `egm-draft` → `egm-review` → `egm-resolve`, and Po-Lin approves the design before implementation; small, clear fixes skip it. EGM commands are user-invoked only: Po-Lin types them, and a session stops and tells him which one to type. Research uses `egm-brainstorm` and `egm-drift-report`; Explore uses `egm-brainstorm` when useful. The local `.claude/commands/eg-*` variant is retired once the plugin is installed. EGM reviews designs and does not replace tests, `/code-review` or Po-Lin's judgement.
 
 ## Layout
 ```
-MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git — current work on branch `degradation-sweep`
-│                                   (contains `fall26` and `research/occ-to-det`; Spring = `master`)
+MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git — main checkout, on `master`; worktrees sit next to it
 ├── CLAUDE.md
-├── iq1m_paths.py   data root + frame stride from env (IQ1M_DATA, IQ1M_STRIDE)
+├── iq1m_paths.py   project root, data root and frame stride (CAPSTONE_ROOT, IQ1M_DATA, IQ1M_STRIDE); raises if a root is missing
 ├── docs/        plan.md, experiments.md, implementation-plan.md, calibration.md, cloud-handoff.md, meetings/, handoff.md (historical)
-├── configs/     degradation.yaml, fov.yaml, det_teacher.yaml, calibration/, fusion/
+├── configs/     paths.env (the project root, for runtime code), degradation.yaml, fov.yaml, det_teacher.yaml, calibration/, fusion/
 ├── augment/     camera_physics.py, lidar_weather.py, lidar_corrupt.py, radar_degrade.py (camera_cosmos.py: not written yet)
 ├── bev/         grt_to_bev, radar_degraded, camera_depth, camera_geometry, camera_to_bev, lidar_to_bev, export_lidar_bev, cfar_to_bev
 ├── calib/       self_calibrate.py (camera↔LiDAR extrinsics by edge alignment)
@@ -67,30 +70,31 @@ MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git 
 ├── fusion/      BEV U-Net + gated head (model.py), modality-dropout training
 ├── detect/      Table 5: LiDAR-detector pseudo-GT + occupancy → boxes
 ├── eval/        chamfer_eval, sweep_eval, make_tables, figures, weights_figure, video, replay_page/
-├── scripts/     job_queue.py, sweep_jobs.py, make_subset_root.py, download_*.sh, setup_pcdet_env.sh
+├── scripts/     lib/paths.sh (sourced first by every driver), lib/chain.sh (a failed chain stops the drivers waiting on it), migrate_root.py, smoke_paths.sh, job_queue.py, sweep_jobs.py, make_subset_root.py, download_*.sh, setup_pcdet_env.sh
 ├── realworld/   capture_protocol.md, ingest.py (checks a red-rover capture vs I/Q-1M + runs the exports), score_static.py
-├── data -> /home/nas/Personal/Berlin/data        (symlink, gitignored)
+├── tests/       stdlib unittest: run from a checkout with /home/nas/Personal/Andy/envs/grt/bin/python -m unittest discover tests
+├── data -> ../data        (symlink in the main checkout only, gitignored; worktrees have none)
 │     ├── iq1m/               I/Q-1M traces (roverd format)
 │     └── iq1m-checkpoints/   OSN checkpoints on disk: base (3D occ), occ2d (BEV), vel (10/07); semseg not downloaded
 ├── GRT/nrdk/    submodule RadarML/nrdk @682b4fb — the GRT code (GRT/nrdk/grt = reference impl). Don't edit; don't add a second copy.
 └── Spring (leave untouched): Cosmos-Drive-Dreams/, OpenPCDet/, GRT/{models,scripts,tools,experiments}, visualize/, carla-examples/
 ```
-Outside the repo, under `/home/nas/Personal/Berlin/`: `data_s4/` (stride-4 data root of the sweep + job queue),
-`envs/{grt,depth,cfar,pcdet}`, `third_party/OpenPCDet`. Real-world captures: raw under `data/iq1m/realworld/<name>`,
+Outside the repo, under `/home/nas/Personal/Andy/`: `data/`, `data_s4/` (stride-4 data root of the sweep + job queue),
+`envs/{grt,depth,cfar,pcdet,modal,openbox,openbox_mmdet,video,_python}`, `third_party/{OpenPCDet,OpenBox,mmdetection-openbox,LiDAR_fog_sim}`, `migrations/` (manifests of changes outside git, smoke runs). Real-world captures: raw under `data/iq1m/realworld/<name>`,
 caches / results in `data_s4` at stride 1 (`realworld/ingest.py`, `configs/fusion/folds_realworld.yaml`).
 
 ## Environment
 - Server: 4× RTX A6000 48 GB, driver CUDA 13.2. NAS `/home/nas` (~33 TB free on 2026-09-30). System Python 3.12.3.
-- `uv` at `~/.local/bin/uv`. GRT venv lives **outside** the submodule: `/home/nas/Personal/Berlin/envs/grt` (torch 2.9.1 from `GRT/nrdk/grt/uv.lock`).
+- `uv` at `/usr/local/bin/uv`. GRT venv lives **outside** the submodule: `/home/nas/Personal/Andy/envs/grt` (torch 2.9.1 from `GRT/nrdk/grt/uv.lock`).
 - Verified 2026-09-23: torch 2.9.1+cu128 sees all 4 GPUs; `nrdk`, `roverd`, `xwr` import.
-- `rclone` v1.75.1 at `~/.local/bin/rclone`; config goes in `~/.config/rclone/rclone.conf`.
+- `rclone` and the Modal token are **not installed** (lost with the old home directory, 2026-11-03; the download scripts and Cosmos on Modal cannot run until Po-Lin restores them). `rclone` config goes in `~/.config/rclone/rclone.conf`. `gh` is at `~/.local/bin/gh`.
+- `envs/_python/` holds the Python 3.10.22 of the `openbox` environments, on the NAS because a home directory can go away. `envs/video` is stale and not repaired (see `docs/designs/path-migration.md`).
 - I/Q-1M download needs OSN keys in an rclone remote `osn-ro` (endpoint `https://uri.osn.mghpcc.org`, bucket `cmu-wiselab-iq1m`). See https://radarml.github.io/red-rover/iq1m/osn/.
 
 ## Common commands
 ```bash
-# Activate GRT env (or prefix with the env's python)
-export UV_PROJECT_ENVIRONMENT=/home/nas/Personal/Berlin/envs/grt
-cd GRT/nrdk/grt && ~/.local/bin/uv run --frozen python evaluate.py --help
+# Use the env's python. Never `uv run` or `uv sync` against a shared env: it can re-point the shared editable nrdk at your checkout
+cd GRT/nrdk/grt && /home/nas/Personal/Andy/envs/grt/bin/python evaluate.py --help
 
 # Download (always check size first; >100 GB needs Po-Lin's OK)
 rclone size osn-ro:/cmu-wiselab-iq1m/data/outdoor/fifth
@@ -104,18 +108,18 @@ python bev/export_lidar_bev.py --variant beam_dropout_x2 --corruption beam_dropo
 CUDA_VISIBLE_DEVICES=3 JAXTYPING_DISABLE=1 python bev/grt_to_bev.py --variant clean --traces ...  # R (logit > 0) + prob
 
 # Chamfer for any modality vs GT cache, optional FOV (degrees); writes data/results/chamfer/<name>/
-python eval/chamfer_eval.py --name R_clean_fullfov --pred bev:data/cache/radar_bev/clean --traces ...
+python eval/chamfer_eval.py --name R_clean_fullfov --pred bev:/home/nas/Personal/Andy/data/cache/radar_bev/clean --traces ...
 python eval/chamfer_eval.py --name R_clean_fov --pred bev:... --az-min -42 --az-max 42 --traces ...
 ```
 ```bash
 # Figures -> data/figures/ (orient | gt-pipeline | table0 | panel); BEV index 0 = left (verified)
 python eval/figures.py panel --run pilot_rl --scenario sector60
 # R_CFAR + video run in envs/cfar
-/home/nas/Personal/Berlin/envs/cfar/bin/python bev/cfar_to_bev.py --az-sign -1 --jobs 12 --traces outdoor/fifth
-/home/nas/Personal/Berlin/envs/cfar/bin/python eval/video.py --trace outdoor/fifth --sector 60 --speed 10 --jobs 8
+/home/nas/Personal/Andy/envs/cfar/bin/python bev/cfar_to_bev.py --az-sign -1 --jobs 12 --traces outdoor/fifth
+/home/nas/Personal/Andy/envs/cfar/bin/python eval/video.py --trace outdoor/fifth --sector 60 --speed 10 --jobs 8
 ```
-Always use the GRT env python (`/home/nas/Personal/Berlin/envs/grt/bin/python`). Never score R from `evaluate.py`'s uint8 `bev` render (quantisation flips cells; up to ~14 bins on a frame) — use `bev/grt_to_bev.py`.
-Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/iq1m` (or hydra `meta.dataset=...` for train.py) instead of symlinking inside the submodule.
+Always use the GRT env python (`/home/nas/Personal/Andy/envs/grt/bin/python`). `data/...` in comments here means under the project root; `source configs/paths.env` gives a shell `$CAPSTONE_ROOT`. Never score R from `evaluate.py`'s uint8 `bev` render (quantisation flips cells; up to ~14 bins on a frame) — use `bev/grt_to_bev.py`.
+Pass the data path with `evaluate.py --data-root /home/nas/Personal/Andy/data/iq1m` (or hydra `meta.dataset=...` for train.py) instead of symlinking inside the submodule.
 
 ## Known facts (from Session 1 inventory, 2026-09-23)
 - I/Q-1M splits are `indoor`, `outdoor` (handheld, ~1.2 TB) and `bike` (~1.05 TB); full dataset 3.2 TB. Outdoor test traces: `fifth`, `shadyside.central`, `shadyside.west`.

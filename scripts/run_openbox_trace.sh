@@ -2,10 +2,11 @@
 # OpenBox teacher on one trace, every frame (protocol v3 item 11 / B; same pipeline as fifth / central:
 # detect/openbox_pilot.py stage --rows-every 1 in the pcdet env, then run in the openbox env). Args: <trace> <name> [stage-only]
 #   tmux new -d -s obptb_back "bash scripts/run_openbox_trace.sh bike/ptbreeze.back openbox_ptbreeze_back >> data_s4/logs/jobs/openbox_ptbreeze_back.log 2>&1"
-set -u
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4
-E=/home/nas/Personal/Berlin/envs
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4
+require_dir "$IQ1M_DATA"
+E=$CAPSTONE_ROOT/envs
 S=$IQ1M_DATA/cache/det3d/openbox_pilot_in/$1
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 [ -f $S/rows.json ] || { say "stage $1"; nice -n 10 $E/pcdet/bin/python detect/openbox_pilot.py stage --trace $1 --rows-every 1 --rows </dev/null || exit 1; }

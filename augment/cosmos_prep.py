@@ -12,7 +12,7 @@ frames per chunk) and a canny control video for Wan VACE.
 Server variant (2026-10-01): the raw 1920x1080 fisheye MJPEG (its AVI header says 10 fps while the
 frames are 30 Hz, so frames are addressed by index), one camera frame per chosen GT row:
 
-  IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 python augment/cosmos_prep.py \
+  IQ1M_DATA=$CAPSTONE_ROOT/data_s4 python augment/cosmos_prep.py \
       --video data/iq1m/outdoor/fifth/camera/video.avi --mode fisheye --scale 1 --crop-top 0 \
       --tile 0,0,1920,1080 --out data/cosmos/trial_hr \
       --clip-rows church_hr:data_s4/cache/camera_depth/clean/outdoor/fifth/cam_idx.npy:9334:9487 \

@@ -3,10 +3,11 @@
 # and every tool skips finished outputs, so after a pod restart just relaunch:
 #   tmux new -d -s t2scale "bash scripts/run_t2_scale.sh >> data_s4/logs/jobs/t2_scale.log 2>&1"
 # GPU 0 only, one GPU job at a time; CPU jobs nice'd. Milestones are printed as "===== MILESTONE <text>".
-set -u
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
 S=$IQ1M_DATA/cache/t2_scale
 ROWS=$S/rows
 mkdir -p $S
@@ -36,11 +37,15 @@ fi
 
 if stage entropy_s14; then
   # S1 / S4 camera caches of the test traces were built in Stage 2 without entropy.npy (the adapter reads it)
+  jobs_bg=()
   for t in bike/ptbreeze.back bike/ptbreeze.out outdoor/shadyside.central; do
     nice -n 10 $PY bev/camera_quality.py --entropy --traces $t --workers 8 \
       --variants night:1 night:4 rain:1 rain:4 snow:1 snow:4 smoke:1 smoke:4 mud:1 mud:4 </dev/null &
+    jobs_bg+=($!)
   done
-  wait
+  failed=0
+  for p in "${jobs_bg[@]}"; do wait "$p" || failed=1; done
+  [ "$failed" = 0 ] || exit 1
   for t in bike/ptbreeze.back bike/ptbreeze.out outdoor/shadyside.central; do
     for v in night rain snow smoke mud; do for l in 1 4; do
       [ -f $IQ1M_DATA/cache/camera_bev/tc_${v}_s$l/$t/entropy.npy ] || { echo "entropy missing: tc_${v}_s$l $t"; exit 1; }

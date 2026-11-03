@@ -9,7 +9,7 @@ fixed later from the ground plane by `bev/camera_to_bev.py`, which also applies 
 So this cache depends on neither the extrinsics nor the camera height.
 
 Runs in its own env (torch + transformers; not the GRT env), one worker per GPU:
-  HF_HOME=/home/nas/Personal/Berlin/data/hf /home/nas/Personal/Berlin/envs/depth/bin/python \
+  HF_HOME=$CAPSTONE_ROOT/data/hf $CAPSTONE_ROOT/envs/depth/bin/python \
       bev/camera_depth.py --traces outdoor/fifth --gpus 0 1 2 3
 Output: data/cache/camera_depth/<name>/<trace>/{depth.npy (float16 [N, H, W], m, unscaled),
         ts.npy (radar ts, written last = finished), cam_idx.npy, cam_dt.npy, meta.json}

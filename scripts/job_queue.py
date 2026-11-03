@@ -1,6 +1,6 @@
 """File-based job queue for unattended runs: one job per GPU, a small CPU pool, dependencies.
 
-  tmux new -d -s sweep "python scripts/job_queue.py run --root /home/nas/Personal/Berlin/data_s4 --gpus 1 2 3"
+  tmux new -d -s sweep "python scripts/job_queue.py run --root $CAPSTONE_ROOT/data_s4 --gpus 1 2 3"
   python scripts/job_queue.py add --root ... --id c_clean_fifth --kind gpu --after a b -- <command>
   python scripts/job_queue.py status --root ...
 
@@ -10,6 +10,8 @@
 <root>/queue/STATUS.md       rewritten every loop: what is running / waiting / done / failed
 <root>/queue/slots.json      optional {"gpus": [1, 2, 3], "cpu_jobs": 3}; re-read every loop, so the
                              load on the shared server can be changed while the queue runs
+
+Start the runner only from the main checkout: the queue is shared, and jobs run in the runner's own checkout.
 
 Rules: a job starts when every job in `after` is done and a slot of its kind is free. Commands run
 with `bash -c` in the repo root with IQ1M_DATA=<root>, the root's stride (queue/stride.txt),

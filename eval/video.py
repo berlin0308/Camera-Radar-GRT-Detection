@@ -11,7 +11,7 @@ Tiles whose cache doesn't exist yet render as a labelled placeholder, so C / CLR
 Frames: every output frame shows the radar frame nearest to t0 + k * speed / fps (no picking).
 Rendered with numpy + OpenCV (no matplotlib) and encoded to H.264 by the ffmpeg bundled in
 imageio-ffmpeg. Runs in the cfar env (numpy, cv2, roverd, imageio-ffmpeg):
-  /home/nas/Personal/Berlin/envs/cfar/bin/python eval/video.py --trace outdoor/fifth --speed 10
+  $CAPSTONE_ROOT/envs/cfar/bin/python eval/video.py --trace outdoor/fifth --speed 10
   ... --start 300 --duration 20      # quick test clip (seconds of trace time)
 Rendering is split over --jobs low-priority worker processes (default 8) and joined losslessly.
 """

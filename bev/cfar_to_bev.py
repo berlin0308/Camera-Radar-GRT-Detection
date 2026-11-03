@@ -13,8 +13,8 @@ Capstone baseline only (R (classical) column). Never copy this into the CP proje
 
 Runs in its own env (CPU jax; not in the GRT env), split over --jobs worker processes that each
 write their own slice of the same output file (~6.6 frames/s per worker):
-  /home/nas/Personal/Berlin/envs/cfar/bin/python bev/cfar_to_bev.py --check-sign 400 --traces outdoor/fifth
-  /home/nas/Personal/Berlin/envs/cfar/bin/python bev/cfar_to_bev.py --az-sign -1 --jobs 12 --traces outdoor/fifth
+  $CAPSTONE_ROOT/envs/cfar/bin/python bev/cfar_to_bev.py --check-sign 400 --traces outdoor/fifth
+  $CAPSTONE_ROOT/envs/cfar/bin/python bev/cfar_to_bev.py --az-sign -1 --jobs 12 --traces outdoor/fifth
 Output (same layout as the other caches): data/cache/radar_bev/cfar/<trace>/{occ,ts}.npy, meta.json
 """
 

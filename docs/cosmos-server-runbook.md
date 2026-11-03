@@ -25,7 +25,7 @@ Spring's `cosmos-hf-cache` (read-only mount) holds the checkpoints.
 The preview clip `church` = preview frames 5600–5692 of `data/figures/video_outdoor_fifth_10x*.mp4`,
 i.e. trace time t = k / 3 s → **t ∈ [1866.7, 1897.3] s of outdoor/fifth** (the replay shows the radar frame
 nearest to t0 + k·10/30 s, `eval/video.py`). Use the stride-4 root rows in that window
-(`IQ1M_DATA=/home/nas/Personal/Berlin/data_s4`, 5 Hz → ≈ 153 GT rows = 2 chunks; take the first 93 for
+(`IQ1M_DATA=/home/nas/Personal/Andy/data_s4`, 5 Hz → ≈ 153 GT rows = 2 chunks; take the first 93 for
 a one-chunk run). Clip name: `church_hr`.
 
 ## 2. Cut the clip from the raw camera (CPU, minutes)

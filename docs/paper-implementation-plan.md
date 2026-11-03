@@ -19,15 +19,15 @@ nothing in them is decided until a dated changelog line exists there. Treat "evi
 "RA-L default" and "rig day mandatory" as proposals, not decisions.
 Rules that still hold: no novelty implementation before 10/12 (nothing from Phase 1: no edits to
 fusion/model.py or fusion/dataset.py, no new cache exports under bev/); > 1 GPU-h or > 100 GB needs
-my OK; long jobs go through the detached queue (tmux `sweep`, root /home/nas/Personal/Berlin/data_s4,
+my OK; long jobs go through the detached queue (tmux `sweep`, root /home/nas/Personal/Andy/data_s4,
 GPUs 1-3, GPU 0 free, one fusion run at a time, CPU jobs nice'd, logs data_s4/logs/jobs/<id>.log);
 never touch a queue/state/ok_*.done file yourself (I do, with scripts/mark_done.sh); commit/push only
 when I ask; results go to docs/experiments.md + the Notion Experiments Log; report to me in Chinese
 (short), write everything in the repo and Notion in English. Rule 5: any classical radar range-FFT /
 noise-floor code (later bev/radar_health.py) is capstone-only and is never copied into the CP repo.
-Environment one-liners: python = /home/nas/Personal/Berlin/envs/grt/bin/python; sweep env =
-IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1; queue =
-scripts/job_queue.py add/status --root /home/nas/Personal/Berlin/data_s4; status file
+Environment one-liners: python = /home/nas/Personal/Andy/envs/grt/bin/python; sweep env =
+IQ1M_DATA=/home/nas/Personal/Andy/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1; queue =
+scripts/job_queue.py add/status --root /home/nas/Personal/Andy/data_s4; status file
 data_s4/queue/STATUS.md.
 Start: `tmux ls`, `git status`, `git branch` (tell me branch + commit; the plan was written against
 2e49ea7; do not switch branches while the queue has pending jobs: queued av_* jobs run the edited

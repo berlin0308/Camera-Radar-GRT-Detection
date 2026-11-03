@@ -5,11 +5,12 @@
 # ~151 GiB + ~12 GiB rfl (approved by Po-Lin 2026-09-24). Resumable: rerun to continue.
 #   tmux new -d -s iq1m-bike 'bash scripts/download_iq1m_bike_test.sh'
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 
-RCLONE=~/.local/bin/rclone
+RCLONE=rclone
 REMOTE="osn-ro:/cmu-wiselab-iq1m/data"
-LOCAL="/home/nas/Personal/Berlin/data/iq1m"
-LOG_DIR="/home/nas/Personal/Berlin/data/logs"
+LOCAL="$CAPSTONE_ROOT/data/iq1m"
+LOG_DIR="$CAPSTONE_ROOT/data/logs"
 BIKE=(edgewood.back edgewood.out ptbreeze.back ptbreeze.out)
 OUTDOOR=(fifth shadyside.central shadyside.west)
 OPTS=(--transfers 8 --retries 10 --low-level-retries 20 --stats 5m --stats-one-line -v)
@@ -22,7 +23,7 @@ for t in "${BIKE[@]}"; do
     $RCLONE sync "$REMOTE/bike/$t" "$LOCAL/bike/$t" \
         --exclude lidar/nir --exclude lidar/nir_i "${OPTS[@]}" \
         --log-file "$LOG_DIR/dl_bike_${t}.log"
-    ln -sfn "$LOCAL/bike/$t/_camera/video.avi" "$LOCAL/bike/$t/camera/video.avi"
+    ln -sfn ../_camera/video.avi "$LOCAL/bike/$t/camera/video.avi"
     echo "[$(ts)] DONE bike/$t ($(du -sh "$LOCAL/bike/$t" | cut -f1))"
 done
 

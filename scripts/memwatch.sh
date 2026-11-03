@@ -1,7 +1,8 @@
 #!/bin/bash
 # Page-cache watchdog for the pod's 60 GiB cgroup (10/14): when memory.current > 52 GiB, drop the clean pages of the
 # big caches (posix_fadvise DONTNEED); never touches anon memory. Log: data_s4/logs/jobs/memwatch.log
-cd /home/nas/Personal/Berlin/data_s4
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+cd "$CAPSTONE_ROOT/data_s4" || exit 1
 while true; do
   cur=$(( $(cat /sys/fs/cgroup/memory.current) / 1073741824 ))
   if [ "$cur" -gt 48 ]; then

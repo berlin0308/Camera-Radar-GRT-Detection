@@ -199,7 +199,7 @@ Your clone may not have `GRT/nrdk` checked out. It is a public repo:
 ## 7. State on the server, 2026-09-30 08:46
 
 ### Running
-- tmux `sweep`: `scripts/job_queue.py run --root /home/nas/Personal/Berlin/data_s4 --gpus 1 2 3`.
+- tmux `sweep`: `scripts/job_queue.py run --root /home/nas/Personal/Andy/data_s4 --gpus 1 2 3`.
   **255 jobs: 9 done, 6 running, 0 failed.** Status `data_s4/queue/STATUS.md`, logs `data_s4/logs/jobs/<id>.log`.
   Approved 9/30: GPUs 1–3 for the day, ≈ 50 GPU-h in total.
 - GPUs 1–3: ~18 GB each in use by the sweep (Depth Pro). **GPU 0 is free** (slot for a Cosmos trial).
@@ -240,17 +240,17 @@ Everything below is outside the repo (gitignored or outside the repo directory).
 
 | On the server | Size | What |
 |---|---|---|
-| `/home/nas/Personal/Berlin/data/` (repo symlink `data`) | 2.8 TB | `iq1m/` (160 traces, all of I/Q-1M, no LiDAR NIR), `iq1m-checkpoints/`, `cache/`, `results/`, `figures/`, `logs/`, `hf/`, `checkpoints/openpcdet` |
-| `/home/nas/Personal/Berlin/data_s4/` | 45 GB | Stride-4 subset root for the sweep + `queue/` |
-| `/home/nas/Personal/Berlin/envs/` | 23 GB | `grt`, `depth`, `cfar`, `pcdet` (uv venvs, outside the repo) |
-| `/home/nas/Personal/Berlin/third_party/OpenPCDet` | 360 MB | Clean clone @233f849 for the detection teacher |
+| `/home/nas/Personal/Andy/data/` (main checkout's symlink `data`) | 2.8 TB | `iq1m/` (160 traces, all of I/Q-1M, no LiDAR NIR), `iq1m-checkpoints/`, `cache/`, `results/`, `figures/`, `logs/`, `hf/`, `checkpoints/openpcdet` |
+| `/home/nas/Personal/Andy/data_s4/` | 45 GB | Stride-4 subset root for the sweep + `queue/` |
+| `/home/nas/Personal/Andy/envs/` | 23 GB | `grt`, `depth`, `cfar`, `pcdet` (uv venvs, outside the repo) |
+| `/home/nas/Personal/Andy/third_party/OpenPCDet` | 360 MB | Clean clone @233f849 for the detection teacher |
 
 **No Cosmos checkpoint is on the server.** `Cosmos-Drive-Dreams/cosmos-transfer1/checkpoints/` holds only a
 README; `data/hf/` and `data/checkpoints/` contain no Cosmos weights. There is no Cosmos env in `envs/`.
 
 ### Server environment
-- 4× RTX A6000 48 GB, driver CUDA 13.2. System Python 3.12.3. `uv` at `~/.local/bin/uv`. `rclone` v1.75.1.
-- GRT env: torch 2.9.1+cu128. Always use the env's python (`/home/nas/Personal/Berlin/envs/grt/bin/python`).
+- 4× RTX A6000 48 GB, driver CUDA 13.2. System Python 3.12.3. `uv` at `/usr/local/bin/uv`. `rclone` is not installed.
+- GRT env: torch 2.9.1+cu128. Always use the env's python (`/home/nas/Personal/Andy/envs/grt/bin/python`). `iq1m_paths.py` raises at import when the data root is missing, so code that imports it does not run in a session with no data.
 - `HF_HOME=data/hf` for Hugging Face downloads.
 
 ### Camera data (what a Cosmos trial would consume)
