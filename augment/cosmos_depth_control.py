@@ -11,14 +11,20 @@ the same frame count and fps. Use with `"depth": {"control_path": ..., "control_
 """
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 
-import cv2
-import numpy as np
-import torch
-from transformers import DepthProForDepthEstimation, DepthProImageProcessor
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
 
-FFMPEG = "/home/nas/Personal/Berlin/envs/cfar/lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v7.0.2"
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+from transformers import DepthProForDepthEstimation, DepthProImageProcessor  # noqa: E402
+
+from iq1m_paths import ENVS  # noqa: E402
+
+FFMPEG = str(ENVS / "cfar/lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v7.0.2")
 
 
 def main() -> None:

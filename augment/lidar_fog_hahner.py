@@ -1,6 +1,6 @@
 # NOT FOR THE OSHKOSH DELIVERABLE: uses CC BY-NC 4.0 code (third_party/LiDAR_fog_sim)
 """Mismatched LiDAR weather simulator (implementation plan P2.4, 10/08): Hahner et al., ICCV 2021 fog simulation
-(github.com/MartinHahner/LiDAR_fog_sim @ 1cb9e07, CC BY-NC 4.0, used unmodified from /home/nas/Personal/Berlin/
+(github.com/MartinHahner/LiDAR_fog_sim @ 1cb9e07, CC BY-NC 4.0, used unmodified from $CAPSTONE_ROOT/
 third_party/LiDAR_fog_sim) applied to I/Q-1M range images, as a second, independent model of the medium next to
 augment/lidar_weather.py. Research evaluation only (CLAUDE.md rule 11).
 
@@ -26,10 +26,14 @@ from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
 
-import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-HAHNER = Path("/home/nas/Personal/Berlin/third_party/LiDAR_fog_sim")
-TABLES = Path("/home/nas/Personal/Berlin/data/cache/hahner_tables")
+import numpy as np  # noqa: E402
+
+from iq1m_paths import FULL_DATA, THIRD_PARTY  # noqa: E402
+
+HAHNER = THIRD_PARTY / "LiDAR_fog_sim"
+TABLES = FULL_DATA / "cache/hahner_tables"
 R_MAX, STEP = 120.0, 0.1
 NOISE = 10.0  # m, their noise level; variant v4: additive range noise NOISE * Beta(2, 20) on every fog return
 

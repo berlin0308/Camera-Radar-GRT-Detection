@@ -1,7 +1,7 @@
 """Check a self-recorded red-rover capture against I/Q-1M and build its caches (P0.8, 10/07; rig day = week of 10/19).
 
   python realworld/ingest.py --name rigday1 [--intrinsics cam.json] [--device cuda:0] [--check-only]
-Raw capture: /home/nas/Personal/Berlin/data/iq1m/realworld/<name> (I/Q-1M / roverd layout; data_s4/iq1m links to it).
+Raw capture: $CAPSTONE_ROOT/data/iq1m/realworld/<name> (I/Q-1M / roverd layout; data_s4/iq1m links to it).
 Caches and results: the sweep root data_s4 (where every fusion run and threshold lives), at stride 1.
 
 Checks (any failure stops before exporting; --force overrides): radar/ lidar/ camera/ files present; the radar chirp
@@ -27,9 +27,13 @@ import numpy as np
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
-RAW = Path("/home/nas/Personal/Berlin/data/iq1m")
-ROOT = "/home/nas/Personal/Berlin/data_s4"
-PY = "/home/nas/Personal/Berlin/envs/grt/bin/python"
+sys.path.insert(0, str(REPO))
+
+from iq1m_paths import FULL_DATA, SWEEP_DATA, env_python  # noqa: E402
+
+RAW = FULL_DATA / "iq1m"
+ROOT = str(SWEEP_DATA)
+PY = str(env_python("grt"))
 NEED = ["radar/iq", "radar/ts", "radar/meta.json", "radar/radar.json", "lidar/rng", "lidar/rng_i", "lidar/ts",
         "lidar/meta.json", "lidar/lidar.json", "camera/ts"]
 

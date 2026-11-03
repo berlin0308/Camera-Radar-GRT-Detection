@@ -21,14 +21,14 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-OPENBOX = Path("/home/nas/Personal/Berlin/third_party/OpenBox/Grounded-SAM-2")
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
-from iq1m_paths import DATA  # noqa: E402
+from iq1m_paths import DATA, THIRD_PARTY  # noqa: E402
 
+OPENBOX = THIRD_PARTY / "OpenBox/Grounded-SAM-2"
 CLASSES = ["car", "truck", "construction_vehicle", "bus", "trailer", "barrier", "motorcycle", "bicycle", "pedestrian", "traffic_cone"]
 CLASS_OF_GROUP = {"vru": CLASSES.index("pedestrian") + 1, "vehicle": CLASSES.index("car") + 1}
 OCCL_M = 1.0
@@ -39,7 +39,7 @@ GROUP = {"person": "vru", "bicycle": "vru", "motorcycle": "vru", "car": "vehicle
 MIN_PTS = {"vru": 8, "vehicle": 25}
 NUS = ["car", "truck", "trailer", "bus", "construction_vehicle", "bicycle", "motorcycle", "pedestrian", "traffic_cone", "barrier"]
 GROUP.update({"pedestrian": "vru"})   # the finetuned detector's nuScenes names; cone / barrier / trailer / construction stay ungrouped
-MMDET_CFG = Path("/home/nas/Personal/Berlin/third_party/mmdetection-openbox/configs/grounding_dino/grounding_dino_swin-b_finetune_8xb4_1x_nus.py")
+MMDET_CFG = THIRD_PARTY / "mmdetection-openbox/configs/grounding_dino/grounding_dino_swin-b_finetune_8xb4_1x_nus.py"
 MMDET_CKPT = OPENBOX / "checkpoints/groundingdinofintune.pth"
 
 

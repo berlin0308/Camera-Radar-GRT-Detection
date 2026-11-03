@@ -22,7 +22,7 @@ Output  data/cache/det/<name>/<trace>/det.npz   boxes f32 [M,9] (x,y,z,dx,dy,dz,
         Chunks of --chunk frames are written under chunks/ so a killed run resumes.
 
 Usage (env: envs/pcdet, see scripts/setup_pcdet_env.sh):
-  /home/nas/Personal/Berlin/envs/pcdet/bin/python detect/run_lidar_detector.py --trace outdoor/fifth --stride 100 --gpu 2
+  $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace outdoor/fifth --stride 100 --gpu 2
 """
 import argparse
 import json
@@ -34,13 +34,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-PCDET_TOOLS = Path("/home/nas/Personal/Berlin/third_party/OpenPCDet/tools")
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from tqdm import tqdm  # noqa: E402
 
 from detect.iq1m_lidar import DATA, LidarFrames  # noqa: E402
+from iq1m_paths import THIRD_PARTY  # noqa: E402
+
+PCDET_TOOLS = THIRD_PARTY / "OpenPCDet/tools"
 
 NUSC_LIDAR_HEIGHT = 1.84  # m, nuScenes LIDAR_TOP above ground
 CLASSES = ["car", "truck", "construction_vehicle", "bus", "trailer", "barrier", "motorcycle",

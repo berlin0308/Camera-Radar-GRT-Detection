@@ -7,7 +7,8 @@
 # GT is always data/cache/lidar_bev/clean. A scenario is skipped while its radar / LiDAR cache is
 # missing; a missing *clean* camera cache means "camera absent" (so R+L can be trained before C
 # exists), while a scenario needing a degraded camera variant is skipped until that cache exists.
-cache: /home/nas/Personal/Berlin/data/cache
+# cache: null = the cache of the data root (IQ1M_DATA, iq1m_paths.py).
+cache: null
 scenarios:
   clean:         {radar: clean, lidar: clean,        camera: clean}
   night:         {radar: clean, lidar: clean,        camera: night}   # radar / LiDAR unaffected by light

@@ -18,7 +18,7 @@ Figures -> data/figures/det/<name>/<trace>/:
   summary.png  class counts, score histograms, detections over time, support, persistence, sizes.
 
 Usage (env: envs/pcdet):
-  /home/nas/Personal/Berlin/envs/pcdet/bin/python detect/vis_lidar_detector.py --trace outdoor/fifth --name voxelnext_nusc
+  $CAPSTONE_ROOT/envs/pcdet/bin/python detect/vis_lidar_detector.py --trace outdoor/fifth --name voxelnext_nusc
 """
 import argparse
 import json

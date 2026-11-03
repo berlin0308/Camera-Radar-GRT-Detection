@@ -7,10 +7,13 @@ horizon. Prints the median and p10 / p90 over frames. Runs in the GRT env:
 roverd cannot read the last frame of some traces (e.g. bike/edgewood.back), so it is skipped.
 """
 import sys, json
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from roverd.sensors import OSLidarDepth
 from roverd.transforms.ouster import Destagger
-D = "/home/nas/Personal/Berlin/data/iq1m"
+from iq1m_paths import FULL_DATA
+D = FULL_DATA / "iq1m"
 split = sys.argv[1]; traces = sys.argv[2:]
 bins = np.arange(-3.0, 0.0, 0.02)
 for t in traces:

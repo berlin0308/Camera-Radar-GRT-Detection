@@ -10,12 +10,16 @@ softer frames give lower Sobel).
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
-import cv2
-import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-B = Path("/home/nas/Personal/Berlin")
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+from iq1m_paths import ROOT as B  # noqa: E402
+
 CH = B / "data_s4/results/chamfer"
 CAL = B / "data/results/calibration"
 

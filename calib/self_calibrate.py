@@ -49,9 +49,7 @@ from scipy.optimize import minimize  # noqa: E402
 from augment.cosmos_frames import clip_frames, restore_canvas  # noqa: E402
 from bev.camera_to_bev import rotation  # noqa: E402
 from detect.iq1m_lidar import LidarFrames  # noqa: E402
-from iq1m_paths import DATA  # noqa: E402
-
-FULL = Path("/home/nas/Personal/Berlin/data")  # raw data + results live in the full root
+from iq1m_paths import DATA, FULL_DATA as FULL  # noqa: E402  (raw data + results live in the full root)
 
 
 def lidar_edges(lf: LidarFrames, i: int, jump: float):

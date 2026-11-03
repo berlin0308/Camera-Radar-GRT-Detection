@@ -1,6 +1,6 @@
 """Build a data root that holds every k-th GT frame of the existing caches (default k = 4).
 
-  python scripts/make_subset_root.py --stride 4 --root /home/nas/Personal/Berlin/data_s4
+  python scripts/make_subset_root.py --stride 4 --root $CAPSTONE_ROOT/data_s4
 
 Creates <root>/{cache,results,logs,figures,queue}/ and symlinks <root>/{iq1m,iq1m-checkpoints,
 checkpoints,hf} to the full data root. For every cache directory listed in CACHES that exists in
@@ -13,11 +13,15 @@ import argparse
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
-import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-FULL = Path("/home/nas/Personal/Berlin/data")
+import numpy as np  # noqa: E402
+
+from iq1m_paths import FULL_DATA as FULL, SWEEP_DATA  # noqa: E402
+
 TRACES = ["outdoor/fifth", "outdoor/shadyside.central", "outdoor/shadyside.west",
           "bike/edgewood.back", "bike/edgewood.out", "bike/ptbreeze.back", "bike/ptbreeze.out"]
 # cache dir (relative to cache/) -> new name in the subset root
@@ -36,16 +40,16 @@ CACHES = {
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--stride", type=int, default=4)
-    p.add_argument("--root", default="/home/nas/Personal/Berlin/data_s4")
+    p.add_argument("--root", default=str(SWEEP_DATA))
     args = p.parse_args()
     root = Path(args.root)
     for d in ("cache", "results", "logs", "figures", "queue"):
         (root / d).mkdir(parents=True, exist_ok=True)
     for link in ("iq1m", "iq1m-checkpoints", "checkpoints", "hf"):
-        if not (root / link).exists():
-            os.symlink(FULL / link, root / link)
-    if not (root / "cache/det").exists():
-        os.symlink(FULL / "cache/det", root / "cache/det")
+        if not os.path.lexists(root / link):
+            os.symlink(os.path.relpath(FULL / link, root), root / link)
+    if not os.path.lexists(root / "cache/det"):
+        os.symlink(os.path.relpath(FULL / "cache/det", root / "cache"), root / "cache/det")
 
     for src_name, dst_name in CACHES.items():
         for t in TRACES:

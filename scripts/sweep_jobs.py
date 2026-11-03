@@ -17,10 +17,14 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
-ROOT = Path("/home/nas/Personal/Berlin/data_s4")
-GRT = "/home/nas/Personal/Berlin/envs/grt/bin/python"
-DEPTH = "/home/nas/Personal/Berlin/envs/depth/bin/python"
-PCDET = "/home/nas/Personal/Berlin/envs/pcdet/bin/python"
+sys.path.insert(0, str(REPO))
+
+from iq1m_paths import SWEEP_DATA, env_python  # noqa: E402
+
+ROOT = SWEEP_DATA  # the queue's data root (not iq1m_paths.ROOT, the project root)
+GRT = str(env_python("grt"))
+DEPTH = str(env_python("depth"))
+PCDET = str(env_python("pcdet"))
 TEST = ["outdoor/fifth"]
 TRAIN = ["outdoor/shadyside.central", "outdoor/shadyside.west", "bike/ptbreeze.out",
          "bike/ptbreeze.back", "bike/edgewood.out", "bike/edgewood.back"]
