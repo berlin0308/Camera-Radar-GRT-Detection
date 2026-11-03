@@ -32,7 +32,7 @@ Minimum if time or permission runs out: 1, 5, 6, 8; 2–4 only with Tianshu's OK
 Per pass, write in the Notion **Real-world Captures** table: name, start time, what changed, notes. Proposed extra columns (schema change, ask Po-Lin first): GRT confidence = mean prob and share of cells with prob > 0.5 over the pass.
 
 ## After the capture (server)
-1. Copy each pass to `/home/nas/Personal/Berlin/data/iq1m/realworld/<capture name>` (roverd layout: `radar/`, `lidar/`, `camera/` or `_camera/`, `config.yaml`).
+1. Copy each pass to `/home/nas/Personal/Andy/data/iq1m/realworld/<capture name>` (roverd layout: `radar/`, `lidar/`, `camera/` or `_camera/`, `config.yaml`).
 2. Add the measured LiDAR height as `realworld:` in `configs/calibration/camera_height.yaml` (only the zero-shot camera uses it).
 3. Per pass: `python realworld/ingest.py --name <capture name> --intrinsics <rig camera json>` (checks, then the exports; GPU ≈ 0.05 GPU-h per 2 min pass). Queue it as one job per pass (`scripts/job_queue.py add ... --kind gpu`).
 4. Static passes: `python realworld/score_static.py --clean rigday1_clean_a --traces rigday1_clean_b rigday1_radome_wet rigday1_radome_mud rigday1_radome_cloth rigday1_lsector60 rigday1_lenscover`. This writes `results/sweep/static_rigday1_clean_a.md` and per-frame `metrics.npz`, and makes the clean pass the GT of each static pass.

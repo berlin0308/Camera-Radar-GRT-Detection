@@ -5,6 +5,7 @@ Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a681
 > Status: Active (kick-off done 9/28) · Last updated: 2026-10-01
 
 ## Changelog
+- 2026-11-04 — Project root renamed from `/home/nas/Personal/Berlin` to `/home/nas/Personal/Andy`; paths now come from `configs/paths.env` through `iq1m_paths.py` and `scripts/lib/paths.sh` (`docs/designs/path-migration.md`). No scope change.
 - 2026-10-18 — Decided (Po-Lin): **protocol v3** (Notebook deck #161 `res-protocol-v3`, English; supersedes v1 / v2), pre-registered in `docs/experiments.md` "Protocol v3 (10/18)": the v2 settings unchanged plus item 11, the detection-head protocol (one CenterNet-style BEV head per method reading that method's pre-threshold map, one fixed recipe, clean training maps, validation-chosen score threshold / NMS radius, VRU @ 1 m / vehicle @ 2 m / AP, and the question whether the detection ranking differs from the Chamfer ranking). OpenBox teacher on ptbreeze started now; every run config states protocol v3.
 - 2026-10-18 — Decided (Po-Lin): **protocol v2** (Notebook deck #160 `res-protocol-v2`, the only reference), pre-registered in `docs/experiments.md` "Protocol v2 (10/18)". Names: RALF (R+C) / RALF (R+C+L) = Radar-Anchored Late Fusion (the gated residual head, run ids g1 / g1r), RAA (R+C) / RAA (R+C+L) = Radar-Anchored Adapter (the decoder-token adapter); brackets = sensors seen in training, a sensor missing at test time is a row. All three methods train on the same assigned frames with the same scenario sampler, R1 threshold per method, folds fifth / central / ptbreeze × seeds 0 / 1, 31 scenarios, Chamfer + F@0.5 m, four report tiers. Claim 2 is now judged against RALF (R+C+L) (worst row and 15-row mean, CIs excluding 0 on every fold and seed); the three bars against RAA's own C+R become internal checks. shadyside.west and edgewood are run once each only at the final-table stage (west's 10/17 detection-pilot outputs are void).
 - 2026-10-17 — Decided (Po-Lin): **protocol v1** (Notebook deck `res-protocol`). (1) GRT's 35 training traces join the fusion training set for every method, replacing the 9/24 rule "do not train fusion on GRT's training traces": T2 already trains on them, and a baseline trained on fewer frames would mix data volume into the main results table. (2) One threshold rule for every method, g1 included: R1 anchor (camera and LiDAR absent, FOV cell count = GRT radar's on the fold's validation frames). g1 is re-run under it (g1r: T2's assigned frames, clean 25 % / 10 weather-levels 7.5 % each, seeds 0 / 1, folds fifth / central / ptbreeze; pre-registered in `docs/experiments.md` 10/17); the 10/16 g1r attempt is void.
@@ -343,7 +344,7 @@ MSCV-Capstone/
 ├── eval/      chamfer_eval.py, make_tables.py
 ├── realworld/ capture_notes.md, infer_capture.py
 ├── configs/
-├── data -> /home/nas/Personal/Berlin/data   (symlink, gitignored)
+├── data -> ../data   (symlink in the main checkout only, gitignored)
 ├── GRT/nrdk/  existing submodule (RadarML/nrdk) — used instead of a new third_party/grt
 └── Spring code, untouched: Cosmos-Drive-Dreams/, OpenPCDet/, GRT/{models,scripts,tools,experiments}, visualize/, carla-examples/
 ```
