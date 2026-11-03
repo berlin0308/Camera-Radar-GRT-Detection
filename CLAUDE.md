@@ -3,7 +3,7 @@
 GRT radar fusion for adverse driving. Owner: Po-Lin Chen (3–6 h/week; coding is delegated to Claude Code).
 Source of truth: this file + `docs/plan.md` (mirrors Notion "Fall 26 Plan"); for scope, `docs/plan.md` wins. `docs/handoff.md` is historical.
 Cloud sessions (no GPU, no data, no SSH to the server): read `docs/cloud-handoff.md` first.
-Po-Lin may write in Chinese; reply in his language, but write everything in the repo or Notion in English.
+Po-Lin may write in Chinese; reply in his language, but write everything in the repo or Notion in English (exception: the Capstone home page stays in Chinese, as it is written today).
 
 ## Goal
 Two-sentence claim, on GRT's I/Q-1M dataset (raw TI AWR1843 radar + LiDAR + fisheye camera; GT = clean single-frame LiDAR):
@@ -29,10 +29,28 @@ of single-sensor models on degraded data · no C+L+R clean numbers as a claim ·
 5. **CP boundary (academic integrity).** Do NOT write code for Po-Lin's 15-663 CP project (`cp-radar-imaging/`, or a classical radar FFT → 3D imaging chain meant for CP) unless he confirms the CP AI-tool policy allows it. Never copy GRT / red-rover / TI SDK processing code into the CP repo. Capstone code is fine.
 6. **Notion safety.** Add rows, tick checkboxes, targeted edits: OK. Deleting pages/databases or rewriting whole pages: ask first.
 7. **Compute / storage.** Before anything > ~1 GPU-hour or > ~100 GB download: state the estimate and wait for OK.
-8. Commit / push only when Po-Lin asks.
+8. **Git.** A session may commit and push on the `eng/*` or `explore/*` branch it was given, and open a PR from `eng/*`. Landing on `master` needs Po-Lin's explicit OK for that PR, every time; no auto-merge. Everything else: commit / push only when Po-Lin asks.
 9. **Long jobs run detached.** Po-Lin turns his computer off. Launch downloads / eval / training in a named tmux session on the server with a log file, make them resumable, and tell him the session name + log path. At the start of every session: `tmux ls` and check logs first.
 10. **No Tartan\* / AOP data.** Tartan\* (AWR1843AOP) is not used anywhere in the capstone pipeline; AOP data must never enter it (loaders, caches, training, eval, figures). The only real-world source is **red-rover, recorded by Po-Lin himself** (same AWR1843 layout as I/Q-1M, so the GRT checkpoint, trained camera model and fusion heads run unchanged). Decided 10/1.
 11. **Non-commercial third-party code stays out of the Oshkosh deliverable.** `third_party/LiDAR_fog_sim` (Hahner et al., CC BY-NC 4.0) is used for research evaluation only (the mismatched LiDAR fog simulator, P2.4). Every repo file that imports or derives from it starts with the header line `# NOT FOR THE OSHKOSH DELIVERABLE: uses CC BY-NC 4.0 code (third_party/LiDAR_fog_sim)` and is excluded when the work product is handed to Oshkosh (under the CMU Educational Project Agreement template, §5, students license their work product to the sponsor incl. commercial use, which we cannot do for NC code). Decided 10/08.
+
+## Operating model (decided 2026-11-03)
+One **main** session orchestrates; work runs in separate sessions, one lane each. A session's context does not return to main (main gets the start of its latest report), so results must land in the PR and Notion.
+
+| Lane | For | Git | Delivers |
+|---|---|---|---|
+| **Eng** | Engineering changes | `eng/*` in its own worktree | PR to `master` |
+| **Research** | Learning, research, next steps; reads the code and Notion | None; does not change the repo | Notion child page |
+| **Explore** | Small exploratory development | `explore/*` in its own worktree | Conclusion + branch; no PR by default. To adopt it, main dispatches it to Eng |
+
+- **Main** does not edit code. It dispatches, verifies, asks Po-Lin for approval and syncs Notion. Main runs in `/home/nas/Personal/Andy`, which is not a git repo, so pass `cwd: /home/nas/Personal/Andy/MSCV-Capstone` when starting a worktree session.
+- **Brief:** scope, what done looks like, what must not be touched.
+- **Eng flow:** implement in the worktree → run tests and `/code-review` → push and open the PR → stop and report → main checks the diff and test output, not just the report → Po-Lin approves → merge → main syncs Notion → archive the session.
+- **Report format:** start with the PR link and its status, then what changed, the verification results, and what is not done. The first 400 characters must be enough for main to judge it.
+- **One writer** per set of files at a time.
+- **Shared data:** all lanes share the same data. Explore writes under its own `IQ1M_DATA` or run-name prefix and never overwrites formal results. Rules 7 and 9 apply to every lane.
+- **Notion:** only main writes the Capstone home page, Experiments Log and Fall 26 Plan, so only verified results reach them. Research may add its own child pages.
+- **Design review:** official [elephant-goldfish](https://github.com/google/elephant-goldfish-model) plugin (`/egm:egm-*`). Eng work that needs design decisions goes through `egm-draft` → `egm-review` → `egm-resolve`, and Po-Lin approves the design before implementation; small, clear fixes skip it. Research uses `egm-brainstorm` and `egm-drift-report`; Explore uses `egm-brainstorm` when useful. The local `.claude/commands/eg-*` variant is retired once the plugin is installed. EGM reviews designs and does not replace tests, `/code-review` or Po-Lin's judgement.
 
 ## Layout
 ```
@@ -119,6 +137,7 @@ Pass the data path with `evaluate.py --data-root /home/nas/Personal/Berlin/data/
 - Plan changes: edit `docs/plan.md` (add a changelog line) + targeted edit of Notion Fall 26 Plan (https://app.notion.com/p/3e3503add8a68161a1a3cf75478cef08).
 - Milestones: tick checkboxes under `## Milestones` on the Capstone page (https://app.notion.com/p/adb503add8a682ce940d8180d1563f00); after a milestone or a major decision also update its 🧭 現況 callout.
 - Notebook deck (https://claude.ai/artifact/13WUqZpdFuxxUYN9Z5jCt1, Claude Slides): learning + report material, one `lab` slide per run (copy `exp-template`). Whenever the plan changes (Capstone page or Fall 26 Plan), ask Po-Lin once whether to sync the deck; touch it only on a yes.
+- Research reports and Explore conclusions: a child page of the Capstone page, linked under `Side docs and proposals`; mark Explore results as exploratory.
 - Reports to Po-Lin are short: what I found · what I changed · numbers · the one decision needed · next step.
 
 ## Current status
