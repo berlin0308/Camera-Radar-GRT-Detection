@@ -211,13 +211,24 @@ class MigrateTest(unittest.TestCase):
         self.assertIn("andy", os.readlink(self.root / "envs/openbox/bin/python"))
 
     def test_apply_refuses_while_a_runner_is_running(self):
-        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "scripts/job_queue.py", "run"])
+        runner = self.root / "scripts/job_queue.py"
+        runner.parent.mkdir()
+        runner.write_text("import time\ntime.sleep(60)\n")
+        proc = subprocess.Popen([sys.executable, str(runner), "run"])
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         time.sleep(0.2)
         with self.assertRaises(MigrationError):
             self._apply()
         self.assertFalse(self.manifest.exists())
+
+    def test_a_shell_that_only_mentions_the_runner_does_not_block_apply(self):
+        proc = subprocess.Popen(["bash", "-c", "sleep 60; echo scripts/job_queue.py"])
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        time.sleep(0.2)
+        self._apply()
+        self.assertTrue(self.manifest.exists())
 
     def test_verify_passes_after_apply_and_reports_counts(self):
         interpreter = self.root / "envs/_python" / PYTHON_DIR / "bin/python3.10"

@@ -212,9 +212,9 @@ def migrate_python(env: str, interpreter: Path, root: Path, manifest: Manifest) 
 
 
 def preflight() -> None:
-    running = subprocess.run(["pgrep", "-af", r"scripts/job_queue\.py|scripts/run_[a-z0-9_]+\.sh"], capture_output=True, text=True).stdout
-    me = str(os.getpid())
-    running = [line for line in running.splitlines() if line.split()[0] != me]
+    # an interpreter running the script, not any shell whose command text merely mentions it
+    pattern = r"(python[0-9.]*|bash|sh)[[:space:]]+([^[:space:]]*/)?scripts/(job_queue\.py|run_[a-z0-9_]+\.sh)"
+    running = subprocess.run(["pgrep", "-af", pattern], capture_output=True, text=True).stdout.splitlines()
     if running:
         raise MigrationError("a queue runner or a driver is running, refusing to change shared files:\n" + "\n".join(running))
 
