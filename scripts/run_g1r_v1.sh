@@ -3,9 +3,10 @@
 # each run's scoring (GPU-bound, no RAM cache) runs in the background next to the following trainings:
 #   tmux new -d -s g1r "bash scripts/run_g1r_v1.sh >> data_s4/logs/jobs/g1r_v1.log 2>&1"
 set -u
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
 L=$IQ1M_DATA/logs/jobs
 gpu() { nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | \
         awk -F', ' '{idle = ($2 < 500 && $3 < 5) ? 0 : 1; print idle, $2, $1}' | sort -n -k1,1 -k2,2 | head -1 | awk '{print $3}'; }

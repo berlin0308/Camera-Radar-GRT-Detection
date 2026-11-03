@@ -4,10 +4,11 @@
 # pipeline as run_dstar2.sh (shared threshold -> 28 scenarios -> tables / CIs vs g1, D* v1, D*-v2 -> Hahner -> selector).
 # Usage: tmux new -d -s dstar3 "bash scripts/run_dstar3.sh"   (log data_s4/logs/jobs/dstar3_eval.log)
 set -e
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
-ROOT=/home/nas/Personal/Berlin/data_s4
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
+ROOT=$IQ1M_DATA
 L=$ROOT/logs/jobs/dstar3_eval.log
 exec > >(tee -a $L) 2>&1
 RUN=pp_dstar3; CFG=configs/fusion/pp_dstar3.yaml; REF=avail_resid_g1; H=pp_h_dstar3
@@ -32,7 +33,8 @@ nice -n 5 $PY fusion/evidential.py --pick --config $CFG --val-frames 300 --devic
 $PY - <<'PYEOF'
 import json, yaml, re
 from pathlib import Path
-pick = json.load(open('/home/nas/Personal/Berlin/data_s4/results/sweep/dstar_pick_physics_v3.json'))
+from iq1m_paths import DATA
+pick = json.load(open(DATA / 'results/sweep/dstar_pick_physics_v3.json'))
 ch = pick['chosen']; print('chosen', ch, 'mean', round(pick['chosen_mean_m'], 3))
 for cfg in ('configs/fusion/pp_dstar3.yaml', 'configs/fusion/pp_h_dstar3.yaml'):
     p = Path(cfg); s = p.read_text()

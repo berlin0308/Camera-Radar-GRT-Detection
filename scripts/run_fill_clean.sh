@@ -3,9 +3,10 @@
 # Computes into cache/t2_scale/fill now; merges after RALF's g1r finished; writes cache/t2_scale/fill/MERGED. Resumable.
 #   tmux new -d -s fillclean "bash scripts/run_fill_clean.sh >> data_s4/logs/jobs/fill_clean.log 2>&1"
 set -u
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
 F=$IQ1M_DATA/cache/t2_scale/fill
 R=$IQ1M_DATA/cache/t2_scale/rows_fill
 gpu() { nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | \

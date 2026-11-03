@@ -7,10 +7,10 @@
 #   e.g. eval/run_grt_eval.sh base 1 60 outdoor/fifth
 # Env: WAIT_SESSION=<tmux session> waits for that session (e.g. a download) to end first.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/paths.sh"
 
 CKPT="$1"; GPU="$2"; TIMEOUT_MIN="$3"; shift 3
-ROOT=/home/nas/Personal/Berlin
-REPO="$ROOT/MSCV-Capstone"
+ROOT=$CAPSTONE_ROOT
 OUT="$ROOT/data/results/grt_eval/$CKPT"
 LOG="$ROOT/data/logs/eval_${CKPT}_$(date +%Y%m%d_%H%M%S).log"
 mkdir -p "$OUT" "$ROOT/data/logs"

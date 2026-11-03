@@ -3,7 +3,7 @@
 # and ran out of memory). Picks are serialised with a lock and logged in data_s4/logs/jobs/gpu_picks.
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 gpu() {
-  local R=/home/nas/Personal/Berlin/data_s4/logs/jobs/gpu_picks now recent pick
+  local R=$CAPSTONE_ROOT/data_s4/logs/jobs/gpu_picks now recent pick
   exec 9>$R.lock; flock 9
   touch $R; now=$(date +%s)
   recent=$(awk -v n=$now '$1 > n - 900 {print $2}' $R | sort -u | tr '\n' ' ')

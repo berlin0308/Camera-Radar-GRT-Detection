@@ -6,11 +6,12 @@
 #   data/checkpoints/openpcdet/   nuScenes CenterPoint (voxel 0.075) from the OpenPCDet model zoo.
 # Run detached:  tmux new -d -s pcdet-setup "bash scripts/setup_pcdet_env.sh 2>&1 | tee data/logs/pcdet_setup.log"
 set -euo pipefail
-B=/home/nas/Personal/Berlin
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+B=$CAPSTONE_ROOT
 ENV=$B/envs/pcdet
 SRC=$B/third_party/OpenPCDet
 CKPT_DIR=$B/data/checkpoints/openpcdet
-UV=$HOME/.local/bin/uv
+UV=uv
 export CUDA_HOME=/usr/local/cuda
 export PATH=$CUDA_HOME/bin:$PATH
 export TORCH_CUDA_ARCH_LIST="8.6"   # RTX A6000

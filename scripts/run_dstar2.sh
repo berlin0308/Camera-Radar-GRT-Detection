@@ -4,10 +4,11 @@
 # predict every scenario -> tables / claim report / CIs vs g1 -> Hahner prediction + CI -> selector floor with Hahner rows.
 # Usage: nohup bash scripts/run_dstar.sh > data_s4/logs/jobs/dstar_eval.log 2>&1 < /dev/null &
 set -e
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
-ROOT=/home/nas/Personal/Berlin/data_s4
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
+ROOT=$IQ1M_DATA
 RUN=pp_dstar2; CFG=configs/fusion/pp_dstar2.yaml; REF=avail_resid_g1; H=pp_h_dstar2
 echo "===== $(date) D* $RUN"
 nice -n 5 $PY fusion/evidential.py --init --run $RUN --config $CFG

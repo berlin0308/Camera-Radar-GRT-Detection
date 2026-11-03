@@ -4,10 +4,11 @@
 # itself waits for every teacher. Resumable (head.pt / selection.json / raw boxes are kept).
 #   tmux new -d -s heads0 "bash scripts/run_heads_v3.sh 0 >> data_s4/logs/jobs/heads_v3_s0.log 2>&1"
 set -u
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 seed=$1
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
 L=$IQ1M_DATA/logs/jobs
 source scripts/gpu_pick.sh
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }

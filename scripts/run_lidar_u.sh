@@ -4,9 +4,10 @@
 # GRT training traces: clean + mud S2 / S3 (the T2 scale-up scenarios on those traces); then clutter.npy.
 # Resumable: lidar_observability.py skips finished variants (meta.json). Log: logs/jobs/lidar_u.log
 set -u
-cd /home/nas/Personal/Berlin/MSCV-Capstone
-export IQ1M_DATA=/home/nas/Personal/Berlin/data_s4 IQ1M_STRIDE=4
-PY=/home/nas/Personal/Berlin/envs/grt/bin/python
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
+export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4
+require_dir "$IQ1M_DATA"
+PY=$CAPSTONE_ROOT/envs/grt/bin/python
 HELD="outdoor/fifth outdoor/shadyside.central outdoor/shadyside.west bike/edgewood.back bike/edgewood.out bike/ptbreeze.back bike/ptbreeze.out"
 VH="clean rain:1 rain:2 rain:3 rain:4 snow:1 snow:2 snow:3 snow:4 smoke:1 smoke:2 smoke:3 smoke:4 mud:1 mud:2 mud:3 mud:4 hsmoke:2 hsmoke:3 hsmoke:4"
 NEW=$($PY -c "from scripts.t2_scale_assign import grt_train; print(' '.join(grt_train()))")
