@@ -3,7 +3,7 @@
 # and every tool skips finished outputs, so after a pod restart just relaunch:
 #   tmux new -d -s t2scale "bash scripts/run_t2_scale.sh >> data_s4/logs/jobs/t2_scale.log 2>&1"
 # GPU 0 only, one GPU job at a time; CPU jobs nice'd. Milestones are printed as "===== MILESTONE <text>".
-set -u
+set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
 require_dir "$IQ1M_DATA"

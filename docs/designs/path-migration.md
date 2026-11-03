@@ -495,9 +495,8 @@ Po-Lin reviewed these on 2026-11-03 and 2026-11-04.
 
 ## Future Improvements
 
-*   **Driver strictness**: decide per driver how a failed step ends the chain, including `run_lidar_u.sh`'s
-    `| grep -v` inside `sh -c`, `run_g1r_v1.sh`, `run_openbox_assign.sh` and the `until grep` waits. This is
-    a separate small PR.
+*   **Driver strictness**: done separately after this design: `scripts/lib/chain.sh`,
+    `tests/test_driver_failures.py` and `CLAUDE.md` rule 13.
 *   **Scenario skips**: `available_scenarios` could report skipped scenarios more visibly, or a run could
     declare which scenarios it requires.
 *   **`rclone` and Modal**: restore them when a download or Cosmos run is next needed. This needs Po-Lin's

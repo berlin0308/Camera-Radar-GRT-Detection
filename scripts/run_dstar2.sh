@@ -20,7 +20,8 @@ nice -n 5 $PY eval/bootstrap_ci.py --run $RUN --ref $REF
 nice -n 5 $PY eval/bootstrap_ci.py --run $RUN --ref pp_dstar --name ci_${RUN}_vs_pp_dstar
 # Hahner smoke S2-S4 with the same head (no checkpoint to copy: --init writes the same state)
 F=$ROOT/results/fusion
-mkdir -p $F/$H/fold_fifth && cp $F/$RUN/fold_fifth/best.pt $F/$RUN/fold_fifth/trained.ok $F/$RUN/fold_fifth/thresholds.json $F/$H/fold_fifth/
+mkdir -p $F/$H/fold_fifth
+cp $F/$RUN/fold_fifth/best.pt $F/$RUN/fold_fifth/trained.ok $F/$RUN/fold_fifth/thresholds.json $F/$H/fold_fifth/
 nice -n 5 $PY fusion/train.py --run $H --fold fifth --config configs/fusion/$H.yaml --folds configs/fusion/folds_s4.yaml --device cuda:0 --predict-only --resume --scenarios hsmoke_s2 hsmoke_s3 hsmoke_s4
 PAIRS=""; for l in 2 3 4; do for m in CLR CR LR; do PAIRS="$PAIRS --pair fusion_${H}_hsmoke_s${l}_${m} fusion_${RUN}_smoke_s${l}_${m}"; done; done
 nice -n 5 $PY eval/bootstrap_ci.py $PAIRS --name ci_${H}_vs_own_simulator

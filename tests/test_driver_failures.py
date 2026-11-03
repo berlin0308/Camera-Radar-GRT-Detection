@@ -1,0 +1,273 @@
+"""run_*.sh drivers with stub interpreters: a failed step gives a non-zero exit and no done line, a clean run gives both.
+
+Each driver runs for real against a temporary project root whose environments are a stub python that records its arguments and
+fails when they match STUB_FAIL. Nothing touches a GPU, data or the real root.
+"""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+
+STUB_PYTHON = """#!/bin/bash
+echo "$*" >> "$STUB_CALLS"
+if [ -n "${STUB_FAIL:-}" ] && [[ "$*" =~ $STUB_FAIL ]]; then echo "stub failing: $*"; exit 3; fi
+[ "$1" = "-" ] && cat > /dev/null
+if [ "$1" = "-c" ]; then echo "bike/a bike/b"; exit 0; fi
+echo "${STUB_OUTPUT:-warn: only noise}"
+"""
+STUB_NVIDIA_SMI = '#!/bin/bash\n[ -n "${STUB_NO_GPU:-}" ] && exit 9\necho "0, 10, 0"\necho "1, 10, 0"\n'
+
+# driver -> (arguments, done line, a step to fail)
+DRIVERS = {
+    "run_dstar": ([], "D* done", "selector.py"),
+    "run_dstar2": ([], "D* done", "selector.py"),
+    "run_dstar3": ([], "D*-v3 done", "selector.py"),
+    "run_dstar2_pick": ([], "pick done", "evidential.py"),
+    "run_fill_clean": ([], "MILESTONE fill merged", "fill_clean_rows.py merge"),
+    "run_g1r_v1": ([], "G1R V1 ALL DONE", "fold ptbreeze --seed 1 --stage train"),
+    "run_heads_v3": (["0"], "HEADS V3 SEED 0 ALL DONE", "head_v3.py --method r --fold ptbreeze"),
+    "run_raa_v3": (["0"], "RAA V3 SEED 0 ALL DONE", "raa_protocol.py --kind rcl --fold ptbreeze"),
+    "run_l2u_after_export": ([], "L2U_EXIT", "token_adapter_lidar.py"),
+    "run_lidar_u": ([], "MILESTONE LIDAR_U ALL DONE", "lidar_clutter.py"),
+    "run_openbox_assign": (["LIST", "cuda:0", "unused.log"], "OBASSIGN_DONE", "run --trace bike/b"),
+    "run_openbox_trace": (["bike/a", "name_a"], "MILESTONE teacher name_a done", "openbox_pilot.py run"),
+    "run_t2_scale": ([], "T2SCALE ALL DONE", "t2_scale_summary.py"),
+    "run_t2lu_scale": (["A"], "CHAIN A EXIT", "token_adapter_lidar_scale.py --summary"),
+    "run_c_fifth": ([], "ALL DONE", "chamfer_eval.py"),
+}
+
+
+class DriverCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.root = self.tmp / "root"
+        self.repo = self.tmp / "checkout"
+        self.s4 = self.root / "data_s4"
+        self.logs = self.s4 / "logs/jobs"
+        self.logs.mkdir(parents=True)
+        (self.root / "data").mkdir()
+        (self.repo / "configs").mkdir(parents=True)
+        (self.repo / "configs/paths.env").write_text(f"CAPSTONE_ROOT={self.root}\n")
+        shutil.copytree(REPO / "scripts/lib", self.repo / "scripts/lib")
+        for f in REPO.glob("scripts/*.sh"):
+            shutil.copy(f, self.repo / "scripts")
+        self.calls = self.tmp / "calls.txt"
+        self.calls.touch()
+        for env in ("grt", "pcdet", "openbox", "depth"):
+            self._stub(self.root / "envs" / env / "bin/python", STUB_PYTHON)
+        self._stub(self.tmp / "bin/nvidia-smi", STUB_NVIDIA_SMI)
+        self._upstream_finished()
+
+    def _stub(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+
+    def _upstream_finished(self) -> None:
+        """What the waiting drivers wait for, and files the drivers expect from earlier steps."""
+        (self.logs / "g1r_v1.log").write_text("===== G1R V1 ALL DONE\n")
+        (self.logs / "fill_clean.log").write_text("===== MILESTONE fill merged\n")
+        (self.logs / "lidar_u.log").write_text("===== MILESTONE held-out done\n")
+        (self.logs / "cube_stats_all.log").write_text("CUBE_ALL_DONE\n")
+        (self.s4 / "cache/t2_scale/fill").mkdir(parents=True)
+        (self.s4 / "cache/t2_scale/fill/MERGED").touch()
+        for run in ("pp_dstar", "pp_dstar2", "pp_dstar3"):
+            d = self.s4 / "results/fusion" / run / "fold_fifth"
+            d.mkdir(parents=True)
+            for f in ("best.pt", "trained.ok", "thresholds.json"):
+                (d / f).touch()
+        for src, fold in (("avail_resid_g1", "fifth"), ("pp_g1_ptb", "ptbreeze"), ("pp_g1_cen", "shadyside.central")):
+            d = self.s4 / "results/fusion" / src / f"fold_{fold}"
+            d.mkdir(parents=True)
+            (d / "best.pt").touch()
+        for run in ("t2s2_fifth", "t2s2_ptbreeze", "t2s2_central"):   # run_t2lu_scale.sh seed 1 waits for these
+            d = self.s4 / "results/fusion" / run
+            d.mkdir(parents=True)
+            (d / "adapter.pt").touch()
+        for t in ("bike/ptbreeze.back", "bike/ptbreeze.out", "outdoor/shadyside.central"):
+            for v in ("night", "rain", "snow", "smoke", "mud"):
+                for level in (1, 4):
+                    d = self.s4 / f"cache/camera_bev/tc_{v}_s{level}" / t
+                    d.mkdir(parents=True)
+                    (d / "entropy.npy").touch()
+        (self.repo / "LIST").write_text("bike/a\nbike/b\nbike/c\n")
+
+    def run_driver(self, name, args=(), fail="", timeout=60, **env):
+        full = {k: v for k, v in os.environ.items() if k not in ("IQ1M_DATA", "IQ1M_CACHE", "CAPSTONE_ROOT")} | {
+            "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "STUB_CALLS": str(self.calls), "STUB_FAIL": fail,
+            "CHAIN_POLL_S": "0.05", **env}
+        driver = self.repo / "scripts" / f"{name}.sh"
+        out = subprocess.run(["bash", str(driver), *[str(self.repo / a) if a == "LIST" else a for a in args]],
+                             cwd=self.tmp, env=full, capture_output=True, text=True, timeout=timeout)
+        return out
+
+    def called(self) -> str:
+        return self.calls.read_text()
+
+
+class EveryDriverTest(DriverCase):
+    def test_a_clean_run_exits_zero_and_prints_its_done_line(self):
+        for name, (args, done, _) in DRIVERS.items():
+            with self.subTest(driver=name):
+                self.tearDown_state()
+                out = self.run_driver(name, args)
+                text = out.stdout + self._driver_log(name)
+                self.assertEqual(out.returncode, 0, text[-800:] + out.stderr[-800:])
+                self.assertIn(done, text)
+
+    def test_a_failed_step_exits_nonzero_and_prints_no_done_line(self):
+        for name, (args, done, step) in DRIVERS.items():
+            with self.subTest(driver=name):
+                self.tearDown_state()
+                out = self.run_driver(name, args, fail=step)
+                text = out.stdout + self._driver_log(name)
+                self.assertNotEqual(out.returncode, 0, f"{name} exited 0 after {step} failed")
+                self.assertIn(step.split()[0], self.called(), "the failing step did not run")
+                self.assertNotIn(done, text)
+
+    def test_a_broken_interpreter_stops_every_driver(self):
+        for env in ("grt", "pcdet", "openbox", "depth"):
+            (self.root / "envs" / env / "bin/python").unlink()
+        for name, (args, done, _) in DRIVERS.items():
+            with self.subTest(driver=name):
+                self.tearDown_state()
+                out = self.run_driver(name, args)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertNotIn(done, out.stdout + self._driver_log(name))
+
+    def test_a_missing_gpu_query_stops_drivers_that_pick_a_gpu(self):
+        for name in ("run_g1r_v1", "run_fill_clean", "run_heads_v3", "run_raa_v3", "run_t2lu_scale", "run_l2u_after_export"):
+            with self.subTest(driver=name):
+                self.tearDown_state()
+                args, done, _ = DRIVERS[name]
+                out = self.run_driver(name, args, STUB_NO_GPU="1")
+                self.assertNotEqual(out.returncode, 0)
+                self.assertNotIn(done, out.stdout)
+
+    def tearDown_state(self):
+        """Drivers skip finished work, so every run starts from the same files."""
+        self.calls.write_text("")
+        for done in (self.s4 / "cache/t2_scale").glob("*.done"):
+            done.unlink()
+        for f in (self.s4 / "results/det3d").glob("*") if (self.s4 / "results/det3d").exists() else []:
+            f.unlink()
+        (self.logs / "dstar2_pick.log").unlink(missing_ok=True)
+        (self.logs / "dstar3_eval.log").unlink(missing_ok=True)
+        (self.s4 / "cache/t2_scale/fill/MERGED").touch()
+
+    def _driver_log(self, name):
+        logs = {"run_dstar2_pick": "dstar2_pick.log", "run_dstar3": "dstar3_eval.log"}
+        f = self.logs / logs.get(name, "")
+        return f.read_text() if name in logs and f.exists() else ""
+
+
+class SpecificCasesTest(DriverCase):
+    def test_g1r_failed_background_eval_fails_the_chain(self):
+        out = self.run_driver("run_g1r_v1", fail="--fold fifth --seed 0 --stage eval")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("FAILED g1r_fifth_s0 eval", out.stdout)
+        self.assertNotIn("G1R V1 ALL DONE", out.stdout)
+        self.assertIn("G1R V1 FAILED", out.stdout)
+
+    def test_g1r_failed_summary_gives_a_failed_line_a_waiter_can_see(self):
+        out = self.run_driver("run_g1r_v1", fail="t2_scale_summary.py")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("G1R V1 ALL DONE", out.stdout)
+        self.assertIn("G1R V1 FAILED", out.stdout)
+
+    def test_waiters_stop_when_g1r_failed(self):
+        (self.logs / "g1r_v1.log").write_text("===== G1R V1 ALL DONE\n===== G1R V1 START\n===== G1R V1 FAILED (exit 1)\n")
+        for name, args in (("run_fill_clean", []), ("run_heads_v3", ["0"]), ("run_raa_v3", ["0"])):
+            with self.subTest(driver=name):
+                out = self.run_driver(name, args, timeout=20)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("G1R V1 failed", out.stdout)
+
+    def test_waiters_stop_when_fill_clean_failed(self):
+        (self.s4 / "cache/t2_scale/fill/MERGED").unlink()
+        (self.logs / "fill_clean.log").write_text("===== FILL_CLEAN START\n===== FILL_CLEAN FAILED (exit 1)\n")
+        out = self.run_driver("run_heads_v3", ["0"], timeout=20)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("FILL_CLEAN failed", out.stdout)
+
+    def test_l2u_stops_when_lidar_u_failed(self):
+        (self.logs / "lidar_u.log").write_text("===== LIDAR_U START\n===== LIDAR_U FAILED (exit 123)\n")
+        out = self.run_driver("run_l2u_after_export", timeout=20)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("L2U_EXIT", out.stdout)
+
+    def test_lidar_u_a_python_failure_behind_the_filter_stops_it(self):
+        out = self.run_driver("run_lidar_u", fail="lidar_observability.py --trace outdoor/fifth")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("held-out done", out.stdout)
+        self.assertIn("LIDAR_U FAILED", out.stdout)
+
+    def test_lidar_u_fully_filtered_output_is_not_a_failure(self):
+        out = self.run_driver("run_lidar_u", STUB_OUTPUT="warn: everything is filtered")
+        self.assertEqual(out.returncode, 0, out.stdout[-500:] + out.stderr[-500:])
+        self.assertIn("MILESTONE LIDAR_U ALL DONE", out.stdout)
+
+    def test_openbox_assign_finishes_other_traces_then_fails(self):
+        out = self.run_driver("run_openbox_assign", DRIVERS["run_openbox_assign"][0], fail="stage --trace bike/a")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("OBASSIGN_FAILED: bike/a", out.stdout)
+        self.assertNotIn("OBASSIGN_DONE", out.stdout)
+        self.assertIn("run --trace bike/c", self.called())
+
+    def test_t2lu_stops_at_the_failed_fold(self):
+        out = self.run_driver("run_t2lu_scale", ["A"], fail="train.py --run pp_g1u_fifth")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("G1U ALL DONE", out.stdout)
+        self.assertNotIn("pp_g1u_ptb", self.called())
+
+
+class ChainTest(DriverCase):
+    def _bash(self, script, timeout=20):
+        return subprocess.run(["bash", "-c", f"set -euo pipefail\nsource scripts/lib/chain.sh\n{script}"], cwd=self.repo,
+                              capture_output=True, text=True, timeout=timeout, env=os.environ | {"CHAIN_POLL_S": "0.05"})
+
+    def test_chain_begin_reports_failure_only_on_a_nonzero_exit(self):
+        out = self._bash("chain_begin X; echo body")
+        self.assertEqual(out.returncode, 0)
+        self.assertIn("X START", out.stdout)
+        self.assertNotIn("X FAILED", out.stdout)
+        out = self._bash("chain_begin X; false; echo not_reached")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("X FAILED", out.stdout)
+        self.assertNotIn("not_reached", out.stdout)
+
+    def test_background_subshell_does_not_trigger_the_chain_line(self):
+        out = self._bash("chain_begin X; ( exit 1 ) & wait $! || true; echo end")
+        self.assertEqual(out.returncode, 0)
+        self.assertNotIn("X FAILED", out.stdout)
+
+    def test_wait_uses_only_the_last_line(self):
+        log = self.tmp / "x.log"
+        log.write_text("X FAILED (exit 1)\nX START\nX ALL DONE\n")
+        self.assertEqual(self._bash(f"wait_for_chain {log} X 'X ALL DONE'; echo through").returncode, 0)
+        log.write_text("X ALL DONE\nX START\nX FAILED (exit 1)\n")
+        self.assertNotEqual(self._bash(f"wait_for_chain {log} X 'X ALL DONE'; echo through").returncode, 0)
+
+    def test_wait_blocks_through_a_rerun_and_a_missing_log(self):
+        log = self.tmp / "later.log"
+        proc = subprocess.Popen(["bash", "-c", f"set -euo pipefail\nsource scripts/lib/chain.sh\nwait_for_chain {log} X 'X ALL DONE'\n"],
+                                cwd=self.repo, env=os.environ | {"CHAIN_POLL_S": "0.05"}, stdout=subprocess.DEVNULL)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(timeout=0.5)     # no log yet
+        log.write_text("X FAILED (exit 1)\nX START\n")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(timeout=0.5)     # a rerun has started after an old failure
+        log.write_text("X FAILED (exit 1)\nX START\nX ALL DONE\n")
+        self.assertEqual(proc.wait(timeout=5), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
