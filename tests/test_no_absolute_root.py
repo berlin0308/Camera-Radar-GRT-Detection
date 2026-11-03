@@ -21,6 +21,7 @@ class NoAbsoluteRootTest(unittest.TestCase):
         pathspec = [f"{d}/*{ext}" for d in CODE[:-1] for ext in (".py", ".sh", ".yaml")] + [CODE[-1]]  # * also matches "/"
         out = subprocess.run(["git", "grep", "--untracked", "-n", "-I", "-E", "/home/", "--", *pathspec],
                              cwd=REPO, capture_output=True, text=True)
+        self.assertIn(out.returncode, (0, 1), out.stderr)  # 1 = no match; anything else means the scan did not run
         self.assertEqual(out.stdout, "", "runtime code names an absolute /home/ path")
 
     def test_no_driver_cds_to_an_absolute_path(self):

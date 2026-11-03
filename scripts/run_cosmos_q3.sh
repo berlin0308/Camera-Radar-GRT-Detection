@@ -6,8 +6,8 @@
 # Caches go to separate roots (camera_depth_cosmos / camera_bev_cosmos) so eval/sweep_eval.py single
 # does not pick them up. Every step skips finished work, so a variant can be re-run.
 #   bash scripts/run_cosmos_q3.sh refs                       # real-frame references on the clip rows
-#   bash scripts/run_cosmos_q3.sh variant ctrl_hr data/cosmos/trial_hr/church_hr_rgb.mp4
-#   bash scripts/run_cosmos_q3.sh variant cosmos_clean_B_hr data/cosmos/out/church_hr_clean_B/church_hr_clean_B.mp4
+#   bash scripts/run_cosmos_q3.sh variant ctrl_hr $CAPSTONE_ROOT/data/cosmos/trial_hr/church_hr_rgb.mp4
+#   bash scripts/run_cosmos_q3.sh variant cosmos_clean_B_hr $CAPSTONE_ROOT/data/cosmos/out/church_hr_clean_B/church_hr_clean_B.mp4
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 B=$CAPSTONE_ROOT
@@ -30,7 +30,7 @@ memwait() {  # pod limit 60 GiB: wait while anonymous memory is above 52 GiB (ma
     echo "[$(ts)] memory still high, giving up"; exit 3
 }
 mkdir -p $ROOT/cache/camera_bev_cosmos
-[ -L $ROOT/cache/camera_bev_cosmos/clean ] || ln -s ../camera_bev/clean $ROOT/cache/camera_bev_cosmos/clean
+[ -e $ROOT/cache/camera_bev_cosmos/clean ] || [ -L $ROOT/cache/camera_bev_cosmos/clean ] || ln -s ../camera_bev/clean $ROOT/cache/camera_bev_cosmos/clean
 
 variant() {  # NAME VIDEO
     local N=$1 V=$2

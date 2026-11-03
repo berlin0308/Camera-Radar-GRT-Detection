@@ -27,5 +27,6 @@ export CAPSTONE_ROOT
 require_dir "$CAPSTONE_ROOT"
 if [ -n "${IQ1M_DATA:-}" ]; then
     require_dir "$IQ1M_DATA"
+    echo "paths.sh: using the caller's IQ1M_DATA=$IQ1M_DATA" >&2  # drivers run stride 4: never point them at the full root
 fi
 cd "$REPO" || exit 1

@@ -81,6 +81,16 @@ class PathsTest(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("paths.env", out.stderr)
 
+    def test_python_and_shell_agree_on_a_quoted_value(self):
+        (self.repo / "configs/paths.env").write_text(f'CAPSTONE_ROOT="{self.root}"\n')
+        py = run_python("import iq1m_paths as p; print(p.ROOT)", self.repo).stdout.strip()
+        sh = run_bash('source scripts/lib/paths.sh; echo "$CAPSTONE_ROOT"', self.repo).stdout.strip()
+        self.assertEqual((py, sh), (str(self.root), str(self.root)))
+
+    def test_shell_reports_a_callers_data_root(self):
+        out = run_bash('source scripts/lib/paths.sh', self.repo, IQ1M_DATA=str(self.root / "data"))
+        self.assertIn(str(self.root / "data"), out.stderr)
+
     def test_python_and_shell_agree(self):
         py = run_python("import iq1m_paths as p; print(p.ROOT)", self.repo).stdout.strip()
         sh = run_bash('source scripts/lib/paths.sh; echo "$CAPSTONE_ROOT"', self.repo).stdout.strip()

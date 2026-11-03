@@ -32,8 +32,9 @@ def _root() -> Path:
         raise FileNotFoundError(f"{env_file} is missing and CAPSTONE_ROOT is not set")
     for line in env_file.read_text().splitlines():
         key, _, value = line.partition("=")
-        if key.strip() == "CAPSTONE_ROOT" and value.strip():
-            return Path(value.strip())
+        value = value.strip().strip("\"'")  # as a shell would read it
+        if key.strip() == "CAPSTONE_ROOT" and value:
+            return Path(value)
     raise FileNotFoundError(f"{env_file} has no CAPSTONE_ROOT=<path> line")
 
 

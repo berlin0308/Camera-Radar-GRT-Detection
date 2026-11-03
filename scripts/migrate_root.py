@@ -33,6 +33,7 @@ ENVS = ("grt", "pcdet", "cfar", "depth", "modal", "openbox", "openbox_mmdet")
 PYTHON_ENVS = ("openbox", "openbox_mmdet")  # their interpreter was in a home directory that is gone
 PYTHON_VERSION = "3.10.22"
 PYTHON_DIR = f"cpython-{PYTHON_VERSION}-linux-x86_64-gnu"
+PYTHON_LINK = f"../../_python/{PYTHON_DIR}/bin/python3.10"  # bin/python of an openbox environment
 QUEUE_FILES = ("data_s4/queue/jobs.jsonl", "data_s4/queue/t5class.sh", "data_s4/queue/t5class_pr.sh", "data_s4/queue/lost_v1t.py",
                "data_s4/queue/salvage_boxes.py", "data_s4/queue/radar_t_first.py", "data_s4/queue/radar_t_rest.py",
                "data_s4/queue/make_subset_root.py", "data/grade/download.sh")
@@ -100,17 +101,12 @@ def text_targets(root: Path, old: str) -> dict[str, list[Path]]:
 
 def python_pending(root: Path) -> list[str]:
     """Environments whose bin/python does not point at the installed Python yet."""
-    want = _python_link(root)
     pending = []
     for env in PYTHON_ENVS:
         link = root / "envs" / env / "bin/python"
-        if (root / "envs" / env).is_dir() and (not link.is_symlink() or os.readlink(link) != want):
+        if (root / "envs" / env).is_dir() and (not link.is_symlink() or os.readlink(link) != PYTHON_LINK):
             pending.append(env)
     return pending
-
-
-def _python_link(root: Path) -> str:
-    return f"../../_python/{PYTHON_DIR}/bin/python3.10"
 
 
 def queue_counts(root: Path) -> dict[str, int]:
@@ -190,16 +186,15 @@ def install_python(root: Path, skip: bool) -> Path | None:
 
 def migrate_python(env: str, interpreter: Path, root: Path, manifest: Manifest) -> None:
     link = root / "envs" / env / "bin/python"
-    want = _python_link(root)
-    resolved = (link.parent / want).resolve()
+    resolved = (link.parent / PYTHON_LINK).resolve()
     if resolved != interpreter.resolve():
-        raise MigrationError(f"refusing {link}: {want} resolves to {resolved}, not {interpreter}")
+        raise MigrationError(f"refusing {link}: {PYTHON_LINK} resolves to {resolved}, not {interpreter}")
     before = os.readlink(link) if link.is_symlink() else None
-    manifest.add(kind="python_link", path=str(link), before=before, after=want)
+    manifest.add(kind="python_link", path=str(link), before=before, after=PYTHON_LINK)
     tmp = link.with_name("python.migrate_tmp")
     if os.path.lexists(tmp):
         tmp.unlink()
-    os.symlink(want, tmp)
+    os.symlink(PYTHON_LINK, tmp)
     os.replace(tmp, link)
 
     cfg = root / "envs" / env / "pyvenv.cfg"

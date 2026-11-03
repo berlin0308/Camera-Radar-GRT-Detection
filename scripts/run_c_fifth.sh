@@ -10,5 +10,5 @@ echo "[$(ts)] bev"
 OMP_NUM_THREADS=4 nice -n 10 $CAPSTONE_ROOT/envs/depth/bin/python bev/camera_to_bev.py --traces outdoor/fifth
 echo "[$(ts)] chamfer"
 JAXTYPING_DISABLE=1 $CAPSTONE_ROOT/envs/grt/bin/python eval/chamfer_eval.py --name C_depthpro_ground_fov56 \
-    --pred bev:$CAPSTONE_ROOT/data/cache/camera_bev/depth_pro --az-min -55.9 --az-max 56.3 --traces outdoor/fifth
+    --pred bev:${IQ1M_DATA:-$CAPSTONE_ROOT/data}/cache/camera_bev/depth_pro --az-min -55.9 --az-max 56.3 --traces outdoor/fifth
 echo "[$(ts)] ALL DONE"

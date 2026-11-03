@@ -643,7 +643,7 @@ Each file replaces a hard-coded path with an `iq1m_paths` name. A file with no `
     *   The 15 that set a data root use `export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4}`, followed by
         `require_dir "$IQ1M_DATA"`.
     *   Other old-root literals become `$CAPSTONE_ROOT`, except inside a quoted heredoc, where the variable would not
-        expand. `run_dstar3.sh:35` uses `from iq1m_paths import SWEEP_DATA`.
+        expand. `run_dstar3.sh:35` uses `from iq1m_paths import DATA`, the root its own fusion step writes under.
     *   `run_cosmos_q3.sh:17` becomes `T=${T:-$CAPSTONE_ROOT/data/cosmos/trial_hr}`, and its `ln -s` target is relative.
     *   No `set` options change.
 
