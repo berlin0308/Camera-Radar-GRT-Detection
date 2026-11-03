@@ -1,7 +1,7 @@
 # Project root migration: Berlin to Andy
 
 *   **Author:** berlin0308
-*   **Status:** Proposed
+*   **Status:** Approved, implemented
 *   **Date:** 2026-11-03, revised 2026-11-04 after review
 
 Rules, lanes and project terms are in `CLAUDE.md`.
