@@ -1,6 +1,7 @@
 """scripts/migrate_root.py on a temporary tree shaped like the project root."""
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from scripts.migrate_root import PYTHON_DIR, MigrationError, main  # noqa: E402
+from scripts.migrate_root import PREFLIGHT_PATTERN, PYTHON_DIR, MigrationError, main, preflight as real_preflight  # noqa: E402
 
 OLD = "/nonexistent/OldRoot"
 
@@ -24,6 +25,9 @@ class MigrateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "root"
         self.manifest = Path(tmp.name) / "manifest"
+        patcher = mock.patch("scripts.migrate_root.preflight")  # what runs on this machine must not decide these tests
+        self.preflight = patcher.start()
+        self.addCleanup(patcher.stop)
         r = self.root
         # raw data and result links
         (r / "data/iq1m/outdoor/x/_camera").mkdir(parents=True)
@@ -219,16 +223,21 @@ class MigrateTest(unittest.TestCase):
         self.addCleanup(proc.kill)
         time.sleep(0.2)
         with self.assertRaises(MigrationError):
+            real_preflight()
+
+    def test_apply_stops_before_changing_anything_when_preflight_refuses(self):
+        self.preflight.side_effect = MigrationError("a runner is running")
+        with self.assertRaises(MigrationError):
             self._apply()
         self.assertFalse(self.manifest.exists())
+        self.assertTrue(os.readlink(self.root / "data_s4/iq1m").startswith(OLD))
 
-    def test_a_shell_that_only_mentions_the_runner_does_not_block_apply(self):
-        proc = subprocess.Popen(["bash", "-c", "sleep 60; echo scripts/job_queue.py"])
-        self.addCleanup(proc.wait)
-        self.addCleanup(proc.kill)
-        time.sleep(0.2)
-        self._apply()
-        self.assertTrue(self.manifest.exists())
+    def test_preflight_pattern_needs_an_interpreter_running_the_script(self):
+        pattern = re.compile(PREFLIGHT_PATTERN.replace("[^[:space:]]", r"\S").replace("[[:space:]]", r"\s"))
+        self.assertTrue(pattern.search("/envs/grt/bin/python scripts/job_queue.py run --root x"))
+        self.assertTrue(pattern.search("bash /a/b/scripts/run_lidar_u.sh"))
+        self.assertTrue(pattern.search("/bin/bash ./scripts/run_g1r_v1.sh"))
+        self.assertFalse(pattern.search("bash -c sleep 60; echo scripts/job_queue.py"))
 
     def test_verify_passes_after_apply_and_reports_counts(self):
         interpreter = self.root / "envs/_python" / PYTHON_DIR / "bin/python3.10"

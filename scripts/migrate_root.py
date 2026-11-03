@@ -38,6 +38,8 @@ QUEUE_FILES = ("data_s4/queue/jobs.jsonl", "data_s4/queue/t5class.sh", "data_s4/
                "data_s4/queue/salvage_boxes.py", "data_s4/queue/radar_t_first.py", "data_s4/queue/radar_t_rest.py",
                "data_s4/queue/make_subset_root.py", "data/grade/download.sh")
 SITE_GLOBS = ("*.pth", "*.egg-link", "__editable___*_finder.py", "*.dist-info/direct_url.json")
+# an interpreter running a runner or driver, not any shell whose command text merely mentions one
+PREFLIGHT_PATTERN = r"(python[0-9.]*|bash|sh)[[:space:]]+([^[:space:]]*/)?scripts/(job_queue\.py|run_[a-z0-9_]+\.sh)"
 # name -> modules to import, one per line of its check
 IMPORTS = {
     "grt": ["nrdk", "roverd", "xwr", "torch"],
@@ -207,9 +209,7 @@ def migrate_python(env: str, interpreter: Path, root: Path, manifest: Manifest) 
 
 
 def preflight() -> None:
-    # an interpreter running the script, not any shell whose command text merely mentions it
-    pattern = r"(python[0-9.]*|bash|sh)[[:space:]]+([^[:space:]]*/)?scripts/(job_queue\.py|run_[a-z0-9_]+\.sh)"
-    running = subprocess.run(["pgrep", "-af", pattern], capture_output=True, text=True).stdout.splitlines()
+    running = subprocess.run(["pgrep", "-af", PREFLIGHT_PATTERN], capture_output=True, text=True).stdout.splitlines()
     if running:
         raise MigrationError("a queue runner or a driver is running, refusing to change shared files:\n" + "\n".join(running))
 
