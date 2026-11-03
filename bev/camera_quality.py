@@ -78,6 +78,7 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--limit", type=int, help="only the first N rows (tests; nothing is written)")
     p.add_argument("--entropy", action="store_true", help="write entropy.npy (B1 baseline) instead of quality.npy")
+    p.add_argument("--out", default=None, help="camera BEV cache root (default DATA/cache/camera_bev)")
     p.add_argument("--rows-dir", help="only the rows in <rows-dir>/<trace>/cam_<variant name>.npy (T2 scale-up, 10/15); "
                    "variants without a rows file are skipped, other rows stay 0")
     args = p.parse_args()
@@ -87,7 +88,7 @@ def main() -> None:
         tf = TraceFrames(t, need_gt=False)
         n = len(tf.ts)
         for v in args.variants:
-            out = DATA / "cache/camera_bev" / variant_name(v) / t / f"{name}.npy"
+            out = Path(args.out or DATA / "cache/camera_bev") / variant_name(v) / t / f"{name}.npy"
             if out.exists() and not args.limit:
                 print(f"{out}: finished, skipping", flush=True)
                 continue

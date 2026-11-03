@@ -35,7 +35,7 @@ WIN_AZ, WIN_RNG = 4, 2          # radar cue window (max-pool)
 TOL_M, GRID_M, HALF_M = 0.3, 0.1, 23.0
 GAP = 5                         # persistence look-back in cached frames (5 x 0.2 s = 1 s; a sensor-locked fog ring moves ~1.4 m)
 BANDS = [(0, 3), (3, 6), (6, 10), (10, 23)]
-RADAR_FOR = lambda v: "clean" if v in ("g_clean", "clean") else v.replace("g_hsmoke", "smoke").replace("g_", "")
+RADAR_FOR = lambda v: "clean" if v.split("_", 1)[-1] == "clean" else v.split("_", 1)[-1].replace("hsmoke", "smoke")
 FOV = yaml.safe_load(open(REPO / "configs/fov.yaml"))
 AZ = np.linspace(-90.0, 90.0, N_AZ)
 FOVM = (AZ >= FOV["az_min"]) & (AZ <= FOV["az_max"])
@@ -185,7 +185,8 @@ def main() -> None:
     C = Trace(args.calib_trace)
     cf = np.arange(GAP, len(C.ts), args.every * 4)
     csign = sign_check(C, cf)
-    crow, _ = cues(C, "g_clean", cf, csign, rng)
+    pre = args.variants[0].split("_", 1)[0]  # g_ (filter v2) or u_ (formal)
+    crow, _ = cues(C, f"{pre}_clean", cf, csign, rng)
     tau = float(np.percentile(crow[crow[:, 3] == 1, 1], 5))
     cper = float(crow[crow[:, 3] == 1, 2].mean())
     print(f"radar threshold (clean p5 on real cells, {args.calib_trace}) = {tau:.3f}; clean real-cell persistence {cper:.3f}", flush=True)
@@ -229,7 +230,7 @@ def main() -> None:
         mn = c.mean(0)
         lines.append(f"| {v} | {mn[0]:.3f} | {mn[1]:.3f} | {mn[2]:.3f} | {mn[3]:.3f} |")
         print(f"  chamfer {v}: " + " ".join(f"{x:.3f}" for x in mn), flush=True)
-    out = DATA / "results/sweep" / f"lidar_clutter_cues_{args.trace.replace('/', '_')}.md"
+    out = DATA / "results/sweep" / f"lidar_clutter_cues_{'' if pre == 'g' else pre + '_'}{args.trace.replace('/', '_')}.md"
     out.write_text("\n".join(lines) + "\n")
     np.savez(out.with_suffix(".npz"), tau=tau, sign=sign, **{f"cells_{k}": v for k, v in store.items()},
              **{f"chamfer_{k}": v for k, v in ch.items()})

@@ -111,6 +111,22 @@ def fold_items(fold: str):
     return train, val, test
 
 
+MIX = {"clean": 0.25, **{f"{c}_s{l}": 0.075 for c in ("night", "rain", "snow", "smoke", "mud") for l in (2, 3)}}
+
+
+def scenario_sampler(items: list[tuple[str, int, str]], n: int, seed: int) -> torch.utils.data.WeightedRandomSampler:
+    """Protocol v1 (10/17): draw n of the assigned frames with replacement so that the scenarios follow MIX
+    (clean 25 %, each weather x S2 / S3 7.5 %), shared by g1r (fusion/g1_protocol.py) and T2's re-run."""
+    scen = np.array([s for _, _, s in items])
+    w = np.zeros(len(items))
+    for s, f in MIX.items():
+        m = scen == s
+        assert m.any(), f"no frame of {s}"
+        w[m] = f / m.sum()
+    assert np.isclose(w.sum(), 1.0), set(scen) - set(MIX)
+    return torch.utils.data.WeightedRandomSampler(w, n, replacement=True, generator=torch.Generator().manual_seed(seed))
+
+
 def test_live(model, srcs, test, name, thr, device, workers):
     metric = PolarChamfer2D(mode="chamfer")
     res = {}
@@ -162,10 +178,14 @@ def main() -> None:
     ap.add_argument("--val-frames", type=int, default=1500)
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--device", default="cuda:0")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--thr-rule", choices=["val_min", "anchor"], default="val_min",
+                    help="anchor = R1 of eval/t2_threshold_diag.py (pre-registered 10/16): camera-absent cell count matches GRT radar on validation")
     args = ap.parse_args()
     out = DATA / "results/fusion" / args.name
     out.mkdir(parents=True, exist_ok=True)
-    torch.manual_seed(0)
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
     dev = args.device
     train, val, test = fold_items(args.fold)
     rng = np.random.default_rng(0)
@@ -207,6 +227,11 @@ def main() -> None:
     thr_f = out / "threshold_val.json"
     if thr_f.exists():
         thr = json.load(open(thr_f))["chosen"]
+    elif args.thr_rule == "anchor":
+        from eval import t2_threshold_diag as diag
+        diag.DEV = dev
+        thr = diag.anchor_threshold(model, srcs, val)
+        json.dump({"chosen": thr, "rule": "anchor (R1)"}, open(thr_f, "w"), indent=1)
     else:
         metric = PolarChamfer2D(mode="chamfer")
         thrs = np.arange(-6.0, 2.01, 0.5)

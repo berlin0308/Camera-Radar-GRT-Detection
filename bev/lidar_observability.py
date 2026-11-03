@@ -122,7 +122,7 @@ def make_weather(variants) -> dict:
 
 
 def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_filter: bool,
-            rfl: np.ndarray | None = None) -> np.ndarray:
+            rfl: np.ndarray | None = None, min_range_m: float = 0.0) -> np.ndarray:
     """Staggered range image (+ its reflectivity image for `needs_rfl` simulators) -> destaggered, degraded
     (+ filtered) image in mm."""
     cond = variant.split(":")[0]
@@ -135,6 +135,8 @@ def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_f
         keep = keep_mask(d.astype(np.float32) / 1000.0, f["cols"], f["rows"], f["k_min"], f["tol_abs_m"], f["tol_rel"],
                          f.get("near"))
         d = np.where(keep, d, 0)
+    if min_range_m > 0:  # formal benchmark (Po-Lin 10/16): no filter, only returns closer than min_range_m removed
+        d = np.where((d > 0) & (d < min_range_m * 1000.0), 0, d)
     if cond == "mud":  # no returns inside the blocked sector (same columns as the BEV-level mask)
         width = CFG["lidar"]["mud"]["sector_deg"][int(variant.split(":")[1]) - 1]
         cols = np.flatnonzero(sector_mask(ts, float(width), n_az=N_AZ))
@@ -144,7 +146,7 @@ def degrade(img: np.ndarray, ts: float, variant: str, weather: dict, info, use_f
 
 
 def run_chunk(job) -> dict:
-    trace, variants, rows, frames, lidar_ts, out_dirs, use_filter, check, entropy = job
+    trace, variants, rows, frames, lidar_ts, out_dirs, use_filter, check, entropy, min_range = job
     proj = Projector(trace)
     weather = make_weather(variants)
     rfl_frames = LidarFrames(trace, with_rfl=True) if any(getattr(w, "needs_rfl", False) for w in weather.values()) else None
@@ -158,7 +160,7 @@ def run_chunk(job) -> dict:
         img = proj.lf.range_image(int(i))
         rfl = np.asarray(rfl_frames.rfl.read(int(i), samples=1))[0] if rfl_frames is not None else None
         for v in variants:
-            d_mm = degrade(img, float(ts), v, weather, proj.lf.meta, use_filter, rfl)
+            d_mm = degrade(img, float(ts), v, weather, proj.lf.meta, use_filter, rfl, min_range)
             if entropy:
                 e = column_entropy(np.clip(d_mm[:, proj.az] // 100, 0, 255).astype(np.uint8))
                 mm[v]["entropy.tmp"][row] = np.clip(np.rint(e.reshape(N_AZ // CA, CA).mean(1) * ENT_SCALE), 0, 255)
@@ -185,6 +187,7 @@ def main() -> None:
     p.add_argument("--out", default=str(DATA / "cache/lidar_bev"))
     p.add_argument("--prefix", default="f_", help="output variant prefix")
     p.add_argument("--no-filter", action="store_true")
+    p.add_argument("--min-range", type=float, default=0.0, help="drop returns closer than this (m); formal benchmark 0.6 with --no-filter, prefix u_")
     p.add_argument("--check", action="store_true", help="compare the occupancy with the cached BEVs; write nothing")
     p.add_argument("--limit", type=int, help="only the first N rows (tests)")
     p.add_argument("--jobs", type=int, default=8)
@@ -226,7 +229,7 @@ def main() -> None:
         return
     start = time.perf_counter()
     chunks = np.array_split(np.arange(n), max(1, min(args.jobs * 4, n // 50 or 1)))
-    jobs = [(args.trace, todo, c, frames[c], lidar_ts[c], out_dirs, not args.no_filter, args.check, args.entropy)
+    jobs = [(args.trace, todo, c, frames[c], lidar_ts[c], out_dirs, not args.no_filter, args.check, args.entropy, args.min_range)
             for c in chunks]
     with Pool(args.jobs) as pool:
         results = pool.map(run_chunk, jobs)
@@ -255,7 +258,7 @@ def main() -> None:
         np.save(d / "ts.npy", ts[:n])
         np.save(d / "lidar_ts.npy", lidar_ts[:n])
         json.dump({"variant": args.prefix + variant_name(v), "source": v, "trace": args.trace, "frames": int(n),
-                   "filter": None if args.no_filter else filter_config(), "lidar_height_m": results[0]["height"],
+                   "filter": None if args.no_filter else filter_config(), "min_range_m": args.min_range, "lidar_height_m": results[0]["height"],
                    "band_m": [Z_MIN, Z_MAX], "coarse": [CA, CR], "ground_el_deg": GROUND_EL_DEG,
                    "ground_tol": GROUND_TOL}, open(d / "meta.json", "w"), indent=2)
     print(f"{args.trace}: {len(todo)} variants x {n} rows in {time.perf_counter() - start:.0f}s")

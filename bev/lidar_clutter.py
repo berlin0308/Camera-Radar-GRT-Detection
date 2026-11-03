@@ -62,8 +62,8 @@ def auroc(pos: np.ndarray, neg: np.ndarray) -> float:
     return float((r[:len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
 
 
-def run(trace: str, root: Path) -> None:
-    for d in sorted(root.glob(f"g_*/{trace}")):
+def run(trace: str, root: Path, prefix: str = "g_") -> None:
+    for d in sorted(root.glob(f"{prefix}*/{trace}")):
         if (d / "clutter.npy").exists() or not (d / "meta.json").exists():
             continue
         occ = np.load(d / "occ.npy", mmap_mode="r")
@@ -100,8 +100,9 @@ if __name__ == "__main__":
     p.add_argument("--traces", nargs="*", default=[])
     p.add_argument("--root", default=str(DATA / "cache/lidar_bev"))
     p.add_argument("--check", action="store_true")
+    p.add_argument("--prefix", default="g_", help="cache variant prefix (u_ = formal benchmark: no filter, 0.6 m cut)")
     a = p.parse_args()
     if a.check:
         check(Path(a.root))
     for t in a.traces:
-        run(t, Path(a.root))
+        run(t, Path(a.root), a.prefix)

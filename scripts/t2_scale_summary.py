@@ -17,10 +17,13 @@ import numpy as np  # noqa: E402
 
 from iq1m_paths import DATA  # noqa: E402
 
-FOLDS = {"fifth": ("t2s_fifth", "avail_resid_g1", ["outdoor/fifth"]),
-         "ptbreeze": ("t2s_ptbreeze", "pp_g1_ptb", ["bike/ptbreeze.back", "bike/ptbreeze.out"]),
-         "shadyside.central": ("t2s_central", "pp_g1_cen", ["outdoor/shadyside.central"]),
-         "shadyside.central, R1 anchored threshold": ("t2s_central_r1", "pp_g1_cen", ["outdoor/shadyside.central"])}
+FOLDS = {"fifth": ("t2s_fifth", "g1r_fifth_s0", ["outdoor/fifth"]),
+         "ptbreeze": ("t2s_ptbreeze", "g1r_ptbreeze_s0", ["bike/ptbreeze.back", "bike/ptbreeze.out"]),
+         "shadyside.central": ("t2s_central", "g1r_central_s0", ["outdoor/shadyside.central"]),
+         "shadyside.central, R1 anchored threshold": ("t2s_central_r1", "g1r_central_s0", ["outdoor/shadyside.central"]),
+         "fifth, seed 1 (R1)": ("t2s2_fifth", "g1r_fifth_s1", ["outdoor/fifth"]),
+         "ptbreeze, seed 1 (R1)": ("t2s2_ptbreeze", "g1r_ptbreeze_s1", ["bike/ptbreeze.back", "bike/ptbreeze.out"]),
+         "shadyside.central, seed 1 (R1)": ("t2s2_central", "g1r_central_s1", ["outdoor/shadyside.central"])}
 ROWS16 = ["clean"] + [f"{c}_s{l}" for c in ("night", "rain", "snow", "smoke", "mud") for l in (1, 2, 3)]
 ROWS21 = ["clean"] + [f"{c}_s{l}" for c in ("night", "rain", "snow", "smoke", "mud") for l in (1, 2, 3, 4)]
 C = DATA / "results/chamfer"
@@ -33,15 +36,15 @@ def mean(name: str, traces: list[str]):
 
 def main() -> None:
     out = ["# T2 scale-up: decoder-token adapter, ≈ 5× training data, three folds\n",
-           "Mean Chamfer (m), frames pooled over each fold's test traces. **A** = adapter C+R, g1 = the fold's trained "
-           "late-fusion head, R = radar at its validation threshold, C = trained camera. Claim 1 = A ≤ min(R, C).\n"]
+           "Mean Chamfer (m), frames pooled over each fold's test traces. **A** = adapter C+R, g1r = g1 under protocol v1 (same "
+           "assigned frames, mixture and seed, R1 threshold; fusion/g1_protocol.py), R = radar at its validation threshold, C = trained camera. Claim 1 = A ≤ min(R, C).\n"]
     for fold, (name, g1, traces) in FOLDS.items():
         s = DATA / "results/fusion" / name / "test_summary.json"
         if not s.exists():
             out.append(f"## {fold}: not finished\n")
             continue
         out += [f"## {fold} (threshold {json.load(open(s))['threshold']}, train frames {json.load(open(s))['train_frames']})\n",
-                "| row | A | g1 | R | C | A ≤ min(R, C) | A − g1 |", "|---|---|---|---|---|---|---|"]
+                "| row | A | g1r | R | C | A ≤ min(R, C) | A − g1r |", "|---|---|---|---|---|---|---|"]
         win, a16, g16 = 0, [], []
         for r in ROWS21:
             rv = "clean" if r == "clean" or r.startswith("night") else r
@@ -55,7 +58,7 @@ def main() -> None:
             out.append(f"| {r} | **{f(a)}** | {f(g)} | {f(rr)} | {f(cc)} | {'yes' if ok else '**no**'} | "
                        f"{'—' if a is None or g is None else f'{a - g:+.3f}'} |")
         ab = mean(f"{name}_cam_absent_CR", traces)
-        out.append(f"\nClaim 1: **{win} / 16**; 16-row mean A {np.mean(a16):.3f} vs g1 {np.mean(g16):.3f}; camera absent {ab}\n")
+        out.append(f"\nClaim 1: **{win} / 16**; 16-row mean A {np.mean(a16) if a16 else float("nan"):.3f} vs g1r {np.mean(g16) if g16 else float("nan"):.3f}; camera absent {ab}\n")
     # GRT gap: in-sample (GRT training traces, clean tokens) vs held-out (R at logit 0)
     ins = []
     for d in (DATA / "cache/grt_tokens/occ2d_small/scale/clean").glob("*/*"):

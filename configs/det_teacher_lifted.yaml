@@ -1,0 +1,13 @@
+# Lifted teacher (detect/lifted_teacher.py, 10/16): camera 2D labels on LiDAR points. "thresh" = label purity of the
+# cluster's neighbourhood; groups as for the VoxelNeXt teacher so detect/occ_to_boxes.py scores unchanged.
+model: lifted_seg
+classes:
+  pedestrian:
+    thresh: 0.5
+    match_radius_m: 1.0
+  car:
+    thresh: 0.5
+    match_radius_m: 2.0
+groups:
+  vru: [pedestrian]
+  vehicle: [car]

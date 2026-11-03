@@ -73,6 +73,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--variant", required=True, help="clean or <condition>_s<level>")
     p.add_argument("--rows-dir", required=True)
+    p.add_argument("--out", default=None, help="token cache root (default DATA/cache/grt_tokens/occ2d_small/scale)")
     p.add_argument("--traces", nargs="+", required=True)
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--batch", type=int, default=32)
@@ -83,7 +84,7 @@ def main() -> None:
     cfg, model, grabbed = load_grt(args.variant, args.device, args.batch, args.workers)
     for trace in args.traces:
         rf = Path(args.rows_dir) / trace / f"{args.variant}.npy"
-        out = DATA / "cache/grt_tokens/occ2d_small/scale" / args.variant / trace
+        out = Path(args.out or DATA / "cache/grt_tokens/occ2d_small/scale") / args.variant / trace
         if not rf.exists() or (out / "meta.json").exists():
             continue
         rows = np.load(rf)
