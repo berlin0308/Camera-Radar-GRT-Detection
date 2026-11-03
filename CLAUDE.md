@@ -35,6 +35,7 @@ of single-sensor models on degraded data · no C+L+R clean numbers as a claim ·
 11. **Non-commercial third-party code stays out of the Oshkosh deliverable.** `third_party/LiDAR_fog_sim` (Hahner et al., CC BY-NC 4.0) is used for research evaluation only (the mismatched LiDAR fog simulator, P2.4). Every repo file that imports or derives from it starts with the header line `# NOT FOR THE OSHKOSH DELIVERABLE: uses CC BY-NC 4.0 code (third_party/LiDAR_fog_sim)` and is excluded when the work product is handed to Oshkosh (under the CMU Educational Project Agreement template, §5, students license their work product to the sponsor incl. commercial use, which we cannot do for NC code). Decided 10/08.
 
 12. **Paths.** Never write an absolute root in code: use `iq1m_paths` (Python) or `scripts/lib/paths.sh` (drivers, sourced first); `tests/test_no_absolute_root.py` checks this. A driver runs its own checkout's code and honours a caller's `IQ1M_DATA`, so an Explore run must set its own; `calib/self_calibrate.py` (`data/results/calibration`) and the Hahner tables always use the full root, so give those runs their own names. Start the queue runner only from the main checkout: the queue is shared, and jobs run in the runner's checkout. `nrdk` is imported from the main checkout's editable install in every worktree. A submodule checkout in a worktree is not the "second copy" the Layout forbids.
+13. **Drivers stop on a failed step.** A `run_*.sh` driver uses `set -euo pipefail`, exits non-zero and prints no done line after a failure; `tests/test_driver_failures.py` checks each one with stub interpreters. A driver another one waits on uses `chain_begin`, and the waiter uses `wait_for_chain` (`scripts/lib/chain.sh`), so a failure stops the waiter instead of hanging it. Do not put shell options in `scripts/lib/paths.sh`.
 
 ## Operating model (decided 2026-11-03)
 One **main** session orchestrates; work runs in separate sessions, one lane each. A session's context does not return to main (main gets the start of its latest report), so results must land in the PR and Notion.
@@ -69,7 +70,7 @@ MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git 
 ├── fusion/      BEV U-Net + gated head (model.py), modality-dropout training
 ├── detect/      Table 5: LiDAR-detector pseudo-GT + occupancy → boxes
 ├── eval/        chamfer_eval, sweep_eval, make_tables, figures, weights_figure, video, replay_page/
-├── scripts/     lib/paths.sh (sourced first by every driver), migrate_root.py, smoke_paths.sh, job_queue.py, sweep_jobs.py, make_subset_root.py, download_*.sh, setup_pcdet_env.sh
+├── scripts/     lib/paths.sh (sourced first by every driver), lib/chain.sh (a failed chain stops the drivers waiting on it), migrate_root.py, smoke_paths.sh, job_queue.py, sweep_jobs.py, make_subset_root.py, download_*.sh, setup_pcdet_env.sh
 ├── realworld/   capture_protocol.md, ingest.py (checks a red-rover capture vs I/Q-1M + runs the exports), score_static.py
 ├── tests/       stdlib unittest: run from a checkout with /home/nas/Personal/Andy/envs/grt/bin/python -m unittest discover tests
 ├── data -> ../data        (symlink in the main checkout only, gitignored; worktrees have none)

@@ -9,7 +9,12 @@ gpu() {
   recent=$(awk -v n=$now '$1 > n - 900 {print $2}' $R | sort -u | tr '\n' ' ')
   pick=$(nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | \
          awk -F', ' -v skip=" $recent" '{idle = ($2 < 500 && $3 < 5) ? 0 : 1; s = (index(skip, " " $1 " ") ? 1 : 0); print s, idle, $2, $1}' | \
-         sort -n -k1,1 -k2,2 -k3,3 | head -1 | awk '{print $4}')
+         sort -n -k1,1 -k2,2 -k3,3 | head -1 | awk '{print $4}') || pick=
+  if [ -z "$pick" ]; then   # an empty CUDA_VISIBLE_DEVICES would hide every GPU from the job
+    flock -u 9; exec 9>&-
+    echo "gpu_pick: nvidia-smi gave no GPU" >&2
+    return 1
+  fi
   echo "$now $pick" >> $R
   flock -u 9; exec 9>&-
   echo $pick

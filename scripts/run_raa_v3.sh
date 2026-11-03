@@ -4,7 +4,7 @@
 # Waits for RALF's seed 1 (g1r) to finish first (execution order, item 8). Resumable:
 #   tmux new -d -s raa0 "bash scripts/run_raa_v3.sh 0 >> data_s4/logs/jobs/raa_v3_s0.log 2>&1"
 #   tmux new -d -s raa1 "bash scripts/run_raa_v3.sh 1 >> data_s4/logs/jobs/raa_v3_s1.log 2>&1"
-set -u
+set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 seed=$1
 export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1
@@ -12,9 +12,12 @@ require_dir "$IQ1M_DATA"
 PY=$CAPSTONE_ROOT/envs/grt/bin/python
 L=$IQ1M_DATA/logs/jobs
 source scripts/gpu_pick.sh
+source scripts/lib/chain.sh
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 [ "$seed" = 1 ] && sleep 300   # stagger the two chains
-until grep -q "G1R V1 ALL DONE" $L/g1r_v1.log && [ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ]; do sleep 300; done   # + clean-row fill merged (item 11)
+wait_for_chain $L/g1r_v1.log "G1R V1" "G1R V1 ALL DONE"
+[ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ] || wait_for_chain $L/fill_clean.log FILL_CLEAN "MILESTONE fill merged"   # + clean-row fill merged (item 11)
+[ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ] || { say "stopping: fill_clean.log says merged, but cache/t2_scale/fill/MERGED is missing"; exit 1; }
 for kind in rc rcl; do for fold in fifth shadyside.central ptbreeze; do
   run=raa_${kind}_${fold#shadyside.}_s$seed
   [ -f $IQ1M_DATA/results/fusion/$run/test_summary.json ] && { say "$run done before, skipping"; continue; }
