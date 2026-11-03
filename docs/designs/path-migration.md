@@ -369,7 +369,7 @@ Both show mode-only changes (3277 files in `det3d`), so they need `core.fileMode
 | Risk | Mitigation |
 |---|---|
 | A partly populated wrong root passes the existence check, and `fusion/train.py:156-159` then prints the missing scenarios and the table shrinks | **Unmitigated.** No generic check can catch it. A correct `configs/paths.env` avoids it |
-| A driver without `set -e` continues after a failed step, including a broken interpreter, and can print a milestone | Known issue, left for the follow-up. Review showed a blanket `set -e` adds new hangs (`run_g1r_v1.sh:26` stops before `G1R V1 ALL DONE`, and three drivers wait on that line) and cannot be tested on drivers that take many GPU-hours |
+| A driver without `set -e` continues after a failed step, including a broken interpreter, and can print a milestone | Left out of this design and fixed afterwards (`CLAUDE.md` rule 13). Review showed a blanket `set -e` adds new hangs (`run_g1r_v1.sh:26` stops before `G1R V1 ALL DONE`, and three drivers wait on that line) and cannot be tested on drivers that take many GPU-hours |
 | The report differs from the 2026-10-21 version for reasons unrelated to the rename: 24 result JSON files under `results/fusion` and `results/det3d` are newer | Each changed value or new row must be traced to one of those files. Anything else is reported as unexplained |
 | Python 3.10.22 differs from the unknown patch release the `openbox` environments were built on | Patch releases share an ABI. The import checks test this. No `openbox` reproduction run is planned |
 | `uv run` or `uv sync` re-points the shared `nrdk` | Command removed from `CLAUDE.md`, with a warning. `verify` checks the `.pth` |

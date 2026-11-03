@@ -14,7 +14,7 @@ wait_for_chain() {
     local log=$1 name=$2 done_text=$3 last
     echo "===== $(date '+%m-%d %H:%M') waiting for \"$done_text\" in $log"
     while true; do
-        last=$(grep -E "$name (START|FAILED)|$done_text" "$log" 2>/dev/null | tail -1) || true
+        last=$(grep -a -E "$name (START|FAILED)|$done_text" "$log" 2>/dev/null | tail -1) || true
         case "$last" in
             *"$name FAILED"*) echo "===== $(date '+%m-%d %H:%M') stopping: $name failed (see $log)"; exit 1 ;;
             *"$done_text"*) return 0 ;;

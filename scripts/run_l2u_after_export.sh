@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4}
 require_dir "$IQ1M_DATA"
 source scripts/lib/chain.sh
-wait_for_chain $IQ1M_DATA/logs/jobs/lidar_u.log LIDAR_U "MILESTONE held-out done"
+CHAIN_POLL_S=${CHAIN_POLL_S:-120} wait_for_chain $IQ1M_DATA/logs/jobs/lidar_u.log LIDAR_U "MILESTONE held-out done"
 GPU=$(nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | \
       awk -F', ' '{idle = ($2 < 500 && $3 < 5) ? 0 : 1; print idle, $2, $1}' | sort -n -k1,1 -k2,2 | head -1 | awk '{print $3}')
 echo "===== $(date '+%m-%d %H:%M') L2u on GPU $GPU"

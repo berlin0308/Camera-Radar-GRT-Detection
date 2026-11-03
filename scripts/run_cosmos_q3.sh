@@ -23,7 +23,7 @@ CFAR=$B/envs/cfar/bin/python; DEPTH=$B/envs/depth/bin/python; GRT=$B/envs/grt/bi
 ts() { date '+%F %T'; }
 memwait() {  # pod limit 60 GiB: wait while anonymous memory is above 52 GiB (max 60 min)
     for _ in $(seq 60); do
-        anon=$(awk '/^anon /{print $2}' /sys/fs/cgroup/memory.stat)
+        anon=$(awk '/^anon /{print $2}' "${CGROUP_MEMSTAT:-/sys/fs/cgroup/memory.stat}")
         [ "$anon" -lt 55834574848 ] && return 0
         echo "[$(ts)] anon memory $((anon / 1073741824)) GiB, waiting"; sleep 60
     done

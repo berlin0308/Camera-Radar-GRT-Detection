@@ -3,7 +3,7 @@
 # the clean cubes of the training traces, runs the validation grid, writes the chosen combo into the configs, then the same
 # pipeline as run_dstar2.sh (shared threshold -> 28 scenarios -> tables / CIs vs g1, D* v1, D*-v2 -> Hahner -> selector).
 # Usage: tmux new -d -s dstar3 "bash scripts/run_dstar3.sh"   (log data_s4/logs/jobs/dstar3_eval.log)
-set -e
+set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
 require_dir "$IQ1M_DATA"
@@ -13,6 +13,7 @@ L=$ROOT/logs/jobs/dstar3_eval.log
 exec > >(tee -a $L) 2>&1
 RUN=pp_dstar3; CFG=configs/fusion/pp_dstar3.yaml; REF=avail_resid_g1; H=pp_h_dstar3
 echo "===== $(date) D*-v3: waiting for cube statistics"
+# Accepted exception to wait_for_chain: tmux `cube` was started by hand and no driver in the repo writes a failed line.
 until grep -q CUBE_ALL_DONE $ROOT/logs/jobs/cube_stats_all.log 2>/dev/null; do sleep 300; done
 echo "===== $(date) cube statistics done; setting H_OK"
 $PY - <<'PYEOF'

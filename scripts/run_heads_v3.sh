@@ -15,6 +15,7 @@ source scripts/lib/chain.sh
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 wait_for_chain $L/g1r_v1.log "G1R V1" "G1R V1 ALL DONE"
 [ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ] || wait_for_chain $L/fill_clean.log FILL_CLEAN "MILESTONE fill merged"
+[ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ] || { say "stopping: fill_clean.log says merged, but cache/t2_scale/fill/MERGED is missing"; exit 1; }
 for fold in fifth shadyside.central ptbreeze; do for m in ${METHODS:-r ralf_rc ralf_rcl}; do   # METHODS="l c": single-sensor bounds (slide #161 A)
   run=head_${m}_${fold#shadyside.}_s$seed
   [ -f $IQ1M_DATA/results/det3d/$run.json ] && { say "$run done before, skipping"; continue; }

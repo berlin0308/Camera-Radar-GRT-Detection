@@ -3,7 +3,7 @@
 # Steps: init best.pt from the config (credibilities chosen by fusion/evidential.py --pick) -> validation thresholds ->
 # predict every scenario -> tables / claim report / CIs vs g1 -> Hahner prediction + CI -> selector floor with Hahner rows.
 # Usage: nohup bash scripts/run_dstar.sh > data_s4/logs/jobs/dstar_eval.log 2>&1 < /dev/null &
-set -e
+set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 JAXTYPING_DISABLE=1 CUDA_VISIBLE_DEVICES=0
 require_dir "$IQ1M_DATA"

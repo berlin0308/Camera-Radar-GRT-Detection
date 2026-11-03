@@ -38,6 +38,7 @@ DRIVERS = {
     "run_t2_scale": ([], "T2SCALE ALL DONE", "t2_scale_summary.py"),
     "run_t2lu_scale": (["A"], "CHAIN A EXIT", "token_adapter_lidar_scale.py --summary"),
     "run_c_fifth": ([], "ALL DONE", "chamfer_eval.py"),
+    "run_cosmos_q3": (["refs"], "refs: DONE", "self_calibrate.py"),
 }
 
 
@@ -97,11 +98,13 @@ class DriverCase(unittest.TestCase):
                     d.mkdir(parents=True)
                     (d / "entropy.npy").touch()
         (self.repo / "LIST").write_text("bike/a\nbike/b\nbike/c\n")
+        self.memstat = self.tmp / "memory.stat"   # run_cosmos_q3.sh waits on real memory use otherwise
+        self.memstat.write_text("anon 0\n")
 
     def run_driver(self, name, args=(), fail="", timeout=60, **env):
         full = {k: v for k, v in os.environ.items() if k not in ("IQ1M_DATA", "IQ1M_CACHE", "CAPSTONE_ROOT")} | {
             "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "STUB_CALLS": str(self.calls), "STUB_FAIL": fail,
-            "CHAIN_POLL_S": "0.05", **env}
+            "CHAIN_POLL_S": "0.05", "CGROUP_MEMSTAT": str(self.memstat), **env}
         driver = self.repo / "scripts" / f"{name}.sh"
         out = subprocess.run(["bash", str(driver), *[str(self.repo / a) if a == "LIST" else a for a in args]],
                              cwd=self.tmp, env=full, capture_output=True, text=True, timeout=timeout)
@@ -112,10 +115,16 @@ class DriverCase(unittest.TestCase):
 
 
 class EveryDriverTest(DriverCase):
+    def test_every_driver_is_covered_and_strict(self):
+        drivers = sorted(f.stem for f in REPO.glob("scripts/run_*.sh"))
+        self.assertEqual(drivers, sorted(DRIVERS))
+        for name in drivers:
+            self.assertIn("set -euo pipefail", (REPO / "scripts" / f"{name}.sh").read_text().splitlines(), name)
+
     def test_a_clean_run_exits_zero_and_prints_its_done_line(self):
         for name, (args, done, _) in DRIVERS.items():
             with self.subTest(driver=name):
-                self.tearDown_state()
+                self.reset_state()
                 out = self.run_driver(name, args)
                 text = out.stdout + self._driver_log(name)
                 self.assertEqual(out.returncode, 0, text[-800:] + out.stderr[-800:])
@@ -124,7 +133,7 @@ class EveryDriverTest(DriverCase):
     def test_a_failed_step_exits_nonzero_and_prints_no_done_line(self):
         for name, (args, done, step) in DRIVERS.items():
             with self.subTest(driver=name):
-                self.tearDown_state()
+                self.reset_state()
                 out = self.run_driver(name, args, fail=step)
                 text = out.stdout + self._driver_log(name)
                 self.assertNotEqual(out.returncode, 0, f"{name} exited 0 after {step} failed")
@@ -136,7 +145,7 @@ class EveryDriverTest(DriverCase):
             (self.root / "envs" / env / "bin/python").unlink()
         for name, (args, done, _) in DRIVERS.items():
             with self.subTest(driver=name):
-                self.tearDown_state()
+                self.reset_state()
                 out = self.run_driver(name, args)
                 self.assertNotEqual(out.returncode, 0)
                 self.assertNotIn(done, out.stdout + self._driver_log(name))
@@ -144,19 +153,17 @@ class EveryDriverTest(DriverCase):
     def test_a_missing_gpu_query_stops_drivers_that_pick_a_gpu(self):
         for name in ("run_g1r_v1", "run_fill_clean", "run_heads_v3", "run_raa_v3", "run_t2lu_scale", "run_l2u_after_export"):
             with self.subTest(driver=name):
-                self.tearDown_state()
+                self.reset_state()
                 args, done, _ = DRIVERS[name]
                 out = self.run_driver(name, args, STUB_NO_GPU="1")
                 self.assertNotEqual(out.returncode, 0)
                 self.assertNotIn(done, out.stdout)
 
-    def tearDown_state(self):
+    def reset_state(self):
         """Drivers skip finished work, so every run starts from the same files."""
         self.calls.write_text("")
         for done in (self.s4 / "cache/t2_scale").glob("*.done"):
             done.unlink()
-        for f in (self.s4 / "results/det3d").glob("*") if (self.s4 / "results/det3d").exists() else []:
-            f.unlink()
         (self.logs / "dstar2_pick.log").unlink(missing_ok=True)
         (self.logs / "dstar3_eval.log").unlink(missing_ok=True)
         (self.s4 / "cache/t2_scale/fill/MERGED").touch()
@@ -168,6 +175,19 @@ class EveryDriverTest(DriverCase):
 
 
 class SpecificCasesTest(DriverCase):
+    def test_t2_scale_failed_background_job_fails_the_stage(self):
+        out = self.run_driver("run_t2_scale", fail="camera_quality.py --entropy --traces bike/ptbreeze.out")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("MILESTONE entropy_s14 done", out.stdout)
+
+    def test_waiters_stop_on_an_old_merged_line_without_the_file(self):
+        (self.s4 / "cache/t2_scale/fill/MERGED").unlink()
+        for name in ("run_heads_v3", "run_raa_v3"):
+            with self.subTest(driver=name):
+                out = self.run_driver(name, ["0"], timeout=20)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("MERGED is missing", out.stdout)
+
     def test_g1r_failed_background_eval_fails_the_chain(self):
         out = self.run_driver("run_g1r_v1", fail="--fold fifth --seed 0 --stage eval")
         self.assertNotEqual(out.returncode, 0)
@@ -253,6 +273,11 @@ class ChainTest(DriverCase):
         self.assertEqual(self._bash(f"wait_for_chain {log} X 'X ALL DONE'; echo through").returncode, 0)
         log.write_text("X ALL DONE\nX START\nX FAILED (exit 1)\n")
         self.assertNotEqual(self._bash(f"wait_for_chain {log} X 'X ALL DONE'; echo through").returncode, 0)
+
+    def test_wait_sees_a_failure_in_a_log_with_a_nul_byte(self):
+        log = self.tmp / "nul.log"
+        log.write_bytes(b"noise \x00 noise\nX START\nX FAILED (exit 1)\n")
+        self.assertNotEqual(self._bash(f"wait_for_chain {log} X 'X ALL DONE'").returncode, 0)
 
     def test_wait_blocks_through_a_rerun_and_a_missing_log(self):
         log = self.tmp / "later.log"

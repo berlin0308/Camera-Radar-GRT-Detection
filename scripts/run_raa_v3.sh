@@ -17,6 +17,7 @@ say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 [ "$seed" = 1 ] && sleep 300   # stagger the two chains
 wait_for_chain $L/g1r_v1.log "G1R V1" "G1R V1 ALL DONE"
 [ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ] || wait_for_chain $L/fill_clean.log FILL_CLEAN "MILESTONE fill merged"   # + clean-row fill merged (item 11)
+[ -f $IQ1M_DATA/cache/t2_scale/fill/MERGED ] || { say "stopping: fill_clean.log says merged, but cache/t2_scale/fill/MERGED is missing"; exit 1; }
 for kind in rc rcl; do for fold in fifth shadyside.central ptbreeze; do
   run=raa_${kind}_${fold#shadyside.}_s$seed
   [ -f $IQ1M_DATA/results/fusion/$run/test_summary.json ] && { say "$run done before, skipping"; continue; }

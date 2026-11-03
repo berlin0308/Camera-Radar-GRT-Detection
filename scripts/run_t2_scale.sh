@@ -37,11 +37,15 @@ fi
 
 if stage entropy_s14; then
   # S1 / S4 camera caches of the test traces were built in Stage 2 without entropy.npy (the adapter reads it)
+  jobs_bg=()
   for t in bike/ptbreeze.back bike/ptbreeze.out outdoor/shadyside.central; do
     nice -n 10 $PY bev/camera_quality.py --entropy --traces $t --workers 8 \
       --variants night:1 night:4 rain:1 rain:4 snow:1 snow:4 smoke:1 smoke:4 mud:1 mud:4 </dev/null &
+    jobs_bg+=($!)
   done
-  wait
+  failed=0
+  for p in "${jobs_bg[@]}"; do wait "$p" || failed=1; done
+  [ "$failed" = 0 ] || exit 1
   for t in bike/ptbreeze.back bike/ptbreeze.out outdoor/shadyside.central; do
     for v in night rain snow smoke mud; do for l in 1 4; do
       [ -f $IQ1M_DATA/cache/camera_bev/tc_${v}_s$l/$t/entropy.npy ] || { echo "entropy missing: tc_${v}_s$l $t"; exit 1; }

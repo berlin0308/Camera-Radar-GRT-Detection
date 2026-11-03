@@ -28,6 +28,7 @@ g1u() {  # run fold source-run config
 
 t2l() {  # fold seed
   local fold=$1 seed=$2
+  # Accepted exception to wait_for_chain: the t2s2_* adapters come from fusion/token_adapter_scale.py, not from a driver with a failed line.
   [ $seed = 1 ] && { local w=$F/t2s2_${fold#shadyside.}/adapter.pt; until [ -f $w ]; do sleep 300; done; }
   CUDA_VISIBLE_DEVICES=$(gpu); export CUDA_VISIBLE_DEVICES; say "T2+L $fold seed $seed on GPU $CUDA_VISIBLE_DEVICES"
   $PY fusion/token_adapter_lidar_scale.py --fold $fold --seed $seed </dev/null || return 1
