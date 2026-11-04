@@ -38,8 +38,7 @@ from fusion.dataset import TraceCache, split_train_val  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 N_AZ, N_RNG, P = 1024, 256, 16
-TRAIN = ["outdoor/shadyside.central", "outdoor/shadyside.west", "bike/edgewood.back", "bike/edgewood.out",
-         "bike/ptbreeze.back", "bike/ptbreeze.out"]
+TRAIN = ["outdoor/shadyside.central", "bike/ptbreeze.back", "bike/ptbreeze.out"]   # protocol v3.1: no final-fold trace (fusion/dev_split.py)
 TEST = "outdoor/fifth"
 CAM_TRAIN = ["tc_clean", "tc_night_s2", "tc_night_s3"]
 ROWS = {"clean": "tc_clean", "night_s1": "tc_night_s1", "night_s2": "tc_night_s2", "night_s3": "tc_night_s3",

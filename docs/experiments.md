@@ -1220,3 +1220,30 @@ Mud S3 at F-max: RAA (R+C) unresolved on fifth, pass on seed 0 and unresolved on
 **Other measures** are in `reports/tier2_summary.md` (F-max values, directed Chamfer, buckets, first-hit, swap, attribution, gate weights, residuals). False cells at R1 on ptbreeze, by input within 0.5 m: mud S3, camera 0.66–0.83 and none 0.14–0.30; `night4_lsector3`, RAA R and C+R, RALF mostly camera (0.59–0.86); Hahner S3, RALF (R+C+L) L 0.61–0.66, RAA (R+C+L) L 0.32–0.34. Swap at mud S3, RAA (R+C), seed 0, F@0.5 matched vs swapped: 0.397 / 0.321, 0.485 / 0.403, 0.292 / 0.206.
 
 **Not available by construction.** C and L have no logits. `onetrace` was selected on 400 validation frames. Contact sheets cover seed 0 and the fold's first trace.
+
+## Protocol v3.1, clean split (2026-11-05, Po-Lin's decision). Written before any new score
+
+**What changed.** A development-fold run does not train, validate or pick a threshold on a frame of `outdoor/shadyside.west`, `bike/edgewood.back` or `bike/edgewood.out`. Protocol v3 item 1 already said so; `fusion.token_adapter_scale.fold_items` did not do it, and `fusion/train.py` and its threshold scripts did not either.
+
+**Why.** The final folds are the held-out test for the paper. The current tables also lack enough baselines for a credible comparison in a planned workshop paper, so baselines and methods are run on the same corrected split.
+
+**When it was found.** After protocol v3 results and the scoreboard's results had been seen. It is not a pre-registered change: 11/04's scoreboard section recorded the finding, and Explore's arm B1 gave first evidence on one fold and seed.
+
+**What happens to old results.** They stay in place, unchanged. They are disclosed as trained with final-trace frames: 4,177 training frames, and 602–696 of the 1,500 validation frames behind each R1.
+
+**Enumerated, against protocol v3:**
+
+| Item | Protocol v3.1 |
+|---|---|
+| 1 | Enforced: `fusion/dev_split.py`, `tests/test_dev_split.py` |
+| 3 | The fold's frames lose the final traces: train 47,857 → 43,680, 47,541 → 43,364, 46,518 → 42,341; rain, snow, smoke 4,851 → 2,948, 4,634 → 2,731, 4,250 → 2,347 (fifth, central, ptbreeze). Sampler and mix unchanged, so remaining frames repeat more. On ptbreeze all weather frames are now handheld |
+| 6 | "The same 1,500" becomes all remaining validation frames: 1,113 / 1,057 / 874. The C+L head has no R1 (it has no radar). A head with no radar anchor may use a wider R1 grid, or have R1 "not available" (rule in the design) |
+| 7 | Seed 0 first; seed 1 as the budget allows, a whole method at a time |
+| Inherited | Every 4th GT row on test, for all methods, to fit the package's disk budget (v3: every GT row; scoreboard: every 2nd) |
+| 11 | Not run: no Table 5 head in this package |
+| Added | Operating point `cd_min`: lowest mean Chamfer on `val_assigned`, one per (method, mode, fold, seed), mirroring `fixed_cd`. Written before any v3.1 score, after the scoreboard's scores had been seen. F-max as the scoreboard. R1 stays, and favours radar-anchored heads by construction |
+
+**Not cleaned, disclosed.** Recipes and hyperparameters were chosen earlier on data with final traces and on these folds (L2u's pilot, g1r's ancestry), and exposure differs by method. `prob ≥ 3/255`, R1's target, was picked on 10/02 with final frames in the pool; the same pick on corrected frames returns the same 0.01 on all three folds, which is also the lowest value of that grid. The camera extrinsics and the LiDAR filter used final-trace frames; neither reaches the methods here.
+
+Design, method recipes, gates, stage graph and stop rules: `docs/designs/baselines-clean-split.md`. Everything is written under `data_s4/scoreboard_v31/`. The claim gate stays `PROPOSED: not adopted`. No claim or conclusion text changes.
+

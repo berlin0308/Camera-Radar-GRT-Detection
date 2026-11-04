@@ -99,3 +99,16 @@ class RadarDegradation:
             err = np.random.default_rng(seed).normal(0, np.radians(self.phase_deg), iq.shape[-3:-1])
             x = x * np.exp(1j * err).astype(np.complex64)[..., None]
         return np.fft.ifft(x, axis=-1).astype(np.complex64)
+
+
+def degradation_of(variant: str | None) -> "RadarDegradation | None":
+    """`rain_s2` -> its degradation; None or `clean` -> no degradation."""
+    if variant is None or variant == "clean":
+        return None
+    cond, level = variant.rsplit("_s", 1)
+    return RadarDegradation(cond, int(level))
+
+
+def degrade_frame(degradation: RadarDegradation, iq: np.ndarray, range_res: float, timestamp: float) -> np.ndarray:
+    """One frame, with the range resolution as GRT's dataloader gives it (float32), so a non-GRT path (bev/cfar_to_bev.py) gets the same noise and attenuation as bev.radar_degraded."""
+    return degradation(iq, float(np.float32(range_res)), float(timestamp))

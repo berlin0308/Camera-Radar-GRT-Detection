@@ -9,12 +9,14 @@ sys.path.insert(0, str(REPO))
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
+from fusion.dev_split import FINAL_TRACES  # noqa: E402,F401
 from iq1m_paths import SWEEP_DATA  # noqa: E402
 
 SWEEP_ROOT = SWEEP_DATA
 DATA = Path(os.environ.get("IQ1M_DATA") or SWEEP_DATA)  # the stride-4 root by default, so a reader needs no environment
 DEFINITION = "sb1"  # bump when a metric definition changes; log the change in docs/experiments.md
 ROOT = Path(os.environ.get("SCOREBOARD_ROOT") or DATA / "scoreboard")
+PROFILE = os.environ.get("SCOREBOARD_PROFILE", "v3")  # "v31": protocol v3.1, docs/designs/baselines-clean-split.md
 N_AZ, N_RNG = 1024, 256
 RES = 0.08737720774357578  # outdoor and bike range bin (radar.json), same value as fusion.token_adapter.RES
 ON_EMPTY = 64.0            # nrdk PolarChamfer2D's on_empty, in bins
@@ -25,10 +27,9 @@ FOV_COLS = np.flatnonzero(FOVM)
 N_FOV = len(FOV_COLS)
 TAUS_M = (0.25, 0.5, 1.0, 2.0)
 BUCKETS = {"b0_10": (0.0, 10.0), "b10_22": (10.0, float("inf"))}
-SEEDS = (0, 1)
+SEEDS = tuple(int(s) for s in os.environ.get("SCOREBOARD_SEEDS", "0,1").split(","))
 FOLDS = {"fifth": ["outdoor/fifth"], "central": ["outdoor/shadyside.central"], "ptbreeze": ["bike/ptbreeze.back", "bike/ptbreeze.out"]}
 FOLD_LONG = {"fifth": "fifth", "central": "shadyside.central", "ptbreeze": "ptbreeze"}
-FINAL_TRACES = frozenset({"outdoor/shadyside.west", "bike/edgewood.back", "bike/edgewood.out"})
 _CFG = yaml.safe_load(open(REPO / "configs/fusion/g1r_v1.yaml"))
 SCEN = _CFG["scenarios"] | _CFG["eval_scenarios"]  # the 31 scored rows; same dict as the report and both protocols
 ORACLE_ROWS = frozenset(["clean", "night_s1", "night_s2", "night_s3", "night_s4"])  # LiDAR not degraded (rule 1)
@@ -40,7 +41,15 @@ GRID = np.arange(-8.0, 3.01, 0.5)   # = the grid of fusion/raa_protocol.py and f
 # (method, mode) -> label; R, C, L have no seed and are not in the logit store unless stated
 COLUMNS = {("R", "R"): "R", ("C", "C"): "C", ("L", "L"): "L", ("ralf", "CR"): "RALF (R+C)", ("raa_rc", "CR"): "RAA (R+C)",
            ("ralf", "CLR"): "RALF (R+C+L)", ("raa_rcl", "CLR"): "RAA (R+C+L)"}
-MODE_DROP = {"CLR": (), "CR": ("lidar",), "R": ("camera", "lidar")}
+MODE_DROP = {"CLR": (), "CR": ("lidar",), "R": ("camera", "lidar"), "CL": ("radar",)}
+if PROFILE == "v31":
+    COLUMNS = {("R", "R"): "R (GRT)", ("rcfar", "rcfar"): "R (CFAR)", ("C", "C"): "C", ("L", "L"): "L",
+               ("floor_mean", "CR"): "Floor mean (R, C)", ("floor_max", "CR"): "Floor max (R, C)", ("raa_rc", "CR"): "CAPRA (R+C)", ("ralf", "CR"): "GRLF (R+C)",
+               ("floor_mean", "CLR"): "Floor mean (R, C, L)", ("floor_max", "CLR"): "Floor max (R, C, L)", ("raa_rcl", "CLR"): "CAPRA (R+C+L)", ("ralf", "CLR"): "GRLF (R+C+L)",
+               ("cl", "CL"): "C+L, no radar",
+               ("entropy", "CR"): "Our port of entropy-steered fusion (R+C)", ("entropy", "CLR"): "Our port of entropy-steered fusion (R+C+L)",
+               ("raf", "CR"): "Our port of RAF-style reliability (R+C)", ("raf", "CLR"): "Our port of RAF-style reliability (R+C+L)",
+               ("unet", "CR"): "U-Net (R+C)", ("unet", "CLR"): "U-Net (R+C+L)"}
 
 
 def dev_only(traces):
@@ -63,7 +72,7 @@ def radar_key(key: str) -> str:
 
 def reference_only(method: str, mode: str, row: str) -> bool:
     """Rule 1: L and C+L+R are near-oracle where LiDAR is not degraded."""
-    return (method == "L" or mode == "CLR") and row in ORACLE_ROWS
+    return (method == "L" or mode in ("CLR", "CL")) and row in ORACLE_ROWS
 
 
 def nc_derived(row: str) -> bool:
@@ -75,7 +84,7 @@ def input_key(row: str, mode: str) -> str:
     """What a mode's input depends on, as a path-safe string (same dedupe as fusion.raa_protocol.mode_key)."""
     spec, drop = SCEN[row], MODE_DROP[mode]
     mix = spec.get("mix") or {}
-    parts = ["r-" + spec["radar"]]
+    parts = [] if "radar" in drop else ["r-" + spec["radar"]]
     for m, tag in (("camera", "c"), ("lidar", "l")):
         if m in drop:
             continue
@@ -91,19 +100,26 @@ SENSOR_OF = {"R": "radar", "C": "camera", "L": "lidar"}
 def single_key(sensor: str, row: str) -> str:
     """What a single sensor's map depends on: its variant and the part of a sector mix that touches it."""
     spec = SCEN[row]
-    k = SENSOR_OF[sensor]
+    k = SENSOR_OF.get(sensor, "radar")   # rcfar reads the radar variant
     mix = (spec.get("mix") or {}).get(k)
     return f"{spec[k]}" + (f"__mix-{mix}-{spec['mix']['sector_deg']}" if mix else "")
+
+
+V31_MODES = {"raa_rc": ("CR", "R"), "raa_rcl": ("CLR", "CR", "R"), "ralf": ("CLR", "CR", "R"), "cl": ("CL",), "entropy": ("CLR", "CR", "R"), "raf": ("CLR", "CR", "R"), "unet": ("CLR", "CR", "R")}
 
 
 def stored_columns() -> dict:
     """(method, mode) -> rows stored in the logit store on test frames (design: Methods and rows)."""
     every = list(SCEN)
+    if PROFILE == "v31":
+        return {(m, mode): every for m, modes in V31_MODES.items() for mode in modes}
     return {("raa_rc", "CR"): every, ("raa_rc", "R"): every, ("raa_rcl", "CLR"): every, ("raa_rcl", "CR"): ["clean"],
             ("ralf", "CLR"): every, ("ralf", "CR"): every, ("ralf", "R"): every}
 
 
 def run_dir(method: str, fold: str, seed: int) -> Path:
+    if PROFILE == "v31":
+        return ROOT / "runs" / f"{method}_{fold}_s{seed}"
     name = f"g1r_{fold}_s{seed}" if method == "ralf" else f"{method}_{fold}_s{seed}"
     return DATA / "results/fusion" / name
 

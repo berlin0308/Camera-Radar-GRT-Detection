@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import zstandard
 
-from scoreboard.defs import DEFINITION, N_FOV, N_RNG, REPO, ROOT
+from scoreboard.defs import DEFINITION, N_FOV, N_RNG, PROFILE, REPO, ROOT
 
 
 def git_commit() -> str:
@@ -111,6 +111,31 @@ class LogitWriter:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(2**20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+CODE_FILES = ["fusion/*.py", "scoreboard/forward.py", "scoreboard/defs.py", "scoreboard/store.py", "scoreboard/metrics.py", "bev/grt_tokens_rows.py", "bev/radar_degraded.py", "augment/radar_degrade.py"]
+
+
+def code_hashes() -> dict:
+    """The sha256 of each file that decides a model or a logit (docs/designs/baselines-clean-split.md "Gates"): recorded when the gates pass, checked by every stage."""
+    return {str(f.relative_to(REPO)): sha256_file(f) for p in CODE_FILES for f in sorted(REPO.glob(p))}
+
+
+def check_code(plan: dict) -> None:
+    if plan.get("gate"):     # a gate's own plan: the code is what is being tested
+        return
+    got, want = code_hashes(), plan.get("code")
+    if got != want:
+        diff = sorted(k for k in set(got) | set(want or {}) if got.get(k) != (want or {}).get(k))
+        raise SystemExit(f"code differs from what passed the gates: {diff}. Rerun the gates (scripts/run_v31.sh prep).")
+
+
 def logit_done(folder: Path) -> bool:
     """A finished shard of the current definition and forward version. One from another version stops the run."""
     m = Path(folder) / "meta.json"
@@ -160,7 +185,7 @@ def status_write(sections: dict) -> None:
         os.replace(tmp, state)
         gb = _du(ROOT) / 1e9
         body = [f"# Scoreboard status ({time.strftime('%Y-%m-%d %H:%M')})\n", "Everything here is exploratory; development folds only.\n",
-                f"**Disk:** {gb:.1f} GB of the 500 GB budget.\n"]
+                f"**Disk:** {gb:.1f} GB of the {DISK_BUDGET_GB:.0f} GB budget.\n"]
         for k in sorted(cur):
             body += [f"## {k}\n", cur[k], ""]
         tmp = ROOT / f".STATUS.{os.getpid()}.tmp"
@@ -168,8 +193,8 @@ def status_write(sections: dict) -> None:
         os.replace(tmp, ROOT / "STATUS.md")
 
 
-GPU_BUDGET_H, DISK_BUDGET_GB = 40.0, 500.0
-GPU_STOP_H, DISK_STOP_GB = 38.0, 480.0      # hard stops, below the approved budget
+GPU_BUDGET_H, DISK_BUDGET_GB = (100.0, 300.0) if PROFILE == "v31" else (40.0, 500.0)
+GPU_STOP_H, DISK_STOP_GB = (95.0, 285.0) if PROFILE == "v31" else (38.0, 480.0)     # hard stops, below the approved budget
 
 
 def gpu_add(stage: str, seconds: float, gpus: int = 1) -> None:
@@ -185,8 +210,8 @@ def gpu_hours() -> float:
     return sum(json.loads(ln)["gpu_s"] for f in d.glob("*.jsonl") for ln in f.read_text().splitlines()) / 3600 if d.exists() else 0.0
 
 
-def budget_check() -> None:
-    """Raises past the hard stops; drivers exit non-zero and print no done line (rule 13)."""
+def budget_check(margin_h: float = 0.0) -> None:
+    """Raises past the hard stops; drivers exit non-zero and print no done line (rule 13). margin_h: GPU-hours that may be in flight."""
     h, gb = gpu_hours(), _du(ROOT) / 1e9
-    if h >= GPU_STOP_H or gb >= DISK_STOP_GB:
+    if h + margin_h >= GPU_STOP_H or gb >= DISK_STOP_GB:
         raise RuntimeError(f"budget stop: {h:.1f} GPU-h (stop {GPU_STOP_H}), {gb:.0f} GB (stop {DISK_STOP_GB}); needs Po-Lin")

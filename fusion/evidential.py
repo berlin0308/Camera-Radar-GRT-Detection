@@ -37,6 +37,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from eval.availability import OBS10  # noqa: E402
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from iq1m_paths import CACHE, DATA  # noqa: E402
 
 EPS = 1e-6
@@ -143,7 +144,7 @@ def pick(args) -> None:
     fov_cfg = yaml.safe_load(open(REPO / "configs/fov.yaml"))
     fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
     device = torch.device(args.device)
-    train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
+    train_traces = dev_train_traces(folds["locations"], args.fold)   # protocol v3.1: no final-fold trace
     caches = {t: TraceCache(CACHE, t) for t in train_traces}
     layout = cfg.get("inputs", "physics_p10")
     grid = GRID_V3 if layout == "physics_v3" else GRID_V2 if layout == "physics_v2" else GRID

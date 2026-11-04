@@ -1,0 +1,25 @@
+# Protocol v3.1 (docs/designs/baselines-clean-split.md): U-Net fusion. Recipe: avail_unet.yaml.
+# Frames, sampler, LiDAR u_*, threshold and rows come from the protocol (fusion/g1_protocol.py). tests/test_v31.py compares the kept keys with the source recipe.
+inputs: availability
+modality_dropout:
+  camera: 0.3
+  lidar: 0.5
+  radar: 0.15
+model:
+  base_channels: 16
+  depth: 4
+augment:
+  mix_p: 0.3
+  sector_deg:
+  - 20
+  - 150
+train:
+  batch: 16
+  lr: 0.001
+  patience: 5
+  seed: 0
+  steps: 12000
+  val_every: 1000
+  val_frames: 1000
+  weight_decay: 0.0001
+  workers: 12

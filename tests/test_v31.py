@@ -1,0 +1,368 @@
+"""Protocol v3.1 (docs/designs/baselines-clean-split.md): recipes, floors, gates, guards on what a run consumes. Needs no GPU."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+_TMP = tempfile.TemporaryDirectory()
+os.environ["SCOREBOARD_ROOT"] = _TMP.name
+
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+import yaml  # noqa: E402
+
+from fusion.dataset import DoneRows, N_INPUTS, TraceCache  # noqa: E402
+from scoreboard import defs as D, store as S  # noqa: E402
+
+C = REPO / "configs/fusion"
+
+
+def load(name):
+    return yaml.safe_load(open(C / f"{name}.yaml"))
+
+
+class RecipeTest(unittest.TestCase):
+    """What protocol v3.1 may change in a recipe: rows, LiDAR prefix, predict_drops, train.seed. Everything else must equal the source."""
+    PAIRS = {"v31_entropy": "pp_b1_mix", "v31_raf": "pp_b2_raf_v2", "v31_unet": "avail_unet"}
+    KEPT = ("inputs", "modality_dropout", "model", "augment")
+
+    def test_kept_keys_equal_the_source(self):
+        for new, old in self.PAIRS.items():
+            a, b = load(new), load(old)
+            for k in self.KEPT:
+                self.assertEqual(a[k], b[k], (new, k))
+            ta, tb = dict(a["train"]), dict(b["train"])
+            ta.pop("seed", None), tb.pop("seed", None)
+            self.assertEqual(ta, tb, new)
+            self.assertFalse(set(a) - set(self.KEPT) - {"train"}, new)
+
+    def test_the_gated_recipe_is_not_copied(self):
+        self.assertFalse((C / "v31_ralf.yaml").exists())
+
+    def test_cl_is_the_unet_without_radar(self):
+        a, b = load("v31_cl"), load("avail_unet")
+        self.assertTrue(a["no_radar"])
+        self.assertEqual(a["model"], b["model"])
+        self.assertEqual(a["inputs"], b["inputs"])
+        self.assertEqual(a["augment"], b["augment"])
+        want = {k: v for k, v in b["modality_dropout"].items() if k != "radar"}
+        self.assertEqual(a["modality_dropout"], want)
+
+    def test_built_models(self):
+        from fusion.model import EntropyFusion, FusionUNet, RafFusion, build
+        m = build(load("v31_entropy")["model"], "entropy")
+        self.assertIsInstance(m, EntropyFusion)
+        r = build(load("v31_raf")["model"], "base")
+        self.assertIsInstance(r, RafFusion)
+        self.assertEqual((r.alpha, r.rel_weight), (0.2, 0.25))
+        self.assertAlmostEqual(r.radar_tau, 0.0137)
+        self.assertIsInstance(build(load("v31_unet")["model"], "availability"), FusionUNet)
+        self.assertEqual(sum(p.numel() for p in build(load("v31_cl")["model"], "availability").parameters()), sum(p.numel() for p in build(load("v31_unet")["model"], "availability").parameters()))
+
+
+class FloorTest(unittest.TestCase):
+    def setUp(self):
+        from scoreboard import v31
+        self.V = v31
+
+    def test_threshold_is_exact_for_one_two_three_sensors(self):
+        lv = D.threshold_level(self.V.FLOOR_R1)
+        for den, k_min in ((255, 3), (510, 6), (765, 9)):
+            for k in range(0, 40):
+                s = np.full((D.N_AZ, D.N_RNG), k / den)
+                self.assertEqual(bool((self.V.score_levels(s) >= lv).all()), k >= k_min, (den, k))
+
+    def test_mean_and_max_with_absent_sensor(self):
+        r = np.full((D.N_AZ, D.N_RNG), 0.2, np.float32)
+        c = np.zeros((D.N_AZ, D.N_RNG), np.float32)
+        c[:, 7] = 1
+        on, off = np.ones(D.N_AZ, bool), np.zeros(D.N_AZ, bool)
+        m = self.V.floor_score("floor_mean", [(r, on), (c, on)])
+        self.assertAlmostEqual(float(m[0, 0]), 0.1, places=6)
+        self.assertAlmostEqual(float(m[0, 7]), 0.6, places=6)
+        x = self.V.floor_score("floor_max", [(r, on), (c, on)])
+        self.assertAlmostEqual(float(x[0, 7]), 1.0)
+        self.assertAlmostEqual(float(x[0, 0]), 0.2, places=6)
+        a = self.V.floor_score("floor_mean", [(r, on), (c, off)])    # camera absent: the mean is over radar alone
+        self.assertAlmostEqual(float(a[0, 7]), 0.2, places=6)
+
+    def test_presence_is_per_column(self):
+        r = np.full((D.N_AZ, D.N_RNG), 0.2, np.float32)
+        c = np.ones((D.N_AZ, D.N_RNG), np.float32)
+        half = np.arange(D.N_AZ) < 512
+        m = self.V.floor_score("floor_mean", [(r, np.ones(D.N_AZ, bool)), (c, half)])
+        self.assertAlmostEqual(float(m[0, 0]), 0.6, places=6)
+        self.assertAlmostEqual(float(m[600, 0]), 0.2, places=6)
+
+    def test_radar_alone_at_r1_is_r(self):
+        p = np.random.default_rng(0).integers(0, 255, (D.N_AZ, D.N_RNG)).astype(np.float32) / 255
+        lv = D.threshold_level(self.V.FLOOR_R1)
+        mine = D.to_full(self.V.score_levels(self.V.floor_score("floor_mean", [(p, np.ones(D.N_AZ, bool))])) >= lv)
+        self.assertTrue(np.array_equal(mine, (np.rint(p * 255) >= 3) & D.FOVM[:, None]))
+
+
+class KeyTest(unittest.TestCase):
+    def test_cl_key_has_no_radar(self):
+        k = {D.input_key(r, "CL") for r in ("clean", "night_s1")}
+        self.assertTrue(all("r-" not in x for x in k))
+        self.assertEqual(D.input_key("rain_s3", "CL"), "c-tc_rain_s3__l-u_rain_s3")
+
+    def test_old_keys_did_not_change(self):
+        self.assertEqual(D.input_key("mud_s3", "CR"), "r-mud_s3__c-tc_mud_s3")
+        self.assertEqual(D.input_key("mud_s3", "R"), "r-mud_s3")
+
+    def test_reference_only_covers_cl(self):
+        self.assertTrue(D.reference_only("cl", "CL", "clean"))
+        self.assertTrue(D.reference_only("cl", "CL", "night_s4"))
+        self.assertFalse(D.reference_only("cl", "CL", "mud_s3"))
+
+    def test_rcfar_key_is_the_radar_variant(self):
+        self.assertEqual(D.single_key("rcfar", "night_s3"), "clean")
+        self.assertEqual(D.single_key("rcfar", "mud_s2"), "mud_s2")
+
+
+class ProfileTest(unittest.TestCase):
+    def _run(self, code, **env):
+        out = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, env={**os.environ, "SCOREBOARD_PROFILE": "v31", "SCOREBOARD_ROOT": _TMP.name, **env})
+        self.assertEqual(out.returncode, 0, out.stderr[-800:])
+        return out.stdout
+
+    def test_budgets_reach_every_importer(self):
+        self.assertIn("95.0 285.0", self._run("from scoreboard import forward, store; print(store.GPU_STOP_H, store.DISK_STOP_GB)"))
+
+    def test_runs_are_under_the_store(self):
+        self.assertIn(f"{_TMP.name}/runs/ralf_central_s0", self._run("from scoreboard.defs import run_dir; print(run_dir('ralf', 'central', 0))"))
+
+    def test_seeds_from_the_environment(self):
+        self.assertIn("(1,)", self._run("from scoreboard.defs import SEEDS; print(SEEDS)", SCOREBOARD_SEEDS="1"))
+
+    def test_v3_unchanged_without_the_profile(self):
+        self.assertIn("g1r_central_s0", subprocess.run([sys.executable, "-c", "from scoreboard.defs import run_dir; print(run_dir('ralf', 'central', 0))"], cwd=REPO, capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "SCOREBOARD_PROFILE"}).stdout)
+
+
+class ParentTest(unittest.TestCase):
+    def test_parent_comes_from_the_run_root_or_raises(self):
+        from fusion import raa_protocol as RP
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(FileNotFoundError):
+                RP.parent_of(Path(d), "shadyside.central", 0)
+            p = Path(d) / "raa_rc_central_s0"
+            p.mkdir()
+            (p / "adapter.pt").touch()
+            self.assertEqual(RP.parent_of(Path(d), "shadyside.central", 0), p / "adapter.pt")
+
+    def test_run_root_is_required(self):
+        for f in ("fusion/raa_protocol.py", "fusion/g1_protocol.py"):
+            self.assertIn('"--run-root", required=True', (REPO / f).read_text(), f)
+
+    def test_run_config_refuses_a_final_trace(self):
+        from fusion.dev_split import write_run_config
+        with tempfile.TemporaryDirectory() as d:
+            write_run_config(d, [("outdoor/fifth", 1, "clean")], [("outdoor/fifth", 2, "clean")], ["bike/ptbreeze.back"])
+            self.assertTrue(json.load(open(Path(d) / "run_config.json"))["final_free"])
+            with self.assertRaises(ValueError):
+                write_run_config(d, [("outdoor/shadyside.west", 1, "clean")], [], ["bike/ptbreeze.back"])
+
+
+class GateComparatorTest(unittest.TestCase):
+    """The comparator of gate 1 has to fail on the bugs it is there to catch."""
+
+    def _shard(self, root, levels, rows):
+        f = Path(root) / "x"
+        w = S.LogitWriter(f, rows, rows * 0.2, {"method": "m"})
+        w.add(levels)
+        w.close()
+        return f
+
+    def setUp(self):
+        from scoreboard import v31
+        self.V, self.tmp = v31, tempfile.TemporaryDirectory(dir=_TMP.name)   # a shard's manifest line is relative to the store
+        self.addCleanup(self.tmp.cleanup)
+        rng = np.random.default_rng(0)
+        self.lv = rng.integers(0, 255, (4, D.N_FOV, D.N_RNG)).astype(np.uint8)
+        self.rows = np.arange(0, 320, 80)
+        self.a = self._shard(Path(self.tmp.name) / "a", self.lv, self.rows)
+
+    def test_identical_passes(self):
+        b = self._shard(Path(self.tmp.name) / "b", self.lv, self.rows)
+        r = self.V.compare_shards(b, self.a)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["cells_diff"], 0)
+
+    def test_rows_shift_fails(self):
+        b = self._shard(Path(self.tmp.name) / "b", self.lv, self.rows + 1)
+        self.assertFalse(self.V.compare_shards(b, self.a)["ok"])
+
+    def test_frames_shifted_by_one_fail(self):
+        b = self._shard(Path(self.tmp.name) / "b", np.roll(self.lv, 1, axis=0), self.rows)
+        self.assertFalse(self.V.compare_shards(b, self.a)["ok"])
+
+    def test_other_run_fails(self):
+        o = np.random.default_rng(1).integers(0, 255, self.lv.shape).astype(np.uint8)
+        b = self._shard(Path(self.tmp.name) / "b", o, self.rows)
+        self.assertFalse(self.V.compare_shards(b, self.a)["ok"])
+
+    def test_one_level_rounding_passes(self):
+        o = self.lv.copy()
+        o[0, 0, :5] = np.where(o[0, 0, :5] < 255, o[0, 0, :5] + 1, o[0, 0, :5])
+        b = self._shard(Path(self.tmp.name) / "b", o, self.rows)
+        self.assertTrue(self.V.compare_shards(b, self.a)["ok"])
+
+    def test_gate1_refuses_the_old_store_as_new_root(self):
+        with self.assertRaises(SystemExit):
+            self.V.gate1(Path(self.tmp.name), Path(self.tmp.name))
+
+
+class CodeCheckTest(unittest.TestCase):
+    def test_a_change_after_the_gates_stops_a_stage(self):
+        p = {"code": S.code_hashes()}
+        S.check_code(p)
+        k = next(iter(p["code"]))
+        with self.assertRaises(SystemExit):
+            S.check_code({"code": {**p["code"], k: "other"}})
+        S.check_code({"gate": True})
+
+    def test_files_that_decide_logits_are_covered(self):
+        h = S.code_hashes()
+        for f in ("fusion/g1_protocol.py", "fusion/raa_protocol.py", "fusion/model.py", "fusion/dataset.py", "scoreboard/forward.py", "bev/grt_tokens_rows.py"):
+            self.assertIn(f, h)
+
+
+class ChannelTest(unittest.TestCase):
+    def test_entropy_layout(self):
+        from fusion import g1_protocol as G1
+        x = torch.full((1, N_INPUTS["entropy"], 4, 4), 7, dtype=torch.uint8)
+        o = G1.drop_channels(x, ("lidar",))
+        self.assertEqual(o[0, 1].max().item() + o[0, 7].max().item() + o[0, 4].max().item(), 0)
+        self.assertEqual(o[0, 8].min().item(), 7)
+        o = G1.drop_channels(x, ("camera",))
+        self.assertEqual(o[0, 2].max().item() + o[0, 8].max().item() + o[0, 5].max().item(), 0)
+        self.assertEqual(o[0, 7].min().item(), 7)
+
+    def test_other_layouts_unchanged(self):
+        from fusion import g1_protocol as G1
+        x = torch.full((1, 17, 4, 4), 7, dtype=torch.uint8)
+        o = G1.drop_channels(x, ("lidar",))
+        for c in (1, 7, 8, 9, 10, 4):
+            self.assertEqual(o[0, c].max().item(), 0, c)
+        x = torch.full((1, 7, 4, 4), 7, dtype=torch.uint8)
+        self.assertEqual(G1.drop_channels(x, ("camera",))[0, 2].max().item(), 0)
+
+
+class NoRadarTest(unittest.TestCase):
+    def setUp(self):
+        from fusion import g1_protocol as G1
+        self.G1 = G1
+        self.saved = (G1.CFG, G1.INPUTS)
+        self.addCleanup(lambda: (setattr(G1, "CFG", self.saved[0]), setattr(G1, "INPUTS", self.saved[1])))
+        G1.use_recipe(C / "v31_cl.yaml")
+
+    def test_spec_has_no_radar(self):
+        self.assertIsNone(self.G1.spec_of("rain_s2")["radar"])
+        self.assertEqual(self.G1.spec_of("rain_s2")["lidar"], "u_rain_s2")
+
+    def test_train_never_drops_both(self):
+        G1, seen = self.G1, []
+
+        class Mem:
+            spec = [G1.spec_of("clean")]
+
+            def target(self, k):
+                return np.zeros((4, 4), bool)
+
+        def build(cache, k, spec, fov, drop, inputs, t=None):
+            seen.append(drop)
+            return np.zeros((17, 4, 4), np.float32)
+
+        ds = G1.TrainSet(Mem(), {}, [("outdoor/x", 0, "clean")], np.zeros(800, int), None, 0, set())
+        with mock.patch.object(G1, "build_input", build), mock.patch.dict(G1.CFG["augment"], {"mix_p": 0.0}):
+            for j in range(800):
+                ds[j]
+        self.assertFalse([d for d in seen if {"camera", "lidar"} <= d])
+        self.assertTrue(any("lidar" in d for d in seen) and any("camera" in d for d in seen))
+        self.assertFalse([d for d in seen if "radar" in d])
+
+    def test_frame_memory_needs_no_radar_or_aux(self):
+        src = (REPO / "fusion/g1_protocol.py").read_text()
+        self.assertIn('if v is None:', src)
+        self.assertIn('INPUTS in AUX_BY_INPUTS', src)
+
+
+class EntropyOverlayTest(unittest.TestCase):
+    def test_a_row_not_computed_raises(self):
+        arr, done = np.arange(40, dtype=np.uint8).reshape(10, 4), np.zeros(10, bool)
+        done[[1, 3]] = True
+        a = DoneRows(arr, done, "here")
+        self.assertEqual(a.shape, (10, 4))
+        self.assertTrue(np.array_equal(a[1], arr[1]))
+        self.assertTrue(np.array_equal(a[np.array([1, 3])], arr[[1, 3]]))
+        with self.assertRaises(ValueError):
+            a[2]
+        with self.assertRaises(ValueError):
+            a[np.array([1, 2])]    # FrameMemory's bulk copy
+
+    def test_overlay_only_for_lidar_entropy(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            o = d / "ov/u_clean/outdoor/fifth"
+            o.mkdir(parents=True)
+            np.save(o / "entropy.npy", np.zeros((3, 256), np.uint8))
+            np.save(o / "done.npy", np.array([True, False, True]))
+            cache = d / "cache"
+            cache.mkdir()
+            c = object.__new__(TraceCache)
+            c.trace = "outdoor/fifth"
+            cam = d / "cam"
+            cam.mkdir()
+            np.save(cam / "entropy.npy", np.ones((3, 256), np.uint8))
+            with mock.patch.dict(os.environ, {"IQ1M_ENTROPY_OVERLAY": str(d / "ov")}):
+                a = c._aux_file(d, "lidar", "u_clean", "entropy")
+                self.assertIsInstance(a, DoneRows)
+                b = c._aux_file(cam, "camera", "tc_clean", "entropy")
+                self.assertNotIsInstance(b, DoneRows)
+                with self.assertRaises(ValueError):
+                    a[1]
+
+
+class CfarDegradeTest(unittest.TestCase):
+    def test_same_as_grt_path(self):
+        """degrade_frame with the double from radar.json = what bev.radar_degraded gives GRT with float32 from the dataloader."""
+        from augment.radar_degrade import RadarDegradation, degrade_frame, degradation_of
+        rng = np.random.default_rng(0)
+        iq = (rng.normal(size=(64, 3, 4, 256)) + 1j * rng.normal(size=(64, 3, 4, 256))).astype(np.complex64)
+        res, ts = 0.08737720774357578, 1712345678.123
+        for v in ("rain_s2", "snow_s3", "smoke_s4", "mud_s3"):
+            cond, lvl = v.rsplit("_s", 1)
+            ref = RadarDegradation(cond, int(lvl))(iq, float(np.asarray([res], np.float32)[0]), float(ts))
+            self.assertTrue(np.array_equal(degrade_frame(degradation_of(v), iq, res, ts), ref), v)
+            self.assertFalse(np.array_equal(ref, iq), v)
+        self.assertIsNone(degradation_of("clean"))
+        self.assertIsNone(degradation_of(None))
+
+    def test_options_reach_the_workers(self):
+        src = (REPO / "bev/cfar_to_bev.py").read_text()
+        self.assertIn('"--every", str(args.every), *(["--degrade", args.degrade]', src)
+
+    def test_formal_cache_is_refused(self):
+        src = (REPO / "bev/cfar_to_bev.py").read_text()
+        self.assertIn("--degrade / --every need --out outside the formal caches", src)
+
+
+class ReportTest(unittest.TestCase):
+    def test_tiers_are_the_protocols(self):
+        os.environ.setdefault("SCOREBOARD_PROFILE", "v3")
+        from scoreboard import v31_report as R
+        from scripts.protocol_v3_report import TIERS
+        self.assertEqual(R.TIERS["0 clean"], TIERS["0 clean"])
+        self.assertEqual(sorted(sum(R.TIERS.values(), [])), sorted(sum(TIERS.values(), [])))
+        self.assertEqual(sorted(sum(R.TIERS.values(), [])), sorted(D.SCEN))
+
+
+if __name__ == "__main__":
+    unittest.main()

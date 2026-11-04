@@ -41,6 +41,7 @@ DRIVERS = {
     "run_cosmos_q3": (["refs"], "refs: DONE", "self_calibrate.py"),
     "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
+    "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
 }
 
 
@@ -62,7 +63,7 @@ class DriverCase(unittest.TestCase):
             shutil.copy(f, self.repo / "scripts")
         self.calls = self.tmp / "calls.txt"
         self.calls.touch()
-        for env in ("grt", "pcdet", "openbox", "depth"):
+        for env in ("grt", "pcdet", "openbox", "depth", "cfar"):
             self._stub(self.root / "envs" / env / "bin/python", STUB_PYTHON)
         self._stub(self.tmp / "bin/nvidia-smi", STUB_NVIDIA_SMI)
         self._upstream_finished()

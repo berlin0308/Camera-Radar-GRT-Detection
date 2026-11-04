@@ -15,6 +15,7 @@ table results/sweep/<run>.md. Training holds the fold's frames in RAM (~17 GiB):
 """
 import argparse
 import json
+import os
 import sys
 import time
 import multiprocessing as mp
@@ -32,8 +33,9 @@ from torch.utils.data import DataLoader, Dataset  # noqa: E402
 
 from eval.fscore_eval import ChamferF  # noqa: E402
 from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (training objective)
-from fusion.dataset import (MODALITIES, N_INPUTS, SENSOR_CHANNELS, FusionEvalSet, Item, TraceCache,  # noqa: E402
+from fusion.dataset import (AUX_BY_INPUTS, ENTROPY_CHANNELS, MODALITIES, N_INPUTS, SENSOR_CHANNELS, FusionEvalSet, Item, TraceCache,  # noqa: E402
                             build_input, fov_columns, mix_azimuth, to_uint8)
+from fusion.dev_split import atomic_json, write_run_config  # noqa: E402
 from fusion.model import build  # noqa: E402
 from fusion.token_adapter import FOVM, RES  # noqa: E402
 from fusion.token_adapter_scale import FOLDS, MIX, fold_items, scenario_sampler  # noqa: E402
@@ -47,11 +49,24 @@ GRID = np.arange(-8.0, 3.01, 0.5)
 FOLDS_TEST = FOLDS["locations"]
 TAU_M = 0.5
 GRT_LIDAR = ("clean", "night_s2", "night_s3", "mud_s2", "mud_s3")  # scenarios whose u_ LiDAR GRT's traces have
+WIDE_GRID = np.arange(-9.5, 6.01, 0.5)   # protocol v3.1: R1 of a head with no radar anchor, if the count falls off GRID
+MAX_COUNT_OFF = 0.5                      # protocol v3.1: such a head's matched count may be off the target by this share, else R1 is not available
+
+
+class AnchorEdge(AssertionError):
+    """R1's cell count falls on the edge of the threshold grid."""
+
+
+def use_recipe(path) -> None:
+    """Another recipe in place of g1r_v1.yaml (protocol v3.1 baselines). Once, before anything reads CFG or INPUTS."""
+    global CFG, INPUTS
+    CFG = yaml.safe_load(open(path))
+    INPUTS = CFG["inputs"]
 
 
 def spec_of(scen: str) -> dict:
     base = "clean" if scen == "clean" or scen.startswith("night") else scen
-    return {"radar": base, "lidar": "u_" + base, "camera": "tc_" + scen}
+    return {"radar": None if CFG.get("no_radar") else base, "lidar": "u_" + base, "camera": "tc_" + scen}
 
 
 class FrameMemory:
@@ -76,6 +91,8 @@ class FrameMemory:
             self.gt[ks], self.times[ks] = c.gt[rows], c.lidar_ts[rows]
             for m in MODALITIES:
                 v = spec_of(s)[m]
+                if v is None:      # a head with no radar: never read
+                    continue
                 kind, arr = c._array(m, v)
                 if m not in self.main:
                     self.kind[m] = kind
@@ -83,7 +100,7 @@ class FrameMemory:
                 assert self.kind[m] == kind, (m, v, kind)
                 self.main[m][ks] = arr[rows]
                 self.valids[m][ks] = [c.valid(m, v, int(r)) for r in rows]
-                if m != "radar":
+                if m != "radar" and INPUTS in AUX_BY_INPUTS:
                     src = c._aux_arrays(m, v, INPUTS)
                     if m not in self.auxs:
                         self.auxs[m] = [np.empty((n,) + a.shape[1:], np.uint8) for a in src]
@@ -134,6 +151,8 @@ class TrainSet(Dataset):
         drop = {m for m, p in CFG["modality_dropout"].items() if rng.random() < p}
         if all(m in drop for m in MODALITIES):
             drop.discard("radar")  # never remove every sensor
+        if spec["radar"] is None and {"camera", "lidar"} <= drop:
+            drop.discard(str(rng.choice(["camera", "lidar"])))  # the same rule for a head with no radar: one comes back at random
         drop = frozenset(drop)
         x = build_input(self.mem, k, spec, self.fov, drop, INPUTS)
         if rng.random() < CFG["augment"]["mix_p"]:
@@ -166,8 +185,9 @@ class ValSet(Dataset):
 def drop_channels(x: torch.Tensor, drop) -> torch.Tensor:
     """= build_input(..., drop): a dropped sensor's map, availability channels and present flag are 0."""
     x = x.clone()
+    channels = ENTROPY_CHANNELS if x.shape[1] == N_INPUTS["entropy"] else SENSOR_CHANNELS
     for m in drop:
-        x[:, [c for c in SENSOR_CHANNELS[m] if c < x.shape[1]] + [3 + MODALITIES.index(m)]] = 0
+        x[:, [c for c in channels[m] if c < x.shape[1]] + [3 + MODALITIES.index(m)]] = 0
     return x
 
 
@@ -215,7 +235,9 @@ def train(model, caches, train_items, val_items, fov, seed, steps, run_dir, dev,
             log.flush()
             if val < best:
                 best, bad = val, 0
-                torch.save(model.state_dict(), run_dir / "best.pt")
+                tmp = run_dir / f".best.{os.getpid()}.tmp"
+                torch.save(model.state_dict(), tmp)
+                os.replace(tmp, run_dir / "best.pt")
             else:
                 bad += 1
             if bad >= tc["patience"]:
@@ -226,22 +248,44 @@ def train(model, caches, train_items, val_items, fov, seed, steps, run_dir, dev,
 
 
 @torch.no_grad()
-def anchor(model, caches, val, fov, dev) -> float:
+def anchor(model, caches, val, fov, dev, grid=None) -> float:
     """R1: camera and LiDAR absent, the FOV cell count over the validation frames = GRT radar's (prob >= 3)."""
+    grid = GRID if grid is None else grid
     fovt = torch.from_numpy(FOVM).to(dev)[None, :, None]
-    cnt = np.zeros(len(GRID))
+    cnt = np.zeros(len(grid))
     spec = {"radar": "clean", "lidar": None, "camera": None}
     for x, _, _ in DataLoader(ValSet(caches, val, fov, spec), batch_size=32, num_workers=CFG["train"]["workers"]):
         with torch.autocast("cuda", dtype=torch.bfloat16):
             lg = model(gpu_input(x, dev)).float().masked_fill(~fovt, -1e9)
-        cnt += np.array([(lg > th).sum().item() for th in GRID])
+        cnt += np.array([(lg > th).sum().item() for th in grid])
     target = 0
     for t in sorted({v[0] for v in val}):
         p = np.load(CACHE / "radar_bev/clean" / t / "prob.npy", mmap_mode="r")
         target += sum(int((np.asarray(p[r])[FOVM] >= 3).sum()) for tt, r, _ in val if tt == t)
     i = int(np.argmin(np.abs(cnt - target)))
-    assert 0 < i < len(GRID) - 1, f"anchor at the grid edge: {GRID[i]}"
-    return float(GRID[i]), {"radar_cells": int(target), "cells": dict(zip(GRID.round(1).tolist(), cnt.astype(int).tolist()))}
+    if not 0 < i < len(grid) - 1:
+        raise AnchorEdge(f"anchor at the grid edge: {grid[i]}")
+    return float(grid[i]), {"radar_cells": int(target), "cells": dict(zip(grid.round(1).tolist(), cnt.astype(int).tolist())), "count_ratio": float(cnt[i] / max(target, 1))}
+
+
+def fit_threshold(model, caches, val, fov, dev) -> dict:
+    """R1 of protocol v3.1. The gated head (radar-anchored) asserts as protocol v3. A head with no radar anchor may use WIDE_GRID; if the count still falls off,
+    or misses by more than MAX_COUNT_OFF, R1 is not available for that run and its other operating points stand (docs/designs/baselines-clean-split.md)."""
+    rule = "R1 anchor (camera and LiDAR absent)"
+    if CFG["model"].get("type") == "gated":
+        thr, info = anchor(model, caches, val, fov, dev)
+        return {"chosen": thr, "rule": rule, "protocol": "v3.1", **info}
+    try:
+        thr, info = anchor(model, caches, val, fov, dev)
+    except AnchorEdge:
+        try:
+            thr, info = anchor(model, caches, val, fov, dev, WIDE_GRID)
+            rule += ", wide grid"
+        except AnchorEdge as e:
+            return {"chosen": None, "rule": rule, "protocol": "v3.1", "reason": str(e)}
+    if abs(info["count_ratio"] - 1) > MAX_COUNT_OFF:
+        return {"chosen": None, "rule": rule, "protocol": "v3.1", "reason": f"count ratio {info['count_ratio']:.2f} at {thr}", **info}
+    return {"chosen": thr, "rule": rule, "protocol": "v3.1", **info}
 
 
 def mode_key(spec: dict, drop) -> tuple:
@@ -329,14 +373,22 @@ def main() -> None:
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--smoke", action="store_true")
-    ap.add_argument("--stage", choices=["all", "train", "eval", "ci"], default="all",
-                    help="train holds ~17 GiB RAM; eval does not; ci = paired block bootstrap vs T2 of the same seed")
+    ap.add_argument("--stage", choices=["all", "train", "eval", "ci", "fit"], default="all",
+                    help="train holds ~17 GiB RAM; eval does not; ci = paired block bootstrap vs T2 of the same seed; fit = train and R1, then stop (protocol v3.1)")
+    ap.add_argument("--run-root", required=True, help="where runs live")
+    ap.add_argument("--name", help="run name under --run-root; default g1r_<fold>_s<seed>")
+    ap.add_argument("--recipe", help="config in place of configs/fusion/g1r_v1.yaml")
+    ap.add_argument("--workers", type=int, help="training loader workers (at least 1). Batches do not depend on it: samples are seeded by (seed, position)")
     args = ap.parse_args()
+    if args.recipe:
+        use_recipe(args.recipe)
+    if args.workers:
+        CFG["train"]["workers"] = args.workers
     short = {"fifth": "fifth", "shadyside.central": "central", "ptbreeze": "ptbreeze"}[args.fold]
-    run = "g1r_smoke" if args.smoke else f"g1r_{short}_s{args.seed}"
+    run = (args.name or f"g1r_{short}_s{args.seed}") + ("_smoke" if args.smoke else "")
     if args.stage == "ci":
         return ci(args.fold, short, args.seed, run)
-    run_dir = DATA / "results/fusion" / run
+    run_dir = Path(args.run_root) / run
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(args.seed)
     dev = args.device
@@ -358,7 +410,9 @@ def main() -> None:
     model.gate_weight = float(CFG["model"].get("gate_weight", 0.0))
     model.gate_tau = float(CFG["model"].get("gate_tau", 0.5))
     model.gate_pos = float(CFG["model"].get("gate_pos", 9.0))
-    print(f"{run}: train {len(train_items)}, val {len(val)}, test {test}, steps {steps}", flush=True)
+    print(f"{run}: train {len(train_items)}, val {len(val)}, test {test}, steps {steps}, recipe {args.recipe or 'g1r_v1'}", flush=True)
+    recipe = args.recipe or REPO / "configs/fusion/g1r_v1.yaml"
+    write_run_config(run_dir, train_items, val, test, recipe=recipe, fold=args.fold, seed=args.seed, steps=steps)
     if not (run_dir / "trained.ok").exists():
         if args.stage == "eval":
             sys.exit(f"{run}: not trained yet")
@@ -367,10 +421,17 @@ def main() -> None:
         return
     model.load_state_dict(torch.load(run_dir / "best.pt", map_location=dev))
     model.eval()
+    if args.stage == "fit":
+        extra = {"entropy_ref": model.ref.tolist()} if hasattr(model, "ref") else {}
+        write_run_config(run_dir, train_items, val, test, recipe=recipe, fold=args.fold, seed=args.seed, steps=steps, **extra)
+        if not CFG.get("no_radar"):      # a head with no radar has no R1
+            atomic_json(run_dir / "threshold.json", fit_threshold(model, caches, val, fov, dev))
+        print("DONE", run, flush=True)
+        return
     thr_f = run_dir / "threshold.json"
     if not thr_f.exists():
         thr, info = anchor(model, caches, val, fov, dev)
-        json.dump({"chosen": thr, "rule": "R1 anchor (camera and LiDAR absent)", **info}, open(thr_f, "w"), indent=1)
+        atomic_json(thr_f, {"chosen": thr, "rule": "R1 anchor (camera and LiDAR absent)", **info})
     thr = json.load(open(thr_f))["chosen"]
     print(f"threshold (R1 anchor) {thr}", flush=True)
     res = score(model, caches, test, fov, thr, run, dev, 64 if args.smoke else None)
