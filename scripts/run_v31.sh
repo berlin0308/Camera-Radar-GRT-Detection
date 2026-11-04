@@ -137,7 +137,7 @@ case "$chain" in
   rcfar)
     for t in outdoor/fifth outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out; do
       for v in clean rain_s1 rain_s2 rain_s3 rain_s4 snow_s1 snow_s2 snow_s3 snow_s4 smoke_s1 smoke_s2 smoke_s3 smoke_s4 mud_s1 mud_s2 mud_s3 mud_s4; do
-        $CFAR bev/cfar_to_bev.py --az-sign -1 --jobs 16 --every 4 --degrade "$v" --out "$R/cache/rcfar/$v" --traces "$t" </dev/null
+        $CFAR bev/cfar_to_bev.py --az-sign -1 --jobs 8 --every 4 --degrade "$v" --out "$R/cache/rcfar/$v" --traces "$t" </dev/null
       done
     done
     $PY -m scoreboard.v31 rcfar_check </dev/null
