@@ -10,18 +10,10 @@ import numpy as np
 
 from augment.lidar_corrupt import sector_mask
 from scoreboard import store
-from scoreboard.defs import DATA, FOLDS, FOVM, ROOT, SCEN, dev_only, unpack
+from scoreboard.defs import DATA, FOLDS, FOVM, ROOT, SCEN, SENSOR_OF, dev_only, single_key, unpack
 from scoreboard.metrics import COLUMNS, frame_record
 
-KEY = {"R": "radar", "C": "camera", "L": "lidar"}
 SUB = {"R": "radar_bev", "C": "camera_bev", "L": "lidar_bev"}
-
-
-def single_key(sensor: str, row: str) -> str:
-    spec = SCEN[row]
-    k = KEY[sensor]
-    mix = (spec.get("mix") or {}).get(k)
-    return f"{spec[k]}" + (f"__mix-{mix}-{spec['mix']['sector_deg']}" if mix else "")
 
 
 def _single(args) -> str:
@@ -35,7 +27,7 @@ def _single(args) -> str:
     gt = np.load(DATA / "cache/lidar_bev/clean" / trace / "occ.npy", mmap_mode="r")
     ts = np.load(DATA / "cache/lidar_bev/clean" / trace / "ts.npy")
     lts = np.load(DATA / "cache/lidar_bev/clean" / trace / "lidar_ts.npy")
-    k, sub = KEY[sensor], SUB[sensor]
+    k, sub = SENSOR_OF[sensor], SUB[sensor]
     v, mix = spec[k], (spec.get("mix") or {}).get(k)
     arr = None if v == "full_dropout" else np.load(DATA / "cache" / sub / v / trace / ("prob.npy" if sensor == "R" else "occ.npy"), mmap_mode="r")
     arr2 = None if mix is None else np.load(DATA / "cache" / sub / mix / trace / "occ.npy", mmap_mode="r")
@@ -65,7 +57,7 @@ def singles(jobs: int) -> None:
     for fold, traces in FOLDS.items():
         for trace in traces:
             for row in SCEN:
-                for s in KEY:
+                for s in SENSOR_OF:
                     key = single_key(s, row)
                     if (s, trace, key) in seen:
                         continue

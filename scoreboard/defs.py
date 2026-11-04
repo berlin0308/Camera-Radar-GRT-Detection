@@ -84,6 +84,17 @@ def input_key(row: str, mode: str) -> str:
     return "__".join(parts)
 
 
+SENSOR_OF = {"R": "radar", "C": "camera", "L": "lidar"}
+
+
+def single_key(sensor: str, row: str) -> str:
+    """What a single sensor's map depends on: its variant and the part of a sector mix that touches it."""
+    spec = SCEN[row]
+    k = SENSOR_OF[sensor]
+    mix = (spec.get("mix") or {}).get(k)
+    return f"{spec[k]}" + (f"__mix-{mix}-{spec['mix']['sector_deg']}" if mix else "")
+
+
 def stored_columns() -> dict:
     """(method, mode) -> rows stored in the logit store on test frames (design: Methods and rows)."""
     every = list(SCEN)

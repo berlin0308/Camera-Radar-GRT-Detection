@@ -39,6 +39,7 @@ DRIVERS = {
     "run_t2lu_scale": (["A"], "CHAIN A EXIT", "token_adapter_lidar_scale.py --summary"),
     "run_c_fifth": ([], "ALL DONE", "chamfer_eval.py"),
     "run_cosmos_q3": (["refs"], "refs: DONE", "self_calibrate.py"),
+    "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
 }
 
 
