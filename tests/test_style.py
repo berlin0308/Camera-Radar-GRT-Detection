@@ -1,0 +1,96 @@
+"""The design tokens exist, named colours do not drift, and the palette keeps the properties it was picked for (docs/design-system.md)."""
+import re
+import unittest
+
+from eval import style as S
+
+# A change here is a deliberate edit of the design system: update docs/design-system.md and the Notion record with it.
+PINNED_SENSORS = {"R": "#F0505A", "C": "#1D68FF", "L": "#009E81", "R+C": "#8B4DC3", "C+L": "#5996D6", "R+C+L": "#A84168"}
+PINNED_INK = {"light": "#111111", "dark": "#F4F3EE"}
+PINNED_FP = {"light": "#E8590C", "dark": "#FF8A3D"}
+PINNED_FP_TEXT = {"light": "#C2410C", "dark": "#FF8A3D"}
+HEX = re.compile(r"^#[0-9A-F]{6}$")
+MODES = ("light", "dark")
+
+
+class TokenTest(unittest.TestCase):
+    def test_sensor_colours_do_not_drift(self):
+        self.assertEqual(S.SENSORS, PINNED_SENSORS)
+
+    def test_gt_is_black_on_light_and_white_on_dark(self):
+        self.assertEqual(S.INK, PINNED_INK)
+
+    def test_error_orange_does_not_drift(self):
+        self.assertEqual(S.FP, PINNED_FP)
+        self.assertEqual(S.BAD, S.FP)
+        self.assertEqual(S.FP_TEXT, PINNED_FP_TEXT)
+        self.assertGreaterEqual(S.contrast(S.FP_TEXT["light"], "#FFFFFF"), 4.5)   # text-safe on white
+        self.assertGreaterEqual(S.contrast(S.FP_TEXT["dark"], S.SURFACE["dark"]), 4.5)
+
+    def test_every_token_is_a_hex_colour_in_both_modes(self):
+        for m in MODES:
+            flat = [S.SURFACE[m], S.INK[m], S.MUTED[m], S.GRID[m], S.TP[m], S.FP[m], S.GOOD[m], S.UNRESOLVED[m], *S.SEVERITY[m], *S.CONDITION[m].values()]
+            for c in flat:
+                self.assertRegex(c, HEX, (m, c))
+        for c in S.SENSORS.values():
+            self.assertRegex(c, HEX)
+
+    def test_roles_are_complete(self):
+        self.assertEqual(tuple(S.SENSORS), S.ORDER)
+        self.assertEqual(set(S.RECIPE), {"R+C", "C+L", "R+C+L"})
+        for m in MODES:
+            self.assertEqual(len(S.SEVERITY[m]), 4)
+            self.assertEqual(set(S.CONDITION[m]), {"clean", "night", "rain", "snow", "smoke", "mud"})
+        self.assertEqual(set(S.CONDITION_MARKER), set(S.CONDITION["light"]))
+        self.assertEqual(set(S.GATE_STATE), {"pass", "below", "unresolved", "reference"})
+        for name in ("CAPRA (R+C)", "CAPRA (R+C+L)", "GRLF (R+C)", "GRLF (R+C+L)", "GRT", "CFAR", "fixed map", "U-Net", "reliability", "entropy-steered"):
+            self.assertIn(name, S.METHODS)
+
+    def test_aliases_and_line_kwargs(self):
+        self.assertEqual(S.canon("C+L+R"), "R+C+L")
+        self.assertEqual(S.canon("L+R"), "R+L")
+        self.assertEqual(S.sensor_color("C+R"), S.SENSORS["R+C"])
+        ours, base = S.line_kwargs("CAPRA (R+C)", "light"), S.line_kwargs("GRLF (R+C)", "light")
+        self.assertEqual(ours["color"], base["color"])          # same sensors, same hue
+        self.assertGreater(ours["lw"], 2 * base["lw"] - 0.5)    # ours is heavier, and filled
+        self.assertEqual(ours["mfc"], ours["color"])
+        self.assertEqual(base["mfc"], S.SURFACE["light"])
+        self.assertEqual(S.line_kwargs("fixed map", "dark")["color"], S.MUTED["dark"])   # no sensor, no colour
+
+    def test_ours_stands_out_and_baselines_recede(self):
+        lw = {k: v["lw"] for k, v in S.METHODS.items()}
+        for k, v in S.METHODS.items():
+            if v["role"] == "ours":
+                self.assertTrue(all(lw[k] > lw[o] for o, w in S.METHODS.items() if w["role"] != "ours"), k)
+
+
+class PaletteTest(unittest.TestCase):
+    """The properties it was validated for, with the dataviz validator's thresholds (all pairs, Machado 2009, OKLab x 100)."""
+
+    def test_marks_are_readable_on_both_backgrounds(self):
+        for m in MODES:
+            for k, c in S.SENSORS.items():
+                self.assertGreaterEqual(S.contrast(c, S.SURFACE[m]), 3.0, (m, k))
+
+    def test_gt_ink_is_readable_on_its_background(self):
+        for m in MODES:
+            self.assertGreaterEqual(S.contrast(S.INK[m], S.SURFACE[m]), 12)
+        self.assertLess(S.contrast(S.INK["light"], S.SURFACE["dark"]), 1.5)   # why black GT flips on a dark background
+
+    def test_every_pair_is_distinct_with_normal_vision_and_cvd(self):
+        self.assertGreaterEqual(S.worst_pair(S.SENSORS, "normal")[0], 15.0)
+        self.assertGreaterEqual(S.worst_pair(S.SENSORS, "protan")[0], 8.0)
+        self.assertGreaterEqual(S.worst_pair(S.SENSORS, "deutan")[0], 8.0)
+
+    def test_error_orange_is_distinct_from_radar_red_with_normal_vision(self):
+        for m in MODES:
+            self.assertGreaterEqual(S.delta_e(S.FP[m], S.SENSORS["R"]), 7.0, m)
+
+    def test_severity_is_monotone_in_lightness(self):
+        for m in MODES:
+            y = [S.contrast(c, "#000000") for c in S.SEVERITY[m]]
+            self.assertEqual(y, sorted(y) if m == "dark" else sorted(y, reverse=True))
+
+
+if __name__ == "__main__":
+    unittest.main()
