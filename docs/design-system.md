@@ -13,7 +13,7 @@ Decided 2026-11-05 with Po-Lin (his choices are marked **[Po-Lin]**; defaults I 
 | One palette for light and dark | Sensor and method colours are identical on every background. Only ink, neutrals and the error orange flip | **[Po-Lin]** agreed |
 | R+C purple | Red + blue = purple, acceptable | **[Po-Lin]** |
 | R+C+L | Wine `#A84168` (all three, still warm). Alternatives he saw: gold-brown, steel blue, purple line with LiDAR-green casing. Not yet confirmed | **[default]** |
-| Mix encoding | Solid hue everywhere; legends, bars and large areas show the recipe as stripes (`mix_patch`). Braided lines and dither were drawn and rejected for now | **[default]**; he asked for alternatives to plain blending and has not chosen |
+| Mix encoding | Solid hue everywhere; legends, bars and large areas show the recipe as stripes (`mix_patches`). Braided lines and dither were drawn and rejected for now | **[default]**; he asked for alternatives to plain blending and has not chosen |
 | Ours stands out, baselines recede | Ours = CAPRA | from the brief |
 | Never colour alone | Every identity colour has a second encoding: marker, line style, weight, glyph or label | from the brief |
 
@@ -71,7 +71,7 @@ L and R+C+L are near-oracle where LiDAR is intact: GRLF (R+C+L) copies the GT's 
 |---|---|
 | Show the sensors' recipe as stripes in a legend: red/blue for R+C | Use a gradient for "mixed": it reads as a value scale |
 | Direct-label the lines that matter (CAPRA, the best baseline) | Rely on the colour legend alone |
-| Put GT on top, black | Draw GT in a sensor colour or under the prediction |
+| Put GT on top, black, drawn smaller than the prediction cell so an exact match still shows its colour | Draw GT in a sensor colour or under the prediction, or at full size over a prediction that equals it (the cell looks missing) |
 | Keep one background per figure and render GT as ink | Put black GT on the dark surface |
 | Use FP orange for errors, and ✓ × ? glyphs for states | Use red for "bad" |
 | Draw baselines grey and dotted | Give every baseline its own bright hue |
@@ -81,20 +81,21 @@ L and R+C+L are near-oracle where LiDAR is intact: GRLF (R+C+L) copies the GT's 
 
 - Log y-axis for Chamfer across S1–S4 when values span a decade; otherwise linear from 0.
 - Table figures: bold the row that is ours; never colour a whole row by a sensor.
-- Figure carries its own background and size (`FIGSIZE`); text 10 pt minimum at final size.
+- Figure carries its own background and size: 13 × 5.6 in for a full slide, 6.4 × 4.6 in for half a slide, 7 × 5 in for a poster column, 13 × 2.9 in for a row of BEV maps; text 10 pt minimum at final size.
 - Title says what is plotted; caption says the frame, fold, seed and the PROPOSED / exploratory status. Hahner rows keep their rule 11 label.
 
 ## Using it
 
 ```python
-from eval.style import apply, line_kwargs, sensor_color, ink, mix_patch, SURFACE
+from eval.style import apply, line_kwargs, sensor_color, ink, mix_patches, SURFACE
 apply("light")                                    # or "dark"
 ax.plot(x, y, **line_kwargs("CAPRA (R+C)", "light"))
 ax.scatter(gx, gy, c=ink("light"), zorder=3)      # GT on top
-ax.add_patch(Rectangle((0, 0), 1, 1, **mix_patch("R+C", "light")))   # recipe stripes
+for kw in mix_patches("R+C+L", "light"):          # recipe stripes: radar fill, camera stripes, LiDAR stripes
+    ax.add_patch(Rectangle((0, 0), 1, 1, **kw))
 ```
 
-Adopted so far (colours only, numbers unchanged): `eval/make_tables.py`, `eval/weights_figure.py` (the RGB weight maps stay literal red/green/blue channels), `scoreboard/sheets.py` (`--out` writes to a copy; the formal store is not touched). Everything else keeps its old colours until it is next edited.
+Adopted so far (colours only, numbers unchanged): `eval/make_tables.py`, `eval/weights_figure.py` (the RGB weight maps stay literal red/green/blue channels), `scoreboard/sheets.py` (`--out` writes to a copy; the formal store is not touched, and its 93 existing sheets keep the old blue/orange colours because an existing PNG is never overwritten, so a sheet generated later looks different). Everything else keeps its old colours until it is next edited.
 
 ## Validation
 

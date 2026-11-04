@@ -18,8 +18,8 @@ from scoreboard.store import LogitReader
 
 FRAMES = 6
 SEED = 0
-PANEL_COLOUR = {"fixed_cd": None, "R (prob >= 3)": "R", "GRLF R+C": "R+C", "CAPRA R+C": "R+C", "GRLF R+C+L": "R+C+L", "CAPRA R+C+L": "R+C+L", "CAPRA R+C F-max": "R+C"}  # sensors a panel uses; no sensor, no colour
-PANELS = [("GT", None, None), ("fixed_cd", None, None), ("R (prob >= 3)", "R", None), ("GRLF R+C", "ralf", "CR"), ("CAPRA R+C", "raa_rc", "CR"), ("GRLF R+C+L", "ralf", "CLR"), ("CAPRA R+C+L", "raa_rcl", "CLR"), ("CAPRA R+C F-max", "raa_rc", "CR")]
+# (label, method, mode, sensors the panel uses: None = no sensor, drawn muted)
+PANELS = [("GT", None, None, None), ("fixed_cd", None, None, None), ("R (prob >= 3)", "R", None, "R"), ("GRLF R+C", "ralf", "CR", "R+C"), ("CAPRA R+C", "raa_rc", "CR", "R+C"), ("GRLF R+C+L", "ralf", "CLR", "R+C+L"), ("CAPRA R+C+L", "raa_rcl", "CLR", "R+C+L"), ("CAPRA R+C F-max", "raa_rc", "CR", "R+C")]
 
 
 def sheet(args) -> str:
@@ -40,7 +40,7 @@ def sheet(args) -> str:
     t2 = t.replace("/", "_")
     gt = np.load(DATA / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")
     readers = {}
-    for lab, m, mode in PANELS:
+    for lab, m, mode, _ in PANELS:
         if m and m != "R":
             readers[lab] = LogitReader(ROOT / "logits/test" / fold / f"s{SEED}" / f"{m}_{mode}" / input_key(row, mode) / t2)
     r0 = next(iter(readers.values()))
@@ -50,7 +50,7 @@ def sheet(args) -> str:
     for a, i in zip(axes, idx):
         rw = int(r0.rows[i])
         g = unpack(gt[rw]) & to_full(np.ones((len(FOV_COLS), N_RNG), bool))
-        for ax, (lab, m, mode) in zip(a, PANELS):
+        for ax, (lab, m, mode, sensors) in zip(a, PANELS):
             if lab == "GT":
                 p = g
             elif lab == "fixed_cd":
@@ -64,9 +64,8 @@ def sheet(args) -> str:
             x, _ = points(p)
             gx, _ = points(g)
             if lab != "GT":
-                key = PANEL_COLOUR[lab]
-                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.4, c=SENSORS[key] if key else MUTED["light"], linewidths=0)
-            ax.scatter(gx[:, 1] * 0.0874, gx[:, 0] * 0.0874, s=0.4, c=ink("light"), linewidths=0, zorder=3)   # GT on top, black
+                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.8, c=SENSORS[sensors] if sensors else MUTED["light"], linewidths=0)
+            ax.scatter(gx[:, 1] * 0.0874, gx[:, 0] * 0.0874, s=0.2 if lab != "GT" else 0.4, c=ink("light"), linewidths=0, zorder=3)   # GT on top, black; smaller than the prediction cell so an exact match still shows its colour
             rec = frame_record(p, g)
             ax.set_title(f"{lab}\nCD {rec[COL['chamfer_m']]:.2f} F {rec[COL['f05']]:.2f}" if lab != "GT" else f"GT row {rw}", fontsize=7)
             ax.set_xlim(-20, 20), ax.set_ylim(-1, 22.4), ax.set_aspect("equal"), ax.set_xticks([]), ax.set_yticks([])
@@ -87,9 +86,9 @@ def sheet(args) -> str:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jobs", type=int, default=12)
-    ap.add_argument("--out", default=str(ROOT / "sheets"), help="folder for the PNGs; the default is the formal store")
-    ap.add_argument("--folds", nargs="*", default=list(FOLDS))
-    ap.add_argument("--rows", nargs="*", default=list(SCEN))
+    ap.add_argument("--out", default=str(ROOT / "sheets"), help="folder for the PNGs; the default is the formal store, where an existing PNG is never overwritten (so old sheets keep the old colours)")
+    ap.add_argument("--folds", nargs="*", choices=list(FOLDS), default=list(FOLDS))
+    ap.add_argument("--rows", nargs="*", choices=list(SCEN), default=list(SCEN))
     a = ap.parse_args()
     op = json.load(open(ROOT / "opoints.json"))
     with mp.get_context("spawn").Pool(a.jobs) as pool:

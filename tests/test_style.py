@@ -52,7 +52,7 @@ class TokenTest(unittest.TestCase):
         self.assertEqual(S.sensor_color("C+R"), S.SENSORS["R+C"])
         ours, base = S.line_kwargs("CAPRA (R+C)", "light"), S.line_kwargs("GRLF (R+C)", "light")
         self.assertEqual(ours["color"], base["color"])          # same sensors, same hue
-        self.assertGreater(ours["lw"], 2 * base["lw"] - 0.5)    # ours is heavier, and filled
+        self.assertGreaterEqual(ours["lw"], 2 * base["lw"])     # ours is at least twice as heavy, and filled
         self.assertEqual(ours["mfc"], ours["color"])
         self.assertEqual(base["mfc"], S.SURFACE["light"])
         self.assertEqual(S.line_kwargs("fixed map", "dark")["color"], S.MUTED["dark"])   # no sensor, no colour
@@ -62,6 +62,30 @@ class TokenTest(unittest.TestCase):
         for k, v in S.METHODS.items():
             if v["role"] == "ours":
                 self.assertTrue(all(lw[k] > lw[o] for o, w in S.METHODS.items() if w["role"] != "ours"), k)
+
+
+class MixTest(unittest.TestCase):
+    def test_recipe_stripes_carry_one_colour_per_sensor(self):
+        for mix, sensors in S.RECIPE.items():
+            layers = S.mix_patches(mix, "light")
+            colours = {layers[0]["facecolor"], *[p["edgecolor"] for p in layers]}
+            self.assertEqual(colours, {S.SENSORS[k] for k in sensors}, mix)
+
+    def test_single_sensor_is_solid(self):
+        self.assertEqual(S.mix_patches("R", "dark"), [dict(facecolor=S.SENSORS["R"], edgecolor="none")])
+
+    def test_mix_without_token_says_so(self):
+        with self.assertRaises(KeyError) as cm:
+            S.sensor_color("L+R")
+        self.assertIn("no colour token", str(cm.exception))
+
+    def test_apply_changes_colours_only(self):
+        import matplotlib as mpl
+        before = {k: mpl.rcParams[k] for k in ("font.size", "savefig.dpi", "hatch.linewidth", "axes.titleweight")}
+        with mpl.rc_context():
+            S.apply("dark")
+            self.assertEqual(mpl.rcParams["figure.facecolor"], S.SURFACE["dark"])
+            self.assertEqual({k: mpl.rcParams[k] for k in before}, before)
 
 
 class PaletteTest(unittest.TestCase):

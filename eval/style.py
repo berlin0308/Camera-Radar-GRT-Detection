@@ -22,7 +22,7 @@ SENSORS = {
 }
 ORDER = ("R", "C", "L", "R+C", "C+L", "R+C+L")
 SENSOR_NAME = {"R": "radar", "C": "camera", "L": "LiDAR", "R+C": "radar + camera", "C+L": "camera + LiDAR", "R+C+L": "radar + camera + LiDAR"}
-# the recipe of a mix, for stripes in legends and large areas (see mix_patch)
+# the recipe of a mix, for stripes in legends and large areas (see mix_patches)
 RECIPE = {"R+C": ("R", "C"), "C+L": ("C", "L"), "R+C+L": ("R", "C", "L")}
 
 # -- per background --------------------------------------------------------------------------------------------------
@@ -62,13 +62,8 @@ METHODS = {
     "entropy-steered": dict(sensors=None, role="faint", lw=1.0, ls=":", marker="8", filled=False),
 }
 SINGLE = {"R": dict(marker="o"), "C": dict(marker="s"), "L": dict(marker="^")}   # a sensor alone: sensor colour, thin solid, hollow
+HATCH_WIDTH = 2.0   # pt, recipe stripes
 REFERENCE = dict(alpha=0.45, ls=":")   # rule 1: L and R+C+L where LiDAR is intact are references (GT-coupled), never the headline
-
-# -- sizes, in inches for matplotlib and in px for slides and video ----------------------------------------------------
-FIGSIZE = {"slide_full": (13.0, 5.6), "slide_half": (6.4, 4.6), "poster_col": (7.0, 5.0), "bev_row": (13.0, 2.9), "bev_cell": (2.1, 2.0)}
-TYPE_PX = {"title": 60, "heading": 44, "body": 30, "caption": 24, "footer": 24}   # on a 1920 x 1080 canvas; nothing under 24
-VIDEO_SAFE = {"title_safe": 0.90, "action_safe": 0.93, "caption_min_px": 36, "chroma_note": "H.264 subsamples chroma: no 1-2 px coloured detail"}
-
 
 def canon(key: str) -> str:
     """'C+R' -> 'R+C', 'C+L+R' -> 'R+C+L': sensors in the order R, C, L."""
@@ -77,7 +72,10 @@ def canon(key: str) -> str:
 
 
 def sensor_color(key: str) -> str:
-    return SENSORS[canon(key)]
+    k = canon(key)
+    if k not in SENSORS:
+        raise KeyError(f"no colour token for {key!r} (sensors R, C, L; mixes R+C, C+L, R+C+L): draw it muted and say so in the caption")
+    return SENSORS[k]
 
 
 def ink(mode: str) -> str:
@@ -97,18 +95,22 @@ def line_kwargs(name: str, mode: str) -> dict:
     return d
 
 
-def mix_patch(key: str, mode: str) -> dict:
-    """Patch keywords for a legend swatch or a large bar: recipe stripes for a mix, solid for a single sensor.
-    Two-colour recipes use facecolor + edgecolor hatch; the third colour of R+C+L is laid over with a second hatch by the caller if wanted."""
+def mix_patches(key: str, mode: str) -> list:
+    """Patch keyword dicts to lay over the same rectangle, in order: recipe stripes for a mix (one colour per sensor), a solid fill for a single sensor.
+    R+C: radar fill + camera stripes. R+C+L: radar fill + camera stripes one way + LiDAR stripes the other way.
+    Use for legends, bars and large areas; lines and small cells stay solid (sensor_color)."""
     k = canon(key)
-    if k in RECIPE:
-        a, b = RECIPE[k][0], RECIPE[k][1]
-        return dict(facecolor=SENSORS[a], edgecolor=SENSORS[b], hatch="///", linewidth=0)
-    return dict(facecolor=SENSORS[k], edgecolor="none")
+    if k not in RECIPE:
+        return [dict(facecolor=sensor_color(k), edgecolor="none")]
+    first, *rest = RECIPE[k]
+    out = [dict(facecolor=SENSORS[first], edgecolor=SENSORS[rest[0]], hatch="///", linewidth=0, hatch_linewidth=HATCH_WIDTH)]
+    for sensor in rest[1:]:
+        out.append(dict(facecolor="none", edgecolor=SENSORS[sensor], hatch="\\\\", linewidth=0, hatch_linewidth=HATCH_WIDTH))
+    return out
 
 
 def apply(mode: str = "light") -> None:
-    """Set rcParams for a background. Sizes stay with the figure; colours come from the tokens.
+    """Set the colour-related rcParams for a background (surface, ink, grid, spines, legend). Fonts, sizes, dpi and hatch width are not touched.
     Grid is off by default so image axes stay clean: call ax.grid(True) on line and bar charts (it draws y lines only)."""
     import matplotlib as mpl
     mpl.rcParams.update({
@@ -117,7 +119,6 @@ def apply(mode: str = "light") -> None:
         "xtick.color": MUTED[mode], "ytick.color": MUTED[mode], "xtick.major.size": 0, "ytick.major.size": 0,
         "axes.spines.top": False, "axes.spines.right": False, "axes.grid.axis": "y", "grid.color": GRID[mode],
         "grid.linewidth": 0.6, "axes.axisbelow": True, "legend.frameon": False, "legend.labelcolor": INK[mode],
-        "axes.titleweight": "bold", "axes.titlesize": 11, "font.size": 10, "savefig.dpi": 150, "hatch.linewidth": 4.5,
     })
 
 
