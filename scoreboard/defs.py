@@ -67,7 +67,7 @@ def reference_only(method: str, mode: str, row: str) -> bool:
 
 def nc_derived(row: str) -> bool:
     """Hahner rows: the LiDAR variant comes from CC BY-NC code (rule 11); not for the Oshkosh deliverable."""
-    return row.startswith("hsmoke")
+    return bool(row) and row.startswith("hsmoke")
 
 
 def input_key(row: str, mode: str) -> str:
