@@ -165,10 +165,11 @@ def residual(method: str, row: str, fold: str, seed: int, trace: str, mode: str 
 
 
 def manifest() -> list:
-    out = []
+    """Current lines, one per path: a rewritten report keeps only its latest line."""
+    lines = []
     for f in sorted((ROOT / "manifest").glob("*.jsonl")):
-        out += [json.loads(ln) for ln in f.read_text().splitlines()]
-    return out
+        lines += [json.loads(ln) for ln in f.read_text().splitlines()]
+    return list({m["path"]: m for m in sorted(lines, key=lambda m: m["time"])}.values())
 
 
 def verify(kind: str | None = None) -> list:
