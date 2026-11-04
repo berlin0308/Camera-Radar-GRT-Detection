@@ -1,0 +1,90 @@
+"""Contact sheets: predictions against GT and the fixed map on sampled test frames, per row and fold, so a person can look at them.
+PNG under sheets/<fold>/<row>.png; a Hahner row's name and title are marked (rule 11).
+
+  python -m scoreboard.sheets [--jobs 12]
+"""
+import argparse
+import json
+import multiprocessing as mp
+
+import numpy as np
+
+from scoreboard import store
+from scoreboard.defs import DATA, FOLDS, FOV_COLS, N_RNG, ROOT, SCEN, dev_only, input_key, nc_derived, threshold_level, to_full, unpack
+from scoreboard.metrics import COL, frame_record, points
+from scoreboard.store import LogitReader
+
+FRAMES = 6
+SEED = 0
+PANELS = [("GT", None, None), ("fixed_cd", None, None), ("R (prob >= 3)", "R", None), ("GRLF R+C", "ralf", "CR"), ("CAPRA R+C", "raa_rc", "CR"), ("GRLF R+C+L", "ralf", "CLR"), ("CAPRA R+C+L", "raa_rcl", "CLR"), ("CAPRA R+C F-max", "raa_rc", "CR")]
+
+
+def sheet(args) -> str:
+    fold, row, op = args
+    tag = "__NOT-FOR-OSHKOSH" if nc_derived(row) else ""
+    out = ROOT / "sheets" / fold / f"{row}{tag}.png"
+    if out.exists():
+        return str(out)
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from scoreboard.baselines import map_of
+    from scoreboard.tier1 import SingleSource
+    sel = json.load(open(ROOT / "baselines" / fold / "selection.json"))
+    order = np.load(ROOT / "baselines" / fold / "orders" / "fixed.npy")
+    fixed = map_of(order, sel["fixed"]["n_cd"])
+    t = dev_only(FOLDS[fold])[0]
+    t2 = t.replace("/", "_")
+    gt = np.load(DATA / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")
+    readers = {}
+    for lab, m, mode in PANELS:
+        if m and m != "R":
+            readers[lab] = LogitReader(ROOT / "logits/test" / fold / f"s{SEED}" / f"{m}_{mode}" / input_key(row, mode) / t2)
+    r0 = next(iter(readers.values()))
+    idx = np.linspace(0, len(r0) - 1, FRAMES + 2).astype(int)[1:-1]
+    src = SingleSource("R", SCEN[row], t)
+    fig, axes = plt.subplots(FRAMES, len(PANELS), figsize=(2.1 * len(PANELS), 2.0 * FRAMES), dpi=100, squeeze=False)
+    for a, i in zip(axes, idx):
+        rw = int(r0.rows[i])
+        g = unpack(gt[rw]) & to_full(np.ones((len(FOV_COLS), N_RNG), bool))
+        for ax, (lab, m, mode) in zip(a, PANELS):
+            if lab == "GT":
+                p = g
+            elif lab == "fixed_cd":
+                p = fixed
+            elif m == "R":
+                p = src.frame(rw)
+            else:
+                col = f"{m}_{mode}"
+                which = "fmax" if lab.endswith("F-max") else "r1"
+                p = to_full(readers[lab].frame(i) >= threshold_level(op[fold][f"s{SEED}"][col][which]))
+            x, _ = points(p)
+            gx, _ = points(g)
+            ax.scatter(gx[:, 1] * 0.0874, gx[:, 0] * 0.0874, s=0.4, c="#0b6e8f", linewidths=0)
+            if lab != "GT":
+                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.4, c="#c75a00", linewidths=0)
+            rec = frame_record(p, g)
+            ax.set_title(f"{lab}\nCD {rec[COL['chamfer_m']]:.2f} F {rec[COL['f05']]:.2f}" if lab != "GT" else f"GT row {rw}", fontsize=7)
+            ax.set_xlim(-20, 20), ax.set_ylim(-1, 22.4), ax.set_aspect("equal"), ax.set_xticks([]), ax.set_yticks([])
+    fig.suptitle(f"{fold} / {row} / seed {SEED}: GT blue, prediction orange, ±56° and ≤ 22.4 m. Exploratory. {'Hahner LiDAR row: not for the Oshkosh deliverable.' if tag else ''}", fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f".{out.stem}.tmp.png")
+    fig.savefig(tmp)
+    plt.close(fig)
+    tmp.replace(out)
+    store.manifest_add(out, "sheet", {"fold": fold, "row": row, "seed": SEED, "nc_derived": nc_derived(row)}, FRAMES)
+    for r in readers.values():
+        r.close()
+    return str(out)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--jobs", type=int, default=12)
+    a = ap.parse_args()
+    op = json.load(open(ROOT / "opoints.json"))
+    with mp.get_context("spawn").Pool(a.jobs) as pool:
+        for k, o in enumerate(pool.imap_unordered(sheet, [(f, r, op) for f in FOLDS for r in SCEN])):
+            print(k + 1, o, flush=True)
+    print("SHEETS DONE", flush=True)
