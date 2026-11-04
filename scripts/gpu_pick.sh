@@ -1,6 +1,8 @@
 # Sourced by the drivers. gpu: an idle GPU if any, else the one with the most free memory, skipping GPUs another chain
 # picked in the last 15 min (a job's memory shows up only after it has loaded; 10/18 four chains chose one GPU at once
 # and ran out of memory). Picks are serialised with a lock and logged in data_s4/logs/jobs/gpu_picks.
+# nvidia-smi numbers GPUs by PCI bus; CUDA's default puts the fastest first, so without this CUDA_VISIBLE_DEVICES=0 ran on nvidia-smi GPU 2 or 3 (checked 11/05).
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 gpu() {
   local R=$CAPSTONE_ROOT/data_s4/logs/jobs/gpu_picks now recent pick

@@ -354,6 +354,11 @@ class CfarDegradeTest(unittest.TestCase):
         self.assertIn("--degrade / --every need --out outside the formal caches", src)
 
 
+class GpuOrderTest(unittest.TestCase):
+    def test_gpu_pick_numbers_gpus_as_nvidia_smi(self):
+        self.assertIn("export CUDA_DEVICE_ORDER=PCI_BUS_ID", (REPO / "scripts/gpu_pick.sh").read_text())
+
+
 class ReportTest(unittest.TestCase):
     def test_tiers_are_the_protocols(self):
         os.environ.setdefault("SCOREBOARD_PROFILE", "v3")
