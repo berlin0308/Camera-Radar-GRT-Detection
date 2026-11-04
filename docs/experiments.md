@@ -1193,3 +1193,30 @@ Exploratory, development folds only (fifth, shadyside.central, ptbreeze; seeds 0
 **Pilot before the full passes (11/04, `reports/pilot.md`, no new metric).** Every shard on every 80th GT row against stored `metrics.npz` on the same rows at the stored R1: 1,128 shards, mean Chamfer within 0.0066 m, F@0.5 within 0.0006. GRT logits against `prob.npy`: no disagreement on 68 shards. Not bit-exact, because bf16 autocast rounding depends on batch composition (same batch rerun identical; batch size 7 or 1 vs 32 moved logits by up to 0.125). Real cost: 0.37 GPU-h for 1/40 of the test frames plus validation samples; projected 296 GB of logits at every 2nd GT row, so nothing was cut.
 
 **Change after seeing scores (11/04): AP sensitivity added, registered AP kept.** Reading Tier 2's tables, RALF's clean AP@0.5 was above RAA's while their F@R1 ran the other way. A check on the 0.1 grid (fifth and central, seed 0, 55–62 frames) moved RALF's clean AP from 0.777 to 0.703 and from 0.858 to 0.771, with RAA 0.794 to 0.775 on central, so the registered `ap_grid_T` depends on its grid. I had seen scores when I made this change. `ap_grid_T` stays as registered; `curves_fine/` and the table "AP@0.5 sensitivity" add the same convention on the 0.1 grid, and a variant whose frame-mean precision skips frames with no prediction at that threshold (`metrics.ap_with_prediction`). None is selected on test, and no gate depends on AP.
+
+### Scoreboard results (2026-11-04). Measurements only, exploratory; no rule adopted, no claim changed
+
+Store: `data_s4/scoreboard/` (`STATUS.md`, `reports/`), dictionary `docs/scoreboard-data.md`. Cost: 11.14 GPU-h by the ledger plus under 0.1 GPU-h of sample and smoke runs, 300 GB. Checks (`reports/tier1_check.md`, `reports/tier2_check.md`): R, C, L records against stored `v3_single_*`, 372 cells, every GT row, per-frame Chamfer within 2.7e-06 m; logit-derived R1 records against stored `metrics.npz`, 1,128 shards, mean Chamfer within 0.0022 m and F@0.5 within 0.0002 (bar 0.01); no output missing; no final-trace path in the store. 458 logit manifest lines carry `+dirty`: uncommitted edits elsewhere under `scoreboard/`; `forward.py`, `metrics.py` and `defs.py` were last committed at 09:52, before the full passes started at 10:45.
+
+**Fixed maps, selected on validation.** `fixed_cd` n = 100,000 on all three folds, `fixed_f` n = 20,000 / 20,000 / 15,000. On test frames, fifth / central / ptbreeze: CD_fixed 1.792 / 1.248 / 2.026 m, F_fixed 0.317 / 0.389 / 0.148. `fixed_loto` picks the same n except 20,000 for `fixed_f` on ptbreeze; no cell changes state.
+
+**Gate table (`PROPOSED: not adopted, Po-Lin decides`).** Fusion columns over 3 folds × 2 seeds × 31 rows, at R1, every 2nd GT row: 646 pass, 32 below, 6 unresolved, 60 reference. At F-max: 623 / 48 / 13 / 60. At R1, 26 of 31 rows pass on every non-reference fusion cell; the exceptions are mud S3, mud S4, rain S4, Hahner S3, Hahner S4. One cell changed between every GT row and every 2nd row (fifth seed 1, RAA (R+C+L), mud S4: unresolved to below). The F-max table scores Chamfer at a threshold tuned for F.
+
+**Mud S3 at R1, same state on both seeds.**
+
+| Column | fifth | central | ptbreeze |
+|---|---|---|---|
+| RALF (R+C) | unresolved | pass | below |
+| RAA (R+C) | pass | pass | below |
+| RALF (R+C+L) | pass | pass | below |
+| RAA (R+C+L) | pass | pass | unresolved |
+
+Mud S3 at F-max: RAA (R+C) unresolved on fifth, pass on seed 0 and unresolved on seed 1 on central, below on ptbreeze; on ptbreeze it has 1,006 cells per frame and `on_empty` fires on 29 % of frames.
+
+**The two interpretations set out beforehand, as conditions only.** Every method's skill CI excluding 0 on every row including mud S3: not met. The validation clean F gap's CI including 0: not met for RAA (R+C) − R or RALF (R+C) − R on any fold, seed or operating point. Gap ranges, fold and seed: validation R1 RAA +0.032 to +0.048, RALF +0.017 to +0.042; validation F-max RAA +0.008 to +0.017, RALF +0.010 to +0.019; test F-max RAA +0.008 to +0.021, RALF +0.014 to +0.030.
+
+**AP.** The registered `ap_grid_T` depends on its grid and on counting an empty frame as precision 0. Clean, seed 0, fifth / central / ptbreeze, RALF (R+C) vs RAA (R+C): registered 0.769 vs 0.713, 0.870 vs 0.808, 0.662 vs 0.647; 0.1 grid 0.696 vs 0.693, 0.785 vs 0.788, 0.635 vs 0.636; 0.1 grid with empty frames skipped 0.922 vs 0.928, 0.949 vs 0.952, 0.856 vs 0.869. The ordering from the registered AP on clean does not hold on the finer grid.
+
+**Other measures** are in `reports/tier2_summary.md` (F-max values, directed Chamfer, buckets, first-hit, swap, attribution, gate weights, residuals). False cells at R1 on ptbreeze, by input within 0.5 m: mud S3, camera 0.66–0.83 and none 0.14–0.30; `night4_lsector3`, RAA R and C+R, RALF mostly camera (0.59–0.86); Hahner S3, RALF (R+C+L) L 0.61–0.66, RAA (R+C+L) L 0.32–0.34. Swap at mud S3, RAA (R+C), seed 0, F@0.5 matched vs swapped: 0.397 / 0.321, 0.485 / 0.403, 0.292 / 0.206.
+
+**Not available by construction.** C and L have no logits. `onetrace` was selected on 400 validation frames. Contact sheets cover seed 0 and the fold's first trace.

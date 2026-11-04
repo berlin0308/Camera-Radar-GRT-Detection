@@ -70,6 +70,7 @@ MSCV-Capstone/                      git@github.com:berlin0308/MSCV-Capstone.git 
 ├── camnet/      trained camera → polar BEV model (data, extract_frames, model, train, predict)
 ├── fusion/      BEV U-Net + gated head (model.py), modality-dropout training
 ├── detect/      Table 5: LiDAR-detector pseudo-GT + occupancy → boxes
+├── scoreboard/  occupancy measurement store on the development folds: no-sensor baselines, skill, per-frame records, stored logits, read-only loader (`docs/scoreboard-data.md`)
 ├── eval/        chamfer_eval, sweep_eval, make_tables, figures, weights_figure, video, replay_page/
 ├── scripts/     lib/paths.sh (sourced first by every driver), lib/chain.sh (a failed chain stops the drivers waiting on it), migrate_root.py, smoke_paths.sh, job_queue.py, sweep_jobs.py, make_subset_root.py, download_*.sh, setup_pcdet_env.sh
 ├── realworld/   capture_protocol.md, ingest.py (checks a red-rover capture vs I/Q-1M + runs the exports), score_static.py
