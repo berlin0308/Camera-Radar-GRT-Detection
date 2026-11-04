@@ -151,9 +151,9 @@ def main() -> None:
     if not sums_f.exists():
         sums = trace_sums(train)
         store.save_npz(sums_f, "baseline_sums", {"fold": fold, "split": "train"}, sum(n for _, n in sums.values()), traces=np.array(list(sums)),
-                       sums=np.stack([s for s, _ in sums.values()]), frames=np.array([n for _, n in sums.values()]))
+                       sums=np.stack([s for s, _ in sums.values()]), n_frames=np.array([n for _, n in sums.values()]))
     z = np.load(sums_f)
-    sums = {str(t): (z["sums"][i], int(z["frames"][i])) for i, t in enumerate(z["traces"])}
+    sums = {str(t): (z["sums"][i], int(z["n_frames"][i])) for i, t in enumerate(z["traces"])}
     plat_sums = {t: v for t, v in sums.items() if platform(t) == plat}
     plat_val = [(t, r) for t, r in val if platform(t) == plat] or val     # ptbreeze: no bike validation frame exists (see selection.json)
     orders = {"fixed": ranked(sums), "ring": ranked_rings(sums), "platform": ranked(plat_sums or sums), **{f"trace__{t.replace('/', '_')}": ranked({t: sums[t]}) for t in sums},
