@@ -54,6 +54,7 @@ One **main** session orchestrates; work runs in separate sessions, one lane each
 - **One writer** per set of files at a time.
 - **Shared data:** all lanes share the same data. Explore writes under its own `IQ1M_DATA` or run-name prefix and never overwrites formal results. Rules 7 and 9 apply to every lane.
 - **Notion:** only main writes the Capstone home page, Experiments Log and Fall 26 Plan, so only verified results reach them. Research may add its own child pages.
+- **Budgeted packages:** a package with a stated budget from Po-Lin may use fresh-context `egm:*` review agents in place of the typed commands and continue without stopping; merges, spending beyond budget, and rule changes still need him.
 - **Design review:** official [elephant-goldfish](https://github.com/google/elephant-goldfish-model) plugin (`/egm:egm-*`). Eng work that needs design decisions goes through `egm-draft` → `egm-review` → `egm-resolve`, and Po-Lin approves the design before implementation; small, clear fixes skip it. EGM commands are user-invoked only: Po-Lin types them, and a session stops and tells him which one to type. Research uses `egm-brainstorm` and `egm-drift-report`; Explore uses `egm-brainstorm` when useful. The local `.claude/commands/eg-*` variant is retired once the plugin is installed. EGM reviews designs and does not replace tests, `/code-review` or Po-Lin's judgement.
 
 ## Layout
