@@ -12,25 +12,13 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from scoreboard import store
-from scoreboard.defs import (DATA, FINAL_TRACES, FOLDS, FOVM, FOV_COLS, N_AZ, N_FOV, N_RNG, ON_EMPTY, RES, ROOT, assign_rows, dev_only, unpack)
+from scoreboard.defs import DATA, FINAL_TRACES, FOLDS, FOV_COLS, N_AZ, N_FOV, N_RNG, ON_EMPTY, RES, ROOT, assign_rows, dev_only, gt_array, gt_frame, unpack
 from scoreboard.metrics import _CELLS, _TAU_BINS, COLUMNS, CURVE_VARS, cell_distance, frame_record, points
 
 N_GRID = [1000, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 40000, 50000, 60000, 80000, 100000, 120000, 140000, 163000]
 ONETRACE_VAL = 400   # validation frames the single-trace variant is selected on
 MAX_CELLS = N_FOV * N_RNG
-_GT: dict = {}
 _TREES: dict = {}
-
-
-def gt_array(trace: str):
-    if trace not in _GT:
-        dev_only([trace])
-        _GT[trace] = np.load(DATA / "cache/lidar_bev/clean" / trace / "occ.npy", mmap_mode="r")
-    return _GT[trace]
-
-
-def gt_frame(trace: str, row: int) -> np.ndarray:
-    return unpack(gt_array(trace)[row]) & FOVM[:, None]
 
 
 def platform(trace: str) -> str:

@@ -156,6 +156,28 @@ def unpack(packed) -> np.ndarray:
     return np.unpackbits(np.asarray(packed), axis=-1, count=N_RNG).astype(bool)
 
 
+_GT: dict = {}
+
+
+def gt_array(trace: str):
+    """The clean-LiDAR GT of a development trace, packed. The one place GT is opened, so the final traces cannot be read."""
+    if trace not in _GT:
+        dev_only([trace])
+        _GT[trace] = np.load(DATA / "cache/lidar_bev/clean" / trace / "occ.npy", mmap_mode="r")
+    return _GT[trace]
+
+
+def gt_frame(trace: str, row: int) -> np.ndarray:
+    """bool [1024, 256] within the FOV."""
+    return unpack(gt_array(trace)[row]) & FOVM[:, None]
+
+
+def spec_of(scen: str) -> dict:
+    """A training scenario's inputs, as fusion.g1_protocol.spec_of, without its torch import (CPU workers stay small)."""
+    base = "clean" if scen == "clean" or scen.startswith("night") else scen
+    return {"radar": base, "lidar": "u_" + base, "camera": "tc_" + scen}
+
+
 def to_full(fov_map: np.ndarray) -> np.ndarray:
     """[N_FOV, N_RNG] -> [N_AZ, N_RNG] with False outside the FOV."""
     out = np.zeros((N_AZ, N_RNG), fov_map.dtype)

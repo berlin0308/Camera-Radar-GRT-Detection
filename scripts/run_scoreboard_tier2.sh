@@ -46,8 +46,10 @@ case "$chain" in
     off curves --split test
     off swap
     off attribution
+    off fine
     nice -n 10 $PY -m scoreboard.sheets
     nice -n 10 $PY -m scoreboard.report
+    nice -n 10 $PY -m scoreboard.check
     ;;
   *) echo "unknown chain $chain" >&2; exit 2 ;;
 esac

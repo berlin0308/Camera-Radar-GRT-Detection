@@ -17,22 +17,14 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from scoreboard import store
-from scoreboard.defs import (CURVE_STRIDE, DATA, FOLDS, FOVM, FOV_COLS, GRID, N_AZ, N_RNG, RES, ROOT, SCEN, SEEDS, assign_rows, dev_only, input_key, r1_threshold, stored_columns,
-                             threshold_level, to_full, unpack)
-from scoreboard.metrics import COL, COLUMNS, CURVE_VARS, frame_record, points, threshold_curve
+from scoreboard.defs import (CURVE_STRIDE, DATA, FOLDS, FOV_COLS, GRID, N_RNG, RES, ROOT, SCEN, SEEDS, assign_rows, gt_frame, input_key, r1_threshold, spec_of, threshold_level,
+                             to_full)
+from scoreboard.metrics import COLUMNS, CURVE_VARS, frame_record, points, threshold_curve
 from scoreboard.store import LogitReader
 
 BANDS_M = [(0, 5), (5, 10), (10, 15), (15, 1e9)]
 SWAP_S = 30.0
 ATTR_FIRST = [("ptbreeze", "hsmoke_s3"), ("ptbreeze", "night4_lsector3"), ("ptbreeze", "mud_s3")]
-_GT = {}
-
-
-def gt_frame(t: str, r: int) -> np.ndarray:
-    if t not in _GT:
-        dev_only([t])
-        _GT[t] = np.load(DATA / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")
-    return unpack(_GT[t][r]) & FOVM[:, None]
 
 
 def shards(split: str) -> list:
@@ -98,7 +90,6 @@ def record_task(args) -> str:
 
 def single_val_task(args) -> str:
     """R, C, L on validation frames under the frame's own scenario (or clean), from stored maps."""
-    from fusion.g1_protocol import spec_of
     from scoreboard.tier1 import SingleSource
     sensor, fold, view, trace, frames = args
     out = ROOT / "records" / f"val_{view}" / fold / f"{sensor}__own" / f"{view}__{trace.replace('/', '_')}.npz"
@@ -109,7 +100,9 @@ def single_val_task(args) -> str:
     for row, scen in frames:
         spec = spec_of("clean" if view == "clean" else scen)
         k = {"R": spec["radar"], "C": spec["camera"], "L": spec["lidar"]}[sensor]
-        src = srcs.setdefault(k, SingleSource(sensor, spec, trace))
+        if k not in srcs:
+            srcs[k] = SingleSource(sensor, spec, trace)
+        src = srcs[k]
         rec.append(frame_record(src.frame(row), gt_frame(trace, row)))
     rows = np.array([r for r, _ in frames])
     store.save_npz(out, "records", {"split": f"val_{view}", "fold": fold, "column": sensor, "trace": trace, "op": "own"}, len(frames), rec=np.stack(rec), columns=np.array(COLUMNS), row=rows, ts=ts[rows],

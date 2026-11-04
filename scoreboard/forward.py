@@ -17,7 +17,7 @@ import torch
 import yaml
 from torch.utils.data import DataLoader, Dataset
 
-from iq1m_paths import STRIDE
+from iq1m_paths import DATA as PATHS_DATA, STRIDE
 from scoreboard import store
 from scoreboard.defs import DATA, FOLDS, FOV_COLS, GATE_STRIDE, MODE_DROP, REPO, ROOT, SCEN, SEEDS, assign_rows, dev_only, input_key, stored_columns
 
@@ -320,13 +320,13 @@ def ralf_test(fold: str, out: Out, stride: int, dev: str, gates: bool, only_row:
                 for w in ws.values():
                     w.abort()
                 raise
-            for w in ws.values():
-                w.close()
-            if gates:
+            if gates:   # before the shards close: a finished shard is skipped on resume, which would lose its gate maps
                 for seed, mode, key, f in work:
                     if gate_acc[f]:
                         store.save_npz(ROOT / "gates" / fold / f"s{seed}" / mode / f"{key}__{t.replace('/', '_')}.npz", "gate", {"method": "ralf", "mode": mode, "seed": seed, "fold": fold, "key": key, "trace": t, "order": "R, L, C, keep radar", "pool": "4 x 4, full grid"},
                                        len(gate_rows), w4=np.concatenate(gate_acc[f]), row=rows[gate_rows])
+            for w in ws.values():
+                w.close()
             store.gpu_add(f"ralf_test_{fold}_{row}_{t}", time.time() - t0)
             print(f"RALF {fold} {t} {row}: {len(work)} maps on {len(rows)} frames in {time.time() - t0:.0f}s", flush=True)
 
@@ -400,6 +400,8 @@ def main() -> None:
     a = ap.parse_args()
     if STRIDE != 4:
         raise SystemExit(f"IQ1M_STRIDE={STRIDE}: the scoreboard's frames need IQ1M_STRIDE=4 (bev/grt_tokens_rows.py)")
+    if PATHS_DATA.resolve() != DATA.resolve():
+        raise SystemExit(f"two data roots: {PATHS_DATA} for the fusion code, {DATA} for the scoreboard; set IQ1M_DATA")
     if a.pilot:
         base, stride, skip, limit = ROOT / "pilot" / "logits", PILOT_STRIDE, [], 100
     else:

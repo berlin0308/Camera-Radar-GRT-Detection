@@ -155,7 +155,7 @@ validation 5 GB, records and curves 10 GB. Every frame would be about 670 GB. GP
 **A pilot runs before any full pass:** all folds, seeds, columns and keys on every 40th GT row. It writes real KB per map by column and GPU seconds to `STATUS.md`, and compares every (method, mode, key) with stored
 `metrics.npz` on the identical rows: mean Chamfer within 0.01 m, or the run stops non-zero before a full pass. It also compares the `grt` logit against `prob.npy`. From the pilot's real numbers, the driver picks the stride.
 
-**Ladder if the projection (kept per column, cumulative) passes 450 GB:** drop `ralf_R`, then `raa_rc_R` for the second seed, then every 4th row for the second seed. **Hard stops**: `store.budget_check` at 38 GPU-h or 480 GB raises, and the driver exits non-zero with no done line (rule 13). `ledger/` holds wall time × GPUs including NAS waits.
+**Ladder if the projection (kept per column, cumulative) passes 450 GB:** drop `ralf_R`, then `raa_rc_R` for the second seed; past that the pilot fails and the run stops. **Hard stops**: `store.budget_check` at 38 GPU-h or 480 GB raises, and the driver exits non-zero with no done line (rule 13). `ledger/` holds wall time × GPUs including NAS waits.
 
 ### Offline, from logits
 

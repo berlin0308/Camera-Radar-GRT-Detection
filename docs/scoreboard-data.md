@@ -6,11 +6,11 @@ Development folds only: `fifth`, `central` (shadyside.central), `ptbreeze`; seed
 
 ## Read it
 
-Use the GRT env python from a checkout of the repo; no environment variables are needed. The loader is read-only and needs no GPU.
+Use the GRT env python from a checkout of the repo; no environment variables are needed. The loader is read-only and needs no GPU. Reading validation frames imports torch through the trace lists; test frames do not.
 
 ```python
 from scoreboard.load import records, skill, logits, residual, selection, manifest, verify
-from scoreboard.defs import threshold_level, to_full, input_key, GRID
+from scoreboard.defs import threshold_level, to_full, input_key, gt_frame, GRID
 ```
 
 **One row of the report, per frame:**
@@ -36,7 +36,6 @@ selection("ptbreeze")["fixed"]                                     # which n, th
 
 ```python
 from scoreboard.metrics import frame_record, COL
-from scoreboard.baselines import gt_frame
 t = -3.0
 for row, ts, lv in logits("raa_rc", "CR", "mud_s3", "ptbreeze", 0, "bike/ptbreeze.back", decode=False):
     pred = to_full(lv >= threshold_level(t))          # exact for t on the 0.1 grid
@@ -47,7 +46,7 @@ for row, ts, lv in logits("raa_rc", "CR", "mud_s3", "ptbreeze", 0, "bike/ptbreez
 **A post-hoc rule (evidence against a prior).** `logits(...)` yields `[638 FOV columns, 256 range bins]` logits at the level mid-point; `baselines/<fold>/trace_sums.npz` holds per-trace occupied counts over training rows. So `logit - beta * logit(pi)` needs no GPU, and neither does the same on validation:
 
 ```python
-for row, ts, lg in logits("raa_rc", "CR", "assigned", "ptbreeze", 0, "outdoor/fifth", split="val_assigned"): ...   # validation first: select here
+for row, ts, lg in logits("raa_rc", "CR", None, "ptbreeze", 0, "outdoor/fifth", split="val_assigned"): ...   # validation first: select here; `scen` per frame is in the shard's meta.json
 ```
 
 **CAPRA minus GRT:**

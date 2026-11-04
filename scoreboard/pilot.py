@@ -11,21 +11,14 @@ from collections import defaultdict
 import numpy as np
 
 from scoreboard import store
-from scoreboard.defs import DATA, FOLDS, FOVM, RES, ROOT, SCEN, SEEDS, TEST_STRIDE, dev_only, input_key, old_metrics_name, r1_threshold, stored_columns, threshold_level, to_full, unpack
+from scoreboard.defs import DATA, FOLDS, FOVM, ROOT, SCEN, SEEDS, TEST_STRIDE, dev_only, gt_frame, input_key, old_metrics_name, r1_threshold, stored_columns, threshold_level, to_full
 from scoreboard.metrics import COL, frame_record
 from scoreboard.store import LogitReader
 
 BASE = ROOT / "pilot" / "logits" / "test"
 MAX_MEAN_DIFF_M = 0.01     # the Research page's validity gate
-LADDER = ["ralf_R", "raa_rc_R:s1", "stride4:s1"]
+LADDER = ["ralf_R", "raa_rc_R:s1"]
 PROJECT_LIMIT_GB = 450.0
-GT = {}
-
-
-def gt_frame(t, r):
-    if t not in GT:
-        GT[t] = np.load(DATA / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")
-    return unpack(GT[t][r]) & FOVM[:, None]
 
 
 def main() -> None:
@@ -89,7 +82,7 @@ def main() -> None:
     frames = sum(len(np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy", mmap_mode="r")) for ts in FOLDS.values() for t in ts)
     per_fold = {fold: sum(len(np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy", mmap_mode="r")) for t in ts) for fold, ts in FOLDS.items()}
     # projection: per column, number of (key, fold, seed) sets x frames x real KB
-    def project(stride, skip, seed1_stride=None):
+    def project(stride, skip):
         gb = 0.0
         for (m, mo), rows in stored_columns().items():
             col = f"{m}_{mo}"
@@ -97,21 +90,17 @@ def main() -> None:
             for seed in SEEDS:
                 if col in skip or f"{col}:s{seed}" in skip:
                     continue
-                st = seed1_stride if (seed1_stride and seed == 1) else stride
-                gb += sum(keys * n / st * np.mean(sizes[col]) for n in per_fold.values()) / 1e6
+                gb += sum(keys * n / stride * np.mean(sizes[col]) for n in per_fold.values()) / 1e6
         gb += 17 * sum(per_fold.values()) / stride * np.mean(sizes["grt"]) / 1e6
         return gb
-    skip, stride2 = [], None
+    skip = []
     proj = project(TEST_STRIDE, skip)
     decisions = [f"every {TEST_STRIDE}nd GT row, all columns: projected {proj:.0f} GB of logits"]
     for step in LADDER:
         if proj <= PROJECT_LIMIT_GB:
             break
-        if step.startswith("stride4"):
-            stride2 = 4
-        else:
-            skip.append(step)
-        proj = project(TEST_STRIDE, skip, stride2)
+        skip.append(step)
+        proj = project(TEST_STRIDE, skip)
         decisions.append(f"ladder step {step}: projected {proj:.0f} GB")
     if proj > PROJECT_LIMIT_GB:
         problems.append(f"projected {proj:.0f} GB after the whole ladder")
@@ -123,7 +112,7 @@ def main() -> None:
     if problems:
         print("PILOT FAILED:", *problems[:30], sep="\n  ", flush=True)
         sys.exit(1)
-    store.save_json(ROOT / "plan.json", "plan", {"stride": TEST_STRIDE, "skip": skip, "seed1_stride": stride2, "projected_gb": proj})
+    store.save_json(ROOT / "plan.json", "plan", {"stride": TEST_STRIDE, "skip": skip, "projected_gb": proj})
     print("PILOT PASSED", flush=True)
 
 

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -144,12 +145,12 @@ class QuantiserTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d) / "shard"
             frames = np.random.default_rng(0).integers(0, 255, (3, D.N_FOV, D.N_RNG), dtype=np.uint8)
-            S.manifest_add = lambda *a, **k: None   # the manifest needs a path under the store
-            w = S.LogitWriter(folder, np.array([0, 2, 4]), np.array([0.0, 0.2, 0.4]), {"x": 1})
-            w.add(frames[:2])
-            self.assertFalse(folder.exists(), "a shard must not be visible before close()")
-            w.add(frames[2:])
-            w.close()
+            with mock.patch.object(S, "manifest_add"):   # the manifest needs a path under the store
+                w = S.LogitWriter(folder, np.array([0, 2, 4]), np.array([0.0, 0.2, 0.4]), {"x": 1})
+                w.add(frames[:2])
+                self.assertFalse(folder.exists(), "a shard must not be visible before close()")
+                w.add(frames[2:])
+                w.close()
             self.assertTrue(S.logit_done(folder))
             r = S.LogitReader(folder)
             self.assertTrue(np.array_equal(r.frame(1), frames[1]))
@@ -179,12 +180,23 @@ class KeyTest(unittest.TestCase):
         self.assertFalse(D.reference_only("ralf", "CLR", "mud_s3"))
         self.assertFalse(D.reference_only("raa_rc", "CR", "clean"))
 
+    def test_spec_of_equals_the_protocols(self):
+        from fusion.g1_protocol import spec_of
+        for s in ["clean"] + [f"{c}_s{l}" for c in ("night", "rain", "snow", "smoke", "mud") for l in (2, 3)]:
+            self.assertEqual(D.spec_of(s), spec_of(s), s)
+
+    def test_validation_logit_folder_is_the_view(self):
+        from scoreboard.load import logit_folder
+        self.assertEqual(logit_folder("raa_rc", "CR", None, "fifth", 0, "bike/ptbreeze.out", "val_assigned").parts[-3:], ("raa_rc_CR", "assigned", "bike_ptbreeze.out"))
+        self.assertEqual(logit_folder("grt", None, None, "central", None, "bike/ptbreeze.out", "val_clean").parts[-3:], ("grt", "clean", "bike_ptbreeze.out"))
+        self.assertEqual(logit_folder("grt", None, "mud_s3", "fifth", None, "outdoor/fifth").parts[-3:], ("grt", "r-mud_s3", "outdoor_fifth"))
+
     def test_no_final_trace_gets_through(self):
         for t in D.FINAL_TRACES:
             with self.assertRaises(ValueError):
                 D.dev_only([t])
             with self.assertRaises(ValueError):
-                B.gt_array(t)
+                D.gt_array(t)
 
 
 class SkillTest(unittest.TestCase):
@@ -351,6 +363,16 @@ class FinishedStoreTest(unittest.TestCase):
             c = [str(x) for x in sw["columns"]].index("f05")
             matched = ma["rec"][np.isin(ma["row"], sw["row"]), c].mean()
             self.assertLess(sw["rec"][:, c].mean() + 0.2, matched, fold)
+
+    def test_validation_logits_and_records_read_from_the_store(self):
+        import scoreboard.load as L
+        with mock.patch.object(L, "ROOT", _STORE):
+            row, _, lv = next(L.logits("raa_rc", "CR", None, "ptbreeze", 0, "outdoor/fifth", split="val_assigned", decode=False))
+            self.assertEqual(lv.shape, (D.N_FOV, D.N_RNG))
+            next(L.logits("grt", None, None, "ptbreeze", None, "outdoor/fifth", split="val_clean"))
+            self.assertEqual(sorted(set(L.records("raa_rc", "CR", None, "ptbreeze", 0, split="val_clean", columns=["f05"])["trace"])), L.val_traces("ptbreeze"))
+            with self.assertRaises(FileNotFoundError):    # a missing validation shard must not shrink the result
+                L.records("raa_rc", "CR", None, "ptbreeze", 7, split="val_clean", columns=["f05"])
 
     def test_selection_never_saw_a_test_or_final_trace(self):
         import json

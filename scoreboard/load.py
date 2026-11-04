@@ -1,4 +1,4 @@
-"""Read-only access to the scoreboard store (data dictionary: docs/scoreboard-data.md). Needs no environment and no torch.
+"""Read-only access to the scoreboard store (data dictionary: docs/scoreboard-data.md). Needs no environment variable and no GPU.
 
   from scoreboard.load import records, skill, logits, residual
   records("raa_rc", "CR", "mud_s3", "ptbreeze", seed=0)                      # per-frame DataFrame
@@ -34,7 +34,8 @@ def _frame(path: Path, columns=None) -> "object":
     cols = [str(c) for c in z["columns"]]
     use = cols if columns is None else list(columns)
     pd = _pd()
-    data = {c: z["rec"][:, cols.index(c)] for c in use}
+    rec = z["rec"]       # an NpzFile decompresses on every access
+    data = {c: rec[:, cols.index(c)] for c in use}
     for extra in ("trace", "scen"):
         if extra in z:
             data[extra] = z[extra].astype(str)
@@ -90,10 +91,7 @@ def records(method: str, mode: str | None = None, row: str | None = None, fold: 
             d = {k: v for k, v in d.items() if columns is None or k in columns}
             f = pd.DataFrame({**d, "trace": t, "frame": np.arange(len(z["ts"])), "ts": z["ts"]})
         else:
-            p = record_path(method, mode, row, fold, seed, t, split, op)
-            if split.startswith("val") and not p.exists():
-                continue     # a validation trace is any of the fold's training-side traces; listed by the glob below
-            f = _frame(p, columns)
+            f = _frame(record_path(method, mode, row, fold, seed, t, split, op), columns)
             f["trace"] = t
         out.append(f)
     df = pd.concat(out, ignore_index=True)
@@ -130,14 +128,16 @@ def logit_folder(method: str, mode: str | None, row: str, fold: str, seed: int |
     fold = normal_fold(fold)
     dev_only([trace])
     t = trace.replace("/", "_")
+    val = split.startswith("val")   # on validation a shard holds one view, so the key is the view and `row` is not used
     if method == "grt":
-        return ROOT / "logits" / split / fold / "grt" / radar_key(input_key(row, "R")) / t
-    return ROOT / "logits" / split / fold / f"s{seed}" / f"{method}_{mode}" / input_key(row, mode) / t
+        return ROOT / "logits" / split / fold / "grt" / (split[4:] if val else radar_key(input_key(row, "R"))) / t
+    return ROOT / "logits" / split / fold / f"s{seed}" / f"{method}_{mode}" / (split[4:] if val else input_key(row, mode)) / t
 
 
 def logits(method: str, mode: str | None, row: str, fold: str, seed: int | None, trace: str, split: str = "test", decode: bool = True, frames=None):
     """Yields (GT row, timestamp, map [638 FOV columns, 256]): logits at the level mid-point, or uint8 levels with decode=False.
-    "logit > t" for t on the 0.1 grid is exactly level >= scoreboard.defs.threshold_level(t), so threshold on levels. Level 0 means <= -9.9."""
+    "logit > t" for t on the 0.1 grid is exactly level >= scoreboard.defs.threshold_level(t), so threshold on levels. Level 0 means <= -9.9.
+    On validation `row` is not used; each frame's scenario is in the shard's meta.json (`scen`, aligned with `rows`)."""
     r = LogitReader(logit_folder(method, mode, row, fold, seed, trace, split))
     try:
         for i, (rw, ts) in enumerate(zip(r.rows, r.ts)):
@@ -165,11 +165,14 @@ def residual(method: str, row: str, fold: str, seed: int, trace: str, mode: str 
 
 
 def manifest() -> list:
-    """Current lines, one per path: a rewritten report keeps only its latest line."""
+    """Current lines, one per path: a rewritten report keeps only its latest line. `nc_derived` (rule 11) is read from the path, the one thing every Hahner output has."""
     lines = []
     for f in sorted((ROOT / "manifest").glob("*.jsonl")):
         lines += [json.loads(ln) for ln in f.read_text().splitlines()]
-    return list({m["path"]: m for m in sorted(lines, key=lambda m: m["time"])}.values())
+    out = list({m["path"]: m for m in sorted(lines, key=lambda m: m["time"])}.values())
+    for m in out:
+        m["nc_derived"] = "hsmoke" in m["path"]
+    return out
 
 
 def verify(kind: str | None = None) -> list:
