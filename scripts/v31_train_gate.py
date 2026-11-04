@@ -118,12 +118,13 @@ def main() -> None:
         old = tmp / "old"
         old.mkdir()
         subprocess.run(f"git -C {REPO} archive {BASE} fusion scoreboard configs eval bev augment iq1m_paths.py scripts/t2_scale_assign.py detect | tar -x -C {old}", shell=True, check=True)
+        (old / "GRT").symlink_to(REPO / "GRT")    # the pinned submodule's trace lists; the submodule is not what is compared
         (tmp / "one.py").write_text(ONE)
         env = {k: v for k, v in os.environ.items() if k not in ("SCOREBOARD_PROFILE", "IQ1M_FINAL_RUN")}
         res = {}
         for name, code in (("new", REPO), ("old", old)):
-            subprocess.run([sys.executable, str(tmp / "one.py"), str(code), str(tmp / "items.json"), str(tmp / name)], check=True, env=env, cwd=code)
-            res[name] = losses(tmp / name)
+            subprocess.run([sys.executable, str(tmp / "one.py"), str(code), str(tmp / "items.json"), str(tmp / f"run_{name}")], check=True, env=env, cwd=code)
+            res[name] = losses(tmp / f"run_{name}")
         rel = max(abs(res["new"][k] - res["old"][k]) / max(abs(res["old"][k]), 1e-9) for k in res["old"])
         same_steps = set(res["new"]) == set(res["old"]) and len(res["old"]) > 0
         wk = workers_check(items)
