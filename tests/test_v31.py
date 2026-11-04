@@ -11,7 +11,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 _TMP = tempfile.TemporaryDirectory()
-os.environ["SCOREBOARD_ROOT"] = _TMP.name
+os.environ.setdefault("SCOREBOARD_ROOT", _TMP.name)   # test_scoreboard.py may have set it first: defs reads it once
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
@@ -182,7 +182,7 @@ class GateComparatorTest(unittest.TestCase):
 
     def setUp(self):
         from scoreboard import v31
-        self.V, self.tmp = v31, tempfile.TemporaryDirectory(dir=_TMP.name)   # a shard's manifest line is relative to the store
+        self.V, self.tmp = v31, tempfile.TemporaryDirectory(dir=S.ROOT)   # a shard's manifest line is relative to the store
         self.addCleanup(self.tmp.cleanup)
         rng = np.random.default_rng(0)
         self.lv = rng.integers(0, 255, (4, D.N_FOV, D.N_RNG)).astype(np.uint8)

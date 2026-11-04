@@ -40,12 +40,18 @@ wait_ram() {
   while [ "$(awk '$1 == "anon" {print $2}' "$stat")" -gt "$MEM_LIMIT_ANON" ]; do say "waiting for memory"; sleep "$POLL_S"; done
 }
 
+quiet_gpu() {
+  nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | awk -F', ' -v g="$1" '$1 == g && $2 < 6000 && $3 < 5 {f = 1} END {exit !f}'
+}
+
 idle_gpu() {   # an idle GPU from gpu_pick; waits while none is idle; a failed query stops the driver
   local g
   while :; do
     g=$(gpu) || return 1
-    if nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader,nounits | awk -F', ' -v g="$g" '$1 == g && $2 < 500 && $3 < 5 {f = 1} END {exit !f}'; then
-      echo "$g"; return 0
+    # idle = under 5 % utilisation and under 6 GiB, twice 30 s apart: GPU 0 has held a quiet 5.6 GiB process for days, and a job that is still loading shows 0 %
+    if quiet_gpu "$g"; then
+      sleep "${QUIET_S:-30}"
+      if quiet_gpu "$g"; then echo "$g"; return 0; fi
     fi
     say "waiting for an idle GPU" >&2
     sleep "$POLL_S"
