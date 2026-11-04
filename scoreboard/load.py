@@ -35,15 +35,26 @@ def _frame(path: Path, columns=None) -> "object":
     use = cols if columns is None else list(columns)
     pd = _pd()
     data = {c: z["rec"][:, cols.index(c)] for c in use}
-    if "trace" in z:
-        data["trace"] = z["trace"].astype(str)
+    for extra in ("trace", "scen"):
+        if extra in z:
+            data[extra] = z[extra].astype(str)
     data["frame"], data["ts"] = z["row"], z["ts"]
     return pd.DataFrame(data)
 
 
 def record_path(method: str, mode: str, row: str, fold: str, seed: int | None, trace: str, split: str = "test", op: str = "r1") -> Path:
+    t = trace.replace("/", "_")
+    if split.startswith("val"):             # row is ignored here: records() filters by the frame's scenario afterwards
+        view = split[4:]
+        if method in SINGLE:
+            return ROOT / "records" / split / fold / f"{method}__own" / f"{view}__{t}.npz"
+        if method == "grt":
+            return ROOT / "records" / split / fold / f"grt__{op}" / f"{view}__{t}.npz"
+        return ROOT / "records" / split / fold / f"s{seed}" / f"{method}_{mode}__{op}" / f"{view}__{t}.npz"
     if method in SINGLE:
-        return ROOT / "records" / split / fold / f"{method}__{single_key(method, row)}__{trace.replace('/', '_')}.npz"
+        return ROOT / "records" / split / fold / f"{method}__{single_key(method, row)}__{t}.npz"
+    if method == "grt":
+        return ROOT / "records" / split / fold / f"grt__{op}" / f"{radar_key(input_key(row, 'R'))}__{t}.npz"
     return ROOT / "records" / split / fold / f"s{seed}" / f"{method}_{mode}__{op}" / f"{input_key(row, mode)}__{trace.replace('/', '_')}.npz"
 
 
@@ -56,8 +67,8 @@ def _attach(df, method, mode, row, fold, seed, split, op):
 def records(method: str, mode: str | None = None, row: str | None = None, fold: str | None = None, seed: int | None = None, split: str = "test",
             op: str | None = None, trace: str | None = None, frames=None, columns=None):
     """Per-frame records as a DataFrame, for one (method, mode, row, fold, seed). `method`: R, C, L, raa_rc, raa_rcl, ralf, grt, or
-    baseline with mode = variant (fixed_cd, fixed_f, ...). `split`: test, val_assigned, val_clean; baselines: test, val. `op`: r1, fmax,
-    stored (test, every GT row, chamfer_m / f05 / p05 / r05 only); R, C, L on test: own. Traces default to the fold's on test."""
+    baseline with mode = variant (fixed_cd, fixed_f, ...). `split`: test, val_assigned, val_clean; baselines: test, val. `op`: r1, fmax, swap,
+    stored (test, every GT row, chamfer_m / f05 / p05 / r05 only); R, C, L: own; grt (R at F-max): fmax. On val_assigned, `row` filters to frames assigned that scenario. Traces default to the fold's on test."""
     pd = _pd()
     fold = normal_fold(fold)
     if method == "baseline":
@@ -67,9 +78,9 @@ def records(method: str, mode: str | None = None, row: str | None = None, fold: 
     mode = mode or method
     if method in SINGLE:
         op = "own"
-    op = op or "r1"
+    op = op or ("fmax" if method == "grt" else "r1")
     assert op in OPS, op
-    traces = [trace] if trace else dev_only(FOLDS[fold])
+    traces = [trace] if trace else (dev_only(FOLDS[fold]) if split == "test" else val_traces(fold))
     out = []
     for t in traces:
         if op == "stored":
@@ -79,13 +90,23 @@ def records(method: str, mode: str | None = None, row: str | None = None, fold: 
             d = {k: v for k, v in d.items() if columns is None or k in columns}
             f = pd.DataFrame({**d, "trace": t, "frame": np.arange(len(z["ts"])), "ts": z["ts"]})
         else:
-            f = _frame(record_path(method, mode, row, fold, seed, t, split, op), columns)
+            p = record_path(method, mode, row, fold, seed, t, split, op)
+            if split.startswith("val") and not p.exists():
+                continue     # a validation trace is any of the fold's training-side traces; listed by the glob below
+            f = _frame(p, columns)
             f["trace"] = t
         out.append(f)
     df = pd.concat(out, ignore_index=True)
+    if split == "val_assigned" and row is not None:
+        df = df[df["scen"] == row].reset_index(drop=True)
     if frames is not None:
         df = df[df["frame"].isin(frames)].reset_index(drop=True)
     return _attach(df, method, mode, row, fold, seed, split, op)
+
+
+def val_traces(fold: str) -> list:
+    from scoreboard.defs import assign_rows
+    return sorted({t for t, _, _ in assign_rows(normal_fold(fold), "val")})
 
 
 def selection(fold: str) -> dict:
