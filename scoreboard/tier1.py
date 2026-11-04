@@ -80,9 +80,35 @@ def singles(jobs: int) -> None:
     print("SINGLES DONE", flush=True)
 
 
+def check() -> None:
+    """Every new R, C, L record against the stored v3_single_* scores, every GT row of every row and trace. Writes reports/tier1_check.md; exits non-zero past 1e-4 m."""
+    import sys
+    from scoreboard.defs import old_metrics_name
+    from scoreboard.load import record_path
+    from scoreboard.metrics import COL
+    worst_ch, worst_f, n, bad = 0.0, 0.0, 0, []
+    for fold, traces in FOLDS.items():
+        for t in traces:
+            for row in SCEN:
+                for s in SENSOR_OF:
+                    z = np.load(record_path(s, s, row, fold, None, t))
+                    o = np.load(DATA / "results/chamfer" / old_metrics_name(s, s, row, fold, 0) / t / "metrics.npz")
+                    if not np.array_equal(z["ts"], o["ts"]):
+                        bad.append(f"{s} {row} {t}: timestamps")
+                    dc, df = np.abs(z["rec"][:, COL["chamfer_m"]] - o["chamfer_m"]).max(), np.abs(z["rec"][:, COL["f05"]] - o["f05"]).max()
+                    worst_ch, worst_f, n = max(worst_ch, float(dc)), max(worst_f, float(df)), n + 1
+                    if dc > 1e-4 or df > 1e-4:
+                        bad.append(f"{s} {row} {t}: Chamfer {dc:.5f} F {df:.5f}")
+    text = f"# Tier 1 check\n\n{n} (sensor, row, trace) cells, every GT row, against stored `v3_single_*`: worst per-frame |Chamfer| difference {worst_ch:.2e} m, worst per-frame |F@0.5| difference {worst_f:.2e}. Problems: {len(bad)}.\n\n" + "\n".join(bad[:50]) + "\n"
+    store.save_text(ROOT / "reports" / "tier1_check.md", "report", text)
+    print(text, flush=True)
+    if bad:
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("stage", choices=["singles"])
+    ap.add_argument("stage", choices=["singles", "check"])
     ap.add_argument("--jobs", type=int, default=24)
     a = ap.parse_args()
-    singles(a.jobs)
+    singles(a.jobs) if a.stage == "singles" else check()

@@ -44,6 +44,57 @@ def state(s: dict, method: str, mode: str, row: str) -> str:
     return "unresolved"
 
 
+def _at_n(fold: str, n: int, col: str):
+    """The fixed map's per-frame score at another n, from the saved test curve (the design's sensitivity check; nothing is selected here)."""
+    import pandas as pd
+    z = np.load(ROOT / "baselines" / fold / "test" / "fixed.npz")
+    k = list(z["n_grid"]).index(n)
+    v = [str(x) for x in z["vars"]].index(col)
+    return pd.DataFrame({col: z["curves"][:, k, v], "trace": z["trace"].astype(str), "frame": z["row"]})
+
+
+def sensitivity(res: dict, op: str) -> list:
+    """If the leave-one-trace-out curve picks another n, repeat the states with that n and list what changes."""
+    from scoreboard.load import records, selection
+    out = ["\n## Sensitivity: n chosen with each validation frame's own trace left out of the map (`fixed_loto`)\n"]
+    for fold in FOLDS:
+        s = selection(fold)
+        a, b = s["fixed"], s["fixed_loto"]
+        if (a["n_cd"], a["n_f"]) == (b["n_cd"], b["n_f"]):
+            out.append(f"- {fold}: same n ({a['n_cd']}, {a['n_f']}).")
+            continue
+        bc, bf = _at_n(fold, b["n_cd"], "chamfer_m"), _at_n(fold, b["n_f"], "f05")
+        changed, total = [], 0
+        for k, v in res.items():
+            f, sd, method, mode, row = k.split("|")
+            if f != fold:
+                continue
+            total += 1
+            single = method in ("R", "C", "L")
+            if method == "R" and op == "fmax":
+                m = records("grt", None, row, fold, None, op="fmax", columns=["chamfer_m", "f05"])
+            else:
+                m = records(method, mode, row, fold, None if single else int(sd), op=None if single else op, columns=["chamfer_m", "f05"])
+            st = state(skill_arrays(m, bc, bf), method, mode, row)
+            if st != v["state"]:
+                changed.append(f"{sd} {COLUMNS[(method, mode)]} {row}: {v['state']} -> {st}")
+        out.append(f"- {fold}: `fixed` n = ({a['n_cd']}, {a['n_f']}), `fixed_loto` n = ({b['n_cd']}, {b['n_f']}). {len(changed)} of {total} cells change state" + (": " + "; ".join(changed) if changed else "."))
+    return out + [""]
+
+
+def rows_by_state(res: dict) -> list:
+    """Per row: how many fusion cells (fold x seed x non-reference column) are in each state."""
+    cols = [c for c in COLUMNS if c[0] in ("ralf", "raa_rc", "raa_rcl")]
+    out = ["\n## Fusion columns by row: pass / below / unresolved over fold x seed (reference cells left out)\n", "| row | " + " | ".join(COLUMNS[c] for c in cols) + " |", "|---|" + "---|" * len(cols)]
+    for row in ROWS:
+        line = []
+        for m, mo in cols:
+            v = [x["state"] for k, x in res.items() if k.split("|")[2:] == [m, mo, row]]
+            line.append("reference" if v and all(x == "reference" for x in v) else f"{v.count('pass')} / {v.count('below')} / {v.count('unresolved')}")
+        out.append(f"| {row} | " + " | ".join(line) + " |")
+    return out + [""]
+
+
 def main() -> None:
     from scoreboard.load import records, selection
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -101,9 +152,10 @@ def main() -> None:
         if v and all(x in ("pass", "reference") for x in v):
             good.append(row)
     out.append(", ".join(good) + f" ({len(good)} of {len(ROWS)})\n" if good else f"None of {len(ROWS)}.\n")
+    out += sensitivity(res, op)
+    out += rows_by_state(res)
     store.save_text(ROOT / "reports" / f"gate_{tag}.md", "report", "\n".join(out) + "\n", {"tier": a.tier, "op": op})
     store.save_json(ROOT / "reports" / f"gate_{tag}.json", "report", res, {"tier": a.tier, "op": op})
-    print("\n".join(out[-len(FOLDS) * 40:])[:6000], flush=True)
     print("GATE DONE", flush=True)
 
 
