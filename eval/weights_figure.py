@@ -31,10 +31,11 @@ import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
 from eval.figures import RMAX, fan_lookup  # noqa: E402
+from eval.style import SENSORS  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 CFG = yaml.safe_load(open(REPO / "configs/degradation.yaml"))
-NAMES, COLORS = ["radar", "LiDAR", "camera"], ["tab:red", "tab:green", "tab:blue"]
+NAMES, COLORS = ["radar", "LiDAR", "camera"], [SENSORS[k] for k in "RLC"]
 
 
 def main() -> None:

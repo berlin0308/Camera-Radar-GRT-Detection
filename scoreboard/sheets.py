@@ -6,9 +6,11 @@ PNG under sheets/<fold>/<row>.png; a Hahner row's name and title are marked (rul
 import argparse
 import json
 import multiprocessing as mp
+from pathlib import Path
 
 import numpy as np
 
+from eval.style import MUTED, SENSORS, ink
 from scoreboard import store
 from scoreboard.defs import DATA, FOLDS, FOV_COLS, N_RNG, ROOT, SCEN, dev_only, input_key, nc_derived, threshold_level, to_full, unpack
 from scoreboard.metrics import COL, frame_record, points
@@ -16,13 +18,14 @@ from scoreboard.store import LogitReader
 
 FRAMES = 6
 SEED = 0
-PANELS = [("GT", None, None), ("fixed_cd", None, None), ("R (prob >= 3)", "R", None), ("GRLF R+C", "ralf", "CR"), ("CAPRA R+C", "raa_rc", "CR"), ("GRLF R+C+L", "ralf", "CLR"), ("CAPRA R+C+L", "raa_rcl", "CLR"), ("CAPRA R+C F-max", "raa_rc", "CR")]
+# (label, method, mode, sensors the panel uses: None = no sensor, drawn muted)
+PANELS = [("GT", None, None, None), ("fixed_cd", None, None, None), ("R (prob >= 3)", "R", None, "R"), ("GRLF R+C", "ralf", "CR", "R+C"), ("CAPRA R+C", "raa_rc", "CR", "R+C"), ("GRLF R+C+L", "ralf", "CLR", "R+C+L"), ("CAPRA R+C+L", "raa_rcl", "CLR", "R+C+L"), ("CAPRA R+C F-max", "raa_rc", "CR", "R+C")]
 
 
 def sheet(args) -> str:
-    fold, row, op = args
+    fold, row, op, out_dir = args
     tag = "__NOT-FOR-OSHKOSH" if nc_derived(row) else ""
-    out = ROOT / "sheets" / fold / f"{row}{tag}.png"
+    out = Path(out_dir) / fold / f"{row}{tag}.png"
     if out.exists():
         return str(out)
     import matplotlib
@@ -37,7 +40,7 @@ def sheet(args) -> str:
     t2 = t.replace("/", "_")
     gt = np.load(DATA / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")
     readers = {}
-    for lab, m, mode in PANELS:
+    for lab, m, mode, _ in PANELS:
         if m and m != "R":
             readers[lab] = LogitReader(ROOT / "logits/test" / fold / f"s{SEED}" / f"{m}_{mode}" / input_key(row, mode) / t2)
     r0 = next(iter(readers.values()))
@@ -47,7 +50,7 @@ def sheet(args) -> str:
     for a, i in zip(axes, idx):
         rw = int(r0.rows[i])
         g = unpack(gt[rw]) & to_full(np.ones((len(FOV_COLS), N_RNG), bool))
-        for ax, (lab, m, mode) in zip(a, PANELS):
+        for ax, (lab, m, mode, sensors) in zip(a, PANELS):
             if lab == "GT":
                 p = g
             elif lab == "fixed_cd":
@@ -60,20 +63,21 @@ def sheet(args) -> str:
                 p = to_full(readers[lab].frame(i) >= threshold_level(op[fold][f"s{SEED}"][col][which]))
             x, _ = points(p)
             gx, _ = points(g)
-            ax.scatter(gx[:, 1] * 0.0874, gx[:, 0] * 0.0874, s=0.4, c="#0b6e8f", linewidths=0)
             if lab != "GT":
-                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.4, c="#c75a00", linewidths=0)
+                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.8, c=SENSORS[sensors] if sensors else MUTED["light"], linewidths=0)
+            ax.scatter(gx[:, 1] * 0.0874, gx[:, 0] * 0.0874, s=0.2 if lab != "GT" else 0.4, c=ink("light"), linewidths=0, zorder=3)   # GT on top, black; smaller than the prediction cell so an exact match still shows its colour
             rec = frame_record(p, g)
             ax.set_title(f"{lab}\nCD {rec[COL['chamfer_m']]:.2f} F {rec[COL['f05']]:.2f}" if lab != "GT" else f"GT row {rw}", fontsize=7)
             ax.set_xlim(-20, 20), ax.set_ylim(-1, 22.4), ax.set_aspect("equal"), ax.set_xticks([]), ax.set_yticks([])
-    fig.suptitle(f"{fold} / {row} / seed {SEED}: GT blue, prediction orange, ±56° and ≤ 22.4 m. Exploratory. {'Hahner LiDAR row: not for the Oshkosh deliverable.' if tag else ''}", fontsize=9)
+    fig.suptitle(f"{fold} / {row} / seed {SEED}: GT black, prediction coloured by the sensors it uses (design system), ±56° and ≤ 22.4 m. Exploratory. {'Hahner LiDAR row: not for the Oshkosh deliverable.' if tag else ''}", fontsize=9)
     fig.tight_layout(rect=(0, 0, 1, 0.97))
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f".{out.stem}.tmp.png")
     fig.savefig(tmp)
     plt.close(fig)
     tmp.replace(out)
-    store.manifest_add(out, "sheet", {"fold": fold, "row": row, "seed": SEED, "nc_derived": nc_derived(row)}, FRAMES)
+    if Path(out_dir) == ROOT / "sheets":    # a copy written elsewhere (--out) never enters the formal manifest
+        store.manifest_add(out, "sheet", {"fold": fold, "row": row, "seed": SEED, "nc_derived": nc_derived(row)}, FRAMES)
     for r in readers.values():
         r.close()
     return str(out)
@@ -82,9 +86,12 @@ def sheet(args) -> str:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jobs", type=int, default=12)
+    ap.add_argument("--out", default=str(ROOT / "sheets"), help="folder for the PNGs; the default is the formal store, where an existing PNG is never overwritten (so old sheets keep the old colours)")
+    ap.add_argument("--folds", nargs="*", choices=list(FOLDS), default=list(FOLDS))
+    ap.add_argument("--rows", nargs="*", choices=list(SCEN), default=list(SCEN))
     a = ap.parse_args()
     op = json.load(open(ROOT / "opoints.json"))
     with mp.get_context("spawn").Pool(a.jobs) as pool:
-        for k, o in enumerate(pool.imap_unordered(sheet, [(f, r, op) for f in FOLDS for r in SCEN])):
+        for k, o in enumerate(pool.imap_unordered(sheet, [(f, r, op, a.out) for f in a.folds for r in a.rows])):
             print(k + 1, o, flush=True)
     print("SHEETS DONE", flush=True)

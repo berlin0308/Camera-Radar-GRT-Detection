@@ -21,13 +21,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import yaml  # noqa: E402
 
+from eval.style import MUTED, SENSORS, apply  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 CFG = yaml.safe_load(open(REPO / "configs/degradation.yaml"))
 COLS = ["C", "R", "L", "C+R", "L+R", "C+L+R"]
 MODE = {"C+R": "CR", "L+R": "LR", "C+L+R": "CLR"}
-STYLE = {"C": ("tab:blue", ":"), "R": ("tab:red", ":"), "L": ("tab:green", ":"),
-         "C+R": ("tab:purple", "-"), "L+R": ("tab:olive", "-"), "C+L+R": ("k", "-")}
+STYLE = {"C": (SENSORS["C"], ":"), "R": (SENSORS["R"], ":"), "L": (SENSORS["L"], ":"),
+         "C+R": (SENSORS["R+C"], "-"), "L+R": (MUTED["light"], "-"), "C+L+R": (SENSORS["R+C+L"], "-")}   # L+R has no token (docs/design-system.md): grey
 
 
 def variant(cond: str, sensor: str, level: int) -> str:
@@ -37,6 +38,7 @@ def variant(cond: str, sensor: str, level: int) -> str:
 
 
 def main() -> None:
+    apply("light")
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--run", default="sweep_v1")
     p.add_argument("--fold", default="fifth")
