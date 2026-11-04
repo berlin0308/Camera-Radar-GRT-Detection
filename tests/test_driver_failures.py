@@ -107,7 +107,7 @@ class DriverCase(unittest.TestCase):
     def run_driver(self, name, args=(), fail="", timeout=60, **env):
         full = {k: v for k, v in os.environ.items() if k not in ("IQ1M_DATA", "IQ1M_CACHE", "CAPSTONE_ROOT")} | {
             "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "STUB_CALLS": str(self.calls), "STUB_FAIL": fail,
-            "CHAIN_POLL_S": "0.05", "CGROUP_MEMSTAT": str(self.memstat), **env}
+            "CHAIN_POLL_S": "0.05", "QUIET_S": "0", "CGROUP_MEMSTAT": str(self.memstat), **env}
         driver = self.repo / "scripts" / f"{name}.sh"
         out = subprocess.run(["bash", str(driver), *[str(self.repo / a) if a == "LIST" else a for a in args]],
                              cwd=self.tmp, env=full, capture_output=True, text=True, timeout=timeout)
