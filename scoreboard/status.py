@@ -18,6 +18,7 @@ KNOWN = """- **Final traces in dev-fold training.** Protocol v3 item 1 says the 
 - **Logit floor:** levels clip at logit ≤ −9.9, so top-k deeper than that gets ties (mostly raw GRT on dead radar rows).
 - **Every 2nd GT row** for logit-derived records, to stay in the disk budget. `op="stored"` and R, C, L records keep every GT row.
 - **Depth-based camera caches are not bit-reproducible from today's code** (smoke, rain, snow: about 2 % of occupied cells, cause unknown; reported by Explore, `docs/designs/camera-features-pilot.md` on `explore/camera-features`, not checked here). No effect on this store: every camera input is read from the stored `camera_bev` caches, none is regenerated, and the pilot compares each shard with stored scores on the same rows.
+- **Logits depend slightly on batch composition.** A rerun of the same batch is identical, but batch size 7 or 1 against 32 moved logits by up to 0.125 (bf16 autocast rounding; 1 test on 64 frames of one model). So stored scores and logit-derived records are close, not bit-equal: pilot, 1,128 shards, mean Chamfer within 0.0066 m (bar 0.01), F@0.5 within 0.0006, largest single-frame Chamfer change 1.0 m on a sparse frame. GRT logits agree with `prob.npy` on all 68 pilot shards. Thresholds closer than about 0.1 logit are not meaningfully different.
 - **Everything is exploratory** until Po-Lin adopts a rule. The gate is `PROPOSED`.
 """
 

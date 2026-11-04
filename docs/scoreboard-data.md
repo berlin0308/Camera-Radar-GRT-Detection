@@ -128,6 +128,8 @@ All float32, one row per frame (`frame` = GT row of the stride-4 root, `ts`, `tr
 
 `attribution` labels: `none` (no input within 0.5 m: the model generated the cell), `L`, `C`, `R`, `L+C`, `L+R`, `C+R`, `L+C+R`. Range bands 0–5, 5–10, 10–15, 15–22.4 m. R means `prob ≥ 3/255`.
 
+**Numerical noise.** Autocast rounds to bf16, and the result depends a little on what else is in the batch: a rerun of the same batch is identical, but changing the batch size moved logits by up to 0.125. Do not read meaning into threshold differences below about 0.1 logit.
+
 ## Rules for readers
 
 - Select on validation, report on test. `baselines/<fold>/test/` and `curves/test/` exist so nobody reruns anything, not to choose from.
