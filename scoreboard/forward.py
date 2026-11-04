@@ -69,7 +69,7 @@ def _raa_models(fold: str, dev: str) -> dict:
 
 
 @torch.no_grad()
-def raa_test(fold: str, out: Out, stride: int, dev: str) -> None:
+def raa_test(fold: str, out: Out, stride: int, dev: str, only_radar: list | None = None) -> None:
     mm = _raa_models(fold, dev)
     models, un, RP = mm["models"], mm["unpatch"], mm["RP"]
     TL, TS = RP.TL, RP.TS
@@ -78,6 +78,8 @@ def raa_test(fold: str, out: Out, stride: int, dev: str) -> None:
     rows_of = {"rc": ("raa_rc", {"CR": cols[("raa_rc", "CR")], "R": cols[("raa_rc", "R")]}), "rcl": ("raa_rcl", {"CLR": cols[("raa_rcl", "CLR")], "CR": cols[("raa_rcl", "CR")]})}
     pool = ThreadPool(8)
     for rv in sorted({s["radar"] for s in SCEN.values()}):
+        if only_radar and rv not in only_radar:
+            continue
         for t in dev_only(FOLDS[fold]):
             store.budget_check()
             s = RP.V2Src(t)
@@ -257,7 +259,7 @@ def _ralf_models(fold: str, dev: str) -> dict:
 
 
 @torch.no_grad()
-def ralf_test(fold: str, out: Out, stride: int, dev: str, gates: bool) -> None:
+def ralf_test(fold: str, out: Out, stride: int, dev: str, gates: bool, only_row: list | None = None) -> None:
     from fusion.dataset import FusionEvalSet, Item, TraceCache, build_input, fov_columns, to_uint8
     from fusion.g1_protocol import CFG, INPUTS, drop_channels
     from fusion.train import gpu_input
@@ -269,6 +271,8 @@ def ralf_test(fold: str, out: Out, stride: int, dev: str, gates: bool) -> None:
     cols = stored_columns()
     done_this_run = set()
     for row, spec in SCEN.items():
+        if only_row and row not in only_row:
+            continue
         for t in FOLDS[fold]:
             store.budget_check()
             c = caches[t]
@@ -391,6 +395,8 @@ def main() -> None:
     ap.add_argument("--fold", required=True, choices=list(FOLDS))
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--pilot", action="store_true")
+    ap.add_argument("--only-radar", nargs="+", help="raa test: these radar variants only")
+    ap.add_argument("--only-row", nargs="+", help="ralf test: these rows only")
     a = ap.parse_args()
     if STRIDE != 4:
         raise SystemExit(f"IQ1M_STRIDE={STRIDE}: the scoreboard's frames need IQ1M_STRIDE=4 (bev/grt_tokens_rows.py)")
@@ -403,9 +409,9 @@ def main() -> None:
     out = Out(base, a.split, a.fold, skip)
     if a.split == "test":
         if a.stage == "raa":
-            raa_test(a.fold, out, stride, a.device)
+            raa_test(a.fold, out, stride, a.device, a.only_radar)
         else:
-            ralf_test(a.fold, out, stride, a.device, gates=not a.pilot)
+            ralf_test(a.fold, out, stride, a.device, gates=not a.pilot, only_row=a.only_row)
     else:
         (raa_val if a.stage == "raa" else ralf_val)(a.fold, out, a.device, limit)
     print(f"FORWARD {a.stage} {a.split} {a.fold} DONE", flush=True)
