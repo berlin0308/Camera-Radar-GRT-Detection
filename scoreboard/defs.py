@@ -11,6 +11,7 @@ import yaml  # noqa: E402
 
 from iq1m_paths import SWEEP_DATA  # noqa: E402
 
+SWEEP_ROOT = SWEEP_DATA
 DATA = Path(os.environ.get("IQ1M_DATA") or SWEEP_DATA)  # the stride-4 root by default, so a reader needs no environment
 DEFINITION = "sb1"  # bump when a metric definition changes; log the change in docs/experiments.md
 ROOT = Path(os.environ.get("SCOREBOARD_ROOT") or DATA / "scoreboard")

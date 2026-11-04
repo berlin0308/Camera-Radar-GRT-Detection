@@ -132,6 +132,15 @@ def threshold_curve(levels: np.ndarray, gt: np.ndarray, dcell: np.ndarray | None
     return out
 
 
+def ap_with_prediction(curve: np.ndarray, tau: str = "05") -> float:
+    """AP from per-frame curves [frames, thresholds, vars], ascending thresholds, where frame-mean precision skips frames with no predicted cell at that
+    threshold, so an empty frame does not read as precision 0. Recall still averages over all frames."""
+    has = curve[:, :, CURVE_VARS.index("cells_pred")] > 0
+    p = curve[:, :, CURVE_VARS.index(f"p{tau}")]
+    pm = (p * has).sum(0) / np.maximum(has.sum(0), 1)
+    return tolerance_ap(pm, np.nanmean(curve[:, :, CURVE_VARS.index(f"r{tau}")], 0))
+
+
 def tolerance_ap(p: np.ndarray, r: np.ndarray) -> float:
     """p, r frame-mean over an ascending threshold grid: sum over thresholds, high to low, of (R_k - R_{k-1}) P_k, with R_0 = 0."""
     p, r = p[::-1], r[::-1]

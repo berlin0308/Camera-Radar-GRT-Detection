@@ -103,6 +103,22 @@ class MetricTest(unittest.TestCase):
             for v in ("chamfer_m", "d_gt_m", "d_pred_m", "cells_pred", "p05", "r05", "f05", "f10"):
                 self.assertAlmostEqual(c[k, M.CURVE_VARS.index(v)], rec[M.COL[v]], places=3, msg=(t, v))
 
+    def test_curve_on_a_custom_grid(self):
+        lv = np.random.default_rng(1).integers(0, 140, (D.N_FOV, D.N_RNG)).astype(np.uint8)
+        g = grid(0.005, 6)
+        fine = np.arange(1, 161)
+        c = M.threshold_curve(lv, g, grid_levels=fine)
+        rec = M.frame_record(D.to_full(lv >= 55), g)
+        self.assertAlmostEqual(c[54, M.CURVE_VARS.index("chamfer_m")], rec[M.COL["chamfer_m"]], places=3)
+        self.assertEqual(c[-1, M.CURVE_VARS.index("cells_pred")], 0)     # nothing above level 160
+
+    def test_ap_with_prediction_skips_empty_frames(self):
+        i = M.CURVE_VARS.index
+        c = np.zeros((2, 2, len(M.CURVE_VARS)), np.float32)    # 2 frames, 2 thresholds ascending
+        c[0, :, i("cells_pred")], c[0, :, i("p05")], c[0, :, i("r05")] = (10, 5), (.5, 1.), (.8, .4)
+        c[1, 0, i("cells_pred")], c[1, 0, i("p05")], c[1, 0, i("r05")] = 10, .5, .8    # frame 2 is empty at the top threshold
+        self.assertAlmostEqual(M.ap_with_prediction(c), 0.2 * 1.0 + 0.6 * 0.5, places=5)
+
     def test_tolerance_ap(self):
         # thresholds ascending: recall falls. High to low: (0.1 - 0) * .9 + (0.2 - 0.1) * .8 = 0.17
         self.assertAlmostEqual(M.tolerance_ap(np.array([.8, .9]), np.array([.2, .1])), 0.17)
@@ -278,6 +294,72 @@ class RealDataTest(unittest.TestCase):
         L = np.load(D.DATA / "cache/lidar_bev/u_clean/outdoor/fifth/occ.npy", mmap_mode="r")
         r = 2000
         self.assertLess(M.frame_record(D.unpack(L[r]) & D.FOVM[:, None], self.gt(r + 20))[M.COL["f05"]], M.frame_record(D.unpack(L[r]) & D.FOVM[:, None], self.gt(r))[M.COL["f05"]])
+
+
+_STORE = D.SWEEP_ROOT / "scoreboard"
+
+
+@unittest.skipUnless((_STORE / "reports/gate_tier1.md").exists(), "the finished store is not available")
+class FinishedStoreTest(unittest.TestCase):
+    """The tests named in the brief, on the real records (read-only)."""
+
+    def base(self, fold, variant, split="test"):
+        z = np.load(_STORE / "records" / split / fold / f"baseline__{variant}.npz")
+        c = [str(x) for x in z["columns"]]
+        return pd.DataFrame({"chamfer_m": z["rec"][:, c.index("chamfer_m")], "f05": z["rec"][:, c.index("f05")], "trace": z["trace"].astype(str), "frame": z["row"], "ts": z["ts"]})
+
+    def single(self, fold, sensor, variant, trace):
+        z = np.load(_STORE / "records/test" / fold / f"{sensor}__{variant}__{trace.replace('/', '_')}.npz")
+        c = [str(x) for x in z["columns"]]
+        return pd.DataFrame({"chamfer_m": z["rec"][:, c.index("chamfer_m")], "f05": z["rec"][:, c.index("f05")], "trace": trace, "frame": z["row"], "ts": z["ts"]})
+
+    def test_every_baseline_pair_against_itself_is_zero(self):
+        for fold in D.FOLDS:
+            for v in ("fixed", "ring", "platform", "onetrace"):
+                for target in ("cd", "f"):
+                    b = self.base(fold, f"{v}_{target}")
+                    s = skill_arrays(b, b, b)
+                    self.assertEqual((s["ss_cd"], s["ss_f"]), (0.0, 0.0), (fold, v, target))
+
+    def test_clean_lidar_on_clean_row_is_near_one(self):
+        for fold, traces in D.FOLDS.items():
+            m = pd.concat([self.single(fold, "L", "u_clean", t) for t in traces], ignore_index=True)
+            s = skill_arrays(m, self.base(fold, "fixed_cd"), self.base(fold, "fixed_f"))
+            self.assertGreater(s["ss_cd"], 0.98, fold)
+            self.assertGreater(s["ss_f"], 0.98, fold)
+
+    def test_lidar_dropout_is_empty_and_negative(self):
+        for fold, traces in D.FOLDS.items():
+            m = pd.concat([self.single(fold, "L", "full_dropout", t) for t in traces], ignore_index=True)
+            s = skill_arrays(m, self.base(fold, "fixed_cd"), self.base(fold, "fixed_f"))
+            self.assertAlmostEqual(s["cd"], 5.592, places=3)
+            self.assertLess(s["ss_cd"], 0)
+            self.assertLess(s["ss_f"], 0)
+
+    def test_stored_timestamps_equal_gt(self):
+        for fold, traces in D.FOLDS.items():
+            for t in traces:
+                f = _STORE / "logits/test" / fold / "s0/raa_rc_CR" / D.input_key("mud_s3", "CR") / t.replace("/", "_")
+                ts = np.load(D.DATA / "cache/lidar_bev/clean" / t / "ts.npy")
+                self.assertTrue(np.array_equal(np.load(f / "ts.npy"), ts[np.load(f / "rows.npy")]))
+
+    def test_swap_lowers_the_score_of_a_real_map(self):
+        for fold, traces in D.FOLDS.items():
+            f = _STORE / "records/test" / fold / "s0/raa_rc_CR__swap" / f"{D.input_key('clean', 'CR')}__{traces[0].replace('/', '_')}.npz"
+            r = _STORE / "records/test" / fold / "s0/raa_rc_CR__r1" / f"{D.input_key('clean', 'CR')}__{traces[0].replace('/', '_')}.npz"
+            sw, ma = np.load(f), np.load(r)
+            c = [str(x) for x in sw["columns"]].index("f05")
+            matched = ma["rec"][np.isin(ma["row"], sw["row"]), c].mean()
+            self.assertLess(sw["rec"][:, c].mean() + 0.2, matched, fold)
+
+    def test_selection_never_saw_a_test_or_final_trace(self):
+        import json
+        for fold, test in D.FOLDS.items():
+            s = json.load(open(_STORE / "baselines" / fold / "selection.json"))
+            for v in ("fixed", "ring", "platform"):
+                self.assertFalse(set(s[v]["val_traces"]) & (set(test) | D.FINAL_TRACES), (fold, v))
+            z = np.load(_STORE / "baselines" / fold / "trace_sums.npz")
+            self.assertFalse({str(t) for t in z["traces"]} & (set(test) | D.FINAL_TRACES), fold)
 
 
 if __name__ == "__main__":

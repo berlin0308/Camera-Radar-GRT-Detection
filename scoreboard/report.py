@@ -8,7 +8,7 @@ import json
 import numpy as np
 
 from scoreboard import store
-from scoreboard.defs import COLUMNS, CURVE_STRIDE, FOLDS, GRID, ROOT, SCEN, SEEDS, input_key, reference_only
+from scoreboard.defs import COLUMNS, FOLDS, ROOT, SCEN, SEEDS, input_key, reference_only
 from scoreboard.gate import _bootstrap
 from scoreboard.load import records
 from scoreboard.metrics import CURVE_VARS, tolerance_ap
@@ -106,6 +106,43 @@ def ap_table(out):
             out.append(f"| {fold} | | test | grt | clean | {a[0]:.3f} | {a[1]:.3f} | {a[2]:.3f} |")
 
 
+def ap_fine_table(out):
+    """How much the registered AP depends on its grid and on counting an empty frame as precision 0."""
+    from scoreboard.defs import GRID
+    from scoreboard.metrics import ap_with_prediction
+    from scoreboard.offline import FINE_LEVELS, FINE_RS
+    coarse = np.isin(FINE_LEVELS, np.round((GRID + 10) * 10).astype(int))
+    out.append("\n## AP@0.5 sensitivity (added after scores had been seen; docs/experiments.md \"Scoreboard\")\n")
+    out += ["Same frames on each line (every 40th GT row on test, every frame on `val_clean`). A: the registered definition, grid −8 … +3. B: the same convention on the 0.1 grid. C: 0.1 grid, frame-mean precision skipping frames with no prediction at that threshold.\n",
+            "| fold | seed | split | row | column | A registered | B fine | C fine, frames with a prediction |", "|---|---|---|---|---|---|---|---|"]
+    def line(fold, seed, split, row, col, fs):
+        c = np.concatenate([np.load(f)["curve"] for f in fs])
+        m = np.nanmean(c, 0)
+        pi, ri = CURVE_VARS.index("p05"), CURVE_VARS.index("r05")
+        keep = np.isin(FINE_LEVELS, np.round((GRID + 10) * 10).astype(int)) & coarse
+        a, b = tolerance_ap(m[keep, pi], m[keep, ri]), tolerance_ap(m[:, pi], m[:, ri])
+        out.append(f"| {fold} | {seed} | {split} | {row} | {col} | {a:.3f} | {b:.3f} | {ap_with_prediction(c):.3f} |")
+    for fold, ts in FOLDS.items():
+        for split in ("val_clean", "test"):
+            for seed in SEEDS:
+                for col, mode in (("raa_rc_CR", "CR"), ("ralf_CR", "CR"), ("raa_rcl_CLR", "CLR"), ("ralf_CLR", "CLR")):
+                    if split == "val_clean":
+                        fs = sorted((ROOT / "curves_fine/val_clean" / fold / f"s{seed}" / col).glob("*.npz"))
+                        if fs and not col.endswith("CLR"):
+                            line(fold, seed, split, "clean", col, fs)
+                        continue
+                    for row in FINE_RS:
+                        if reference_only(col.rsplit("_", 1)[0], mode, row):
+                            continue
+                        fs = [ROOT / "curves_fine/test" / fold / f"s{seed}" / col / f"{input_key(row, mode)}__{t.replace('/', '_')}.npz" for t in ts]
+                        if all(f.exists() for f in fs):
+                            line(fold, seed, split, row, col, fs)
+        for row in FINE_RS:
+            fs = [ROOT / "curves_fine/test" / fold / "grt" / f"{input_key(row, 'R').split('__')[0]}__{t.replace('/', '_')}.npz" for t in ts]
+            if all(f.exists() for f in fs):
+                line(fold, "", "test", row, "grt", fs)
+
+
 def split_tables(out):
     """Directed terms, buckets, first-hit on the rows Research asked about, at R1 and F-max."""
     cols = ["chamfer_m", "d_gt_m", "d_pred_m", "cells_pred", "on_empty", "f05", "p05", "r05", "f025", "f10", "fh_mae_m", "fh_cov", "fh_false", "fh_r05", "b0_10_chamfer_m", "b0_10_f05", "b0_10_cells_gt", "b10_22_chamfer_m", "b10_22_f05", "b10_22_cells_gt"]
@@ -185,16 +222,39 @@ def gate_maps(out):
                     out.append(f"| {fold} | {seed} | {row} | {mode} | " + " | ".join(f"{w[:, k].mean():.3f}" for k in range(4)) + f" | {w[:, 3, :, :near].mean():.3f} | {w[:, 3, :, near:].mean():.3f} |")
 
 
+def residual_table(out):
+    """CAPRA output minus GRT logit on the same radar variant, cells where neither side clips, every 40th GT row."""
+    from scoreboard.defs import FOV_COLS, N_RNG, RES
+    from scoreboard.load import residual
+    near = int(10 / RES)
+    out.append("\n## CAPRA residual: output minus GRT logit (logits; cells where neither side clips, every 40th GT row)\n")
+    out += ["| fold | seed | row | column | mean | mean abs, 0-10 m | mean abs, 10-22.4 m | share positive | unclipped cells |", "|---|---|---|---|---|---|---|---|---|"]
+    for fold, ts in FOLDS.items():
+        for seed in SEEDS:
+            for row in KEY_ROWS:
+                for m, mode in (("raa_rc", "CR"), ("raa_rc", "R"), ("raa_rcl", "CLR")):
+                    tot = np.zeros(6)
+                    for t in ts:
+                        for _, d, ok in residual(m, row, fold, seed, t, mode=mode, frames=range(0, 10**7, 40)):
+                            a, o = np.abs(d), ok
+                            tot += [float(d[o].sum()), float(a[:, :near][o[:, :near]].sum()), float(o[:, :near].sum()), float(a[:, near:][o[:, near:]].sum()), float(o[:, near:].sum()), float((d[o] > 0).sum())]
+                    n = tot[2] + tot[4]
+                    if n:
+                        out.append(f"| {fold} | {seed} | {row} | {m}_{mode} | {tot[0] / n:+.3f} | {tot[1] / max(tot[2], 1):.3f} | {tot[3] / max(tot[4], 1):.3f} | {tot[5] / n:.3f} | {n / (len(FOV_COLS) * N_RNG):.0f} frames' worth |")
+
+
 def main() -> None:
     out = ["# Scoreboard Tier 2 summary\n", "Exploratory, development folds. Measurements only: `PROPOSED` rules are labelled, and nothing here adopts one. Validation selects, test reports. † = reference only (rule 1).\n"]
     res = {}
     op_table(out)
     res["clean_f"] = f_comparison(out)
     ap_table(out)
+    ap_fine_table(out)
     split_tables(out)
     swap_table(out)
     attribution_table(out)
     gate_maps(out)
+    residual_table(out)
     store.save_text(ROOT / "reports" / "tier2_summary.md", "report", "\n".join(out) + "\n")
     store.save_json(ROOT / "reports" / "tier2_summary.json", "report", res)
     print("REPORT DONE", flush=True)

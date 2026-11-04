@@ -6,6 +6,7 @@
   python -m scoreboard.offline curves --split test    # every 8th GT row
   python -m scoreboard.offline swap                   # R1, every 8th GT row
   python -m scoreboard.offline attribution            # R1, every 8th GT row
+  python -m scoreboard.offline fine                   # 0.1-grid curves for key rows (AP sensitivity)
 """
 import argparse
 import json
@@ -202,6 +203,41 @@ def attribution_task(args) -> str:
     return str(out)
 
 
+FINE_LEVELS = np.arange(1, 161)        # logit > -9.9 ... > 6.0, step 0.1 (level = (t + 10) * 10)
+FINE_RS = ["clean", "night_s3", "rain_s3", "smoke_s3", "mud_s3", "lsector_s3", "hsmoke_s3", "night4_lsector3", "lidar_dropout"]
+FINE_EVERY = 40
+
+
+def fine_task(args) -> str:
+    """Threshold curve on the 0.1 grid, frame-mean values, every 40th GT row (test) or every frame (val_clean). Added 11/04 after scores had been seen: docs/experiments.md "Scoreboard"."""
+    split, fold, seed, col, key, name, folder = args
+    out = _output("curves_fine", split, fold, seed, col, key, name)
+    if out.exists():
+        return str(out)
+    folder = Path(folder)
+    t = _trace(folder)
+    r = LogitReader(folder)
+    idx = [i for i, rw in enumerate(r.rows) if split != "test" or int(rw) % FINE_EVERY == 0]
+    c = np.stack([threshold_curve(r.frame(i), gt_frame(t, int(r.rows[i])), grid_levels=FINE_LEVELS) for i in idx])
+    store.save_npz(out, "curve_fine", {"split": split, "fold": fold, "seed": seed, "column": col, "key": key, "trace": t}, len(idx), curve=c, vars=np.array(CURVE_VARS), levels=FINE_LEVELS, row=r.rows[idx])
+    r.close()
+    return str(out)
+
+
+def stage_fine(jobs: int) -> None:
+    columns = {"raa_rc_CR": "CR", "ralf_CR": "CR", "raa_rcl_CLR": "CLR", "ralf_CLR": "CLR"}
+    keys = {col: {input_key(r, m) for r in FINE_RS} for col, m in columns.items()}
+    keys["grt"] = {input_key(r, "R").split("__")[0] for r in FINE_RS}
+    tasks = []
+    for fold, seed, col, key, name, f in shards("test"):
+        if col in keys and key in keys[col] and not _output("curves_fine", "test", fold, seed, col, key, name).exists():
+            tasks.append(("test", fold, seed, col, key, name, str(f)))
+    for fold, seed, col, key, name, f in shards("val_clean"):
+        if col in keys and not _output("curves_fine", "val_clean", fold, seed, col, key, name).exists():
+            tasks.append(("val_clean", fold, seed, col, key, name, str(f)))
+    run(fine_task, tasks, jobs, "fine curves")
+
+
 def run(fn, tasks: list, jobs: int, tag: str) -> None:
     print(f"{tag}: {len(tasks)} tasks", flush=True)
     if not tasks:
@@ -325,7 +361,7 @@ def stage_attribution(jobs: int) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("stage", choices=["curves", "fmax", "records", "swap", "attribution"])
+    ap.add_argument("stage", choices=["curves", "fmax", "records", "swap", "attribution", "fine"])
     ap.add_argument("--split", default="val", choices=["val", "test"])
     ap.add_argument("--jobs", type=int, default=24)
     a = ap.parse_args()
@@ -337,6 +373,8 @@ if __name__ == "__main__":
         stage_records(a.jobs)
     elif a.stage == "swap":
         stage_swap(a.jobs)
+    elif a.stage == "fine":
+        stage_fine(a.jobs)
     else:
         stage_attribution(a.jobs)
     print(f"OFFLINE {a.stage} DONE", flush=True)
