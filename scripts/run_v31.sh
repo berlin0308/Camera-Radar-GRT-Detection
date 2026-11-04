@@ -146,8 +146,8 @@ case "$chain" in
     say "V31 rcfar DONE"
     ;;
   floors)
-    nice -n 10 $PY -m scoreboard.v31 floors --split val </dev/null
-    nice -n 10 $PY -m scoreboard.v31 floors --split test </dev/null
+    nice -n 10 $PY -m scoreboard.v31 floors --split val --jobs 16 </dev/null
+    nice -n 10 $PY -m scoreboard.v31 floors --split test --jobs 16 </dev/null
     $PY -m scoreboard.v31 outside_check </dev/null
     say "V31 floors DONE"
     ;;
