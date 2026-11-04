@@ -1,0 +1,69 @@
+"""Rewrites data_s4/scoreboard/STATUS.md from what is on disk: done, running, missing, cost so far, known problems.
+
+  python -m scoreboard.status            # once
+  python -m scoreboard.status --watch 300  # every 5 minutes until SB2 C finished
+"""
+import argparse
+import subprocess
+import time
+
+from scoreboard import store
+from scoreboard.defs import DATA, FOLDS, ROOT, input_key, stored_columns
+
+KNOWN = """- **Final traces in dev-fold training.** Protocol v3 item 1 says the final folds are never trained, but `fusion.token_adapter_scale.fold_items` trained all development models on 4,177 frames of `shadyside.west` and `edgewood`, and 602–696 of the 1,500 validation frames behind each stored R1 are theirs. Reported for Po-Lin; nothing retrained. Scoreboard computations exclude them, so our validation frames are 1,113 / 1,057 / 874.
+- **ptbreeze validation is all handheld.** Once final traces are removed and GRT's traces have no validation rows, the fold's validation frames come from fifth and shadyside.central. n and F-max for this bike fold are selected on handheld frames.
+- **Baselines share traces with their validation frames**, as the brief specifies. `fixed_loto` measures the effect on n; see `baselines/<fold>/selection.json`.
+- **C and L have one operating point**: binary maps, no logits. No curves or F-max for them.
+- **`hsmoke_*` rows are CC BY-NC derived** (rule 11, flagged `nc_derived`): not for the Oshkosh deliverable.
+- **Logit floor:** levels clip at logit ≤ −9.9, so top-k deeper than that gets ties (mostly raw GRT on dead radar rows).
+- **Every 2nd GT row** for logit-derived records, to stay in the disk budget. `op="stored"` and R, C, L records keep every GT row.
+- **Everything is exploratory** until Po-Lin adopts a rule. The gate is `PROPOSED`.
+"""
+
+
+def count(pattern: str) -> int:
+    return sum(1 for _ in ROOT.glob(pattern))
+
+
+def sessions() -> str:
+    r = subprocess.run(["tmux", "ls"], capture_output=True, text=True)
+    return "\n".join(f"- `{x.split(':')[0]}`" for x in r.stdout.splitlines() if x.startswith("sb")) or "None."
+
+
+def tail(name: str) -> str:
+    f = DATA / "logs/jobs" / name
+    if not f.exists():
+        return "not started"
+    lines = [ln for ln in f.read_text(errors="replace").splitlines() if ln.strip() and "Warning" not in ln]
+    return lines[-1][:150] if lines else "started"
+
+
+def snapshot() -> dict:
+    expected = sum(len({input_key(r, m[1]) for r in rows}) for m, rows in stored_columns().items())
+    t1 = [f"- Baselines (`baselines/<fold>/`): selection written for {', '.join(f for f in FOLDS if (ROOT / 'baselines' / f / 'selection.json').exists()) or 'none'}; test curves for {', '.join(f for f in FOLDS if (ROOT / 'baselines' / f / 'test/fixed.npz').exists()) or 'none'}.",
+          f"- Records of baselines and R, C, L: {count('records/test/*/*.npz')} shards.",
+          f"- Gate table: {'`reports/gate_tier1.md`' if (ROOT / 'reports/gate_tier1.md').exists() else 'not yet'}.",
+          f"- Last line of `logs/jobs/sb_tier1.log`: `{tail('sb_tier1.log')}`"]
+    t2 = [f"- Pilot: {'passed, `reports/pilot.md`, `plan.json`' if (ROOT / 'plan.json').exists() else 'not passed yet'}. `{tail('sb_tier2_pilot.log')}`",
+          f"- Logits on test: {count('logits/test/*/s*/*/*/*/meta.json')} of {sum(len(ts) for ts in FOLDS.values())}-trace sets ({expected} keys per fold-seed), GRT {count('logits/test/*/grt/*/*/meta.json')} of 68.",
+          f"- Logits on validation: {count('logits/val_*/*/s*/*/*/*/meta.json')} shards.",
+          f"- Records from logits: {count('records/*/*/s*/*/*.npz')} shards. Curves: {count('curves/*/*/*/*/*.npz') + count('curves/*/*/grt/*.npz')}. Attribution: {count('attribution/*/*/*/*.npz')}. Gate maps: {count('gates/*/*/*/*.npz')}. Sheets: {count('sheets/*/*.png')}.",
+          f"- F-max: {'`opoints.json`' if (ROOT / 'opoints.json').exists() else 'not yet'}. Summary: {'`reports/tier2_summary.md`' if (ROOT / 'reports/tier2_summary.md').exists() else 'not yet'}.",
+          f"- `sb_tier2_A.log`: `{tail('sb_tier2_A.log')}`", f"- `sb_tier2_B.log`: `{tail('sb_tier2_B.log')}`", f"- `sb_tier2_C.log`: `{tail('sb_tier2_C.log')}`"]
+    return {"1 Tier 1": "\n".join(t1), "2 Tier 2": "\n".join(t2), "3 Cost": f"{store.gpu_hours():.2f} GPU-h of the 40 approved; hard stops at {store.GPU_STOP_H} GPU-h and {store.DISK_STOP_GB} GB.",
+            "4 Running": sessions(), "5 Known problems": KNOWN}
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--watch", type=int)
+    a = ap.parse_args()
+    while True:
+        store.status_write(snapshot())
+        if not a.watch:
+            break
+        log = DATA / "logs/jobs/sb_tier2_C.log"
+        if log.exists() and "SB2 C DONE" in log.read_text(errors="replace"):
+            store.status_write(snapshot())
+            break
+        time.sleep(a.watch)

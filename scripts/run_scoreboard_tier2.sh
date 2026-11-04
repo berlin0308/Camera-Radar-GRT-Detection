@@ -1,8 +1,10 @@
 #!/bin/bash
-# Scoreboard Tier 2 forward passes (docs/designs/scoreboard-data.md). One chain per argument: pilot, A, B. Resumable: finished shards are skipped.
+# Scoreboard Tier 2 (docs/designs/scoreboard-data.md). One chain per argument: pilot, A, B (forward passes), C (offline, CPU; waits for A and B). Resumable:
+# finished outputs are skipped.
 #   tmux new -d -s sb2p "bash scripts/run_scoreboard_tier2.sh pilot >> data_s4/logs/jobs/sb_tier2_pilot.log 2>&1"
 #   tmux new -d -s sb2a "bash scripts/run_scoreboard_tier2.sh A >> data_s4/logs/jobs/sb_tier2_A.log 2>&1"     # after the pilot passed
 #   tmux new -d -s sb2b "bash scripts/run_scoreboard_tier2.sh B >> data_s4/logs/jobs/sb_tier2_B.log 2>&1"
+#   tmux new -d -s sb2c "bash scripts/run_scoreboard_tier2.sh C >> data_s4/logs/jobs/sb_tier2_C.log 2>&1"
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 chain=$1
@@ -30,6 +32,22 @@ case "$chain" in
   B)
     run raa val ptbreeze ""; run raa test ptbreeze ""
     for fold in fifth central; do run ralf val $fold ""; run ralf test $fold ""; done
+    ;;
+  C)
+    L=$IQ1M_DATA/logs/jobs
+    wait_for_chain "$L/sb_tier2_A.log" "SB2 A" "SB2 A DONE"
+    wait_for_chain "$L/sb_tier2_B.log" "SB2 B" "SB2 B DONE"
+    off() { nice -n 10 $PY -m scoreboard.offline "$@" </dev/null; }
+    off curves --split val
+    off fmax
+    off records
+    nice -n 10 $PY -m scoreboard.gate --tier 2 --op r1
+    nice -n 10 $PY -m scoreboard.gate --tier 2 --op fmax
+    off curves --split test
+    off swap
+    off attribution
+    nice -n 10 $PY -m scoreboard.sheets
+    nice -n 10 $PY -m scoreboard.report
     ;;
   *) echo "unknown chain $chain" >&2; exit 2 ;;
 esac

@@ -68,7 +68,10 @@ def main() -> None:
                 for (method, mode), _ in cols:
                     single = method in ("R", "C", "L")
                     try:
-                        m = records(method, mode, row, fold, None if single else seed, op=None if single else op, columns=["chamfer_m", "f05"])
+                        if method == "R" and op == "fmax":
+                            m = records("grt", None, row, fold, None, op="fmax", columns=["chamfer_m", "f05"])
+                        else:
+                            m = records(method, mode, row, fold, None if single else seed, op=None if single else op, columns=["chamfer_m", "f05"])
                     except FileNotFoundError:
                         line.append("not available")
                         continue

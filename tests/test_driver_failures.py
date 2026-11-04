@@ -242,6 +242,22 @@ class SpecificCasesTest(DriverCase):
         self.assertNotIn("OBASSIGN_DONE", out.stdout)
         self.assertIn("run --trace bike/c", self.called())
 
+    def test_scoreboard_offline_waits_for_both_forward_chains(self):
+        (self.logs / "sb_tier2_A.log").write_text("===== SB2 A START\nSB2 A DONE\n")
+        (self.logs / "sb_tier2_B.log").write_text("===== SB2 B START\n===== SB2 B FAILED (exit 1)\n")
+        out = self.run_driver("run_scoreboard_tier2", ["C"], timeout=20)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("SB2 B failed", out.stdout)
+        self.assertNotIn("scoreboard.offline", self.called())
+        (self.logs / "sb_tier2_B.log").write_text("===== SB2 B START\nSB2 B DONE\n")
+        out = self.run_driver("run_scoreboard_tier2", ["C"], timeout=20)
+        self.assertEqual(out.returncode, 0, out.stdout[-500:])
+        self.assertIn("SB2 C DONE", out.stdout)
+        self.assertIn("scoreboard.report", self.called())
+        out = self.run_driver("run_scoreboard_tier2", ["C"], fail="scoreboard.offline fmax", timeout=20)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("SB2 C DONE", out.stdout)
+
     def test_t2lu_stops_at_the_failed_fold(self):
         out = self.run_driver("run_t2lu_scale", ["A"], fail="train.py --run pp_g1u_fifth")
         self.assertNotEqual(out.returncode, 0)
