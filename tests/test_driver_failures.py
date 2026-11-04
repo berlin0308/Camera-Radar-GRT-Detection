@@ -40,6 +40,7 @@ DRIVERS = {
     "run_c_fifth": ([], "ALL DONE", "chamfer_eval.py"),
     "run_cosmos_q3": (["refs"], "refs: DONE", "self_calibrate.py"),
     "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
+    "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
 }
 
 
@@ -152,7 +153,7 @@ class EveryDriverTest(DriverCase):
                 self.assertNotIn(done, out.stdout + self._driver_log(name))
 
     def test_a_missing_gpu_query_stops_drivers_that_pick_a_gpu(self):
-        for name in ("run_g1r_v1", "run_fill_clean", "run_heads_v3", "run_raa_v3", "run_t2lu_scale", "run_l2u_after_export"):
+        for name in ("run_g1r_v1", "run_fill_clean", "run_heads_v3", "run_raa_v3", "run_t2lu_scale", "run_l2u_after_export", "run_scoreboard_tier2"):
             with self.subTest(driver=name):
                 self.reset_state()
                 args, done, _ = DRIVERS[name]
