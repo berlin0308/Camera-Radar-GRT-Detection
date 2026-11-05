@@ -59,11 +59,27 @@ def notes(html: str) -> list:
     return re.findall(r"<aside>.*?</aside>", html, flags=re.S)
 
 
-def check_unchanged(old: str, new: str, slide: str) -> None:
+def layout_signature(html: str) -> list:
+    """Sizes, spacing and flow properties outside inline SVG, colours blanked: they must not change."""
+    body = HEX.sub("#", re.sub(r"<svg.*?</svg>", "", html, flags=re.S))
+    return re.findall(r"(?:font-size|width|height|padding|gap|margin|left|top|right|bottom|flex[a-z-]*|grid[a-z-]*|border-radius|line-height|font-weight|display):[^;\"]*", body)
+
+
+def labels(html: str) -> list:
+    """Alt texts and SVG labels that existed before (a marker legend added by a handler is exempt)."""
+    return [x for x in re.findall(r'(?:alt|aria-label)="([^"]*)"', html) if not x.endswith(" marker")]
+
+
+def check_unchanged(old: str, new: str, slide: str, layout: bool = True) -> None:
+    """Refuse a restyle that changes visible text, notes, alt texts or (unless `layout` is False, for a handler that rebuilds a legend) layout."""
     if visible_text(old) != visible_text(new):
         raise ValueError(f"{slide}: visible text changed")
     if notes(old) != notes(new):
         raise ValueError(f"{slide}: speaker notes changed")
+    if labels(old) != labels(new):
+        raise ValueError(f"{slide}: alt text or svg label changed")
+    if layout and layout_signature(old) != layout_signature(new):
+        raise ValueError(f"{slide}: layout properties changed")
 
 
 def _prop(tag: str, pos: int) -> str:
@@ -193,12 +209,14 @@ def _marker(shape: str, x: float, y: float, r: float, col: str) -> str:
 
 def sf_curve(html: str) -> str:
     """Speed curves: series colour from the legend (R orange, C blue, R+C ink, R+C+L green dashed) and a marker shape each."""
-    html = re.sub(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="(#[0-9A-Fa-f]{6})"/>', _sf_circ, html)
+    html, markers = re.subn(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="(#[0-9A-Fa-f]{6})"/>', _sf_circ, html)
 
     def line(m):
         key = SERIES.get(m.group(1).upper())
         return m.group(0).replace(m.group(1), SENSORS[key]) if key else m.group(0)
-    html = re.sub(r'<(?:polyline|line)\b[^>]*?stroke="(#[0-9A-Fa-f]{6})"[^>]*?stroke-width="[56]"[^>]*>', line, html)
+    html, n = re.subn(r'<(?:polyline|line)\b[^>]*?stroke="(#[0-9A-Fa-f]{6})"[^>]*?stroke-width="[56]"[^>]*>', line, html)
+    if not n or not markers:
+        raise ValueError("sf-curve: series lines or markers not found: the SVG changed, update sf_curve")
     return html.replace('fill="#E07A2E" opacity="0.08"', f'fill="{BAD}" opacity="0.08"')   # the "stopped" band the legend calls orange
 
 
@@ -282,15 +300,19 @@ def main() -> None:
     src, dst = Path(a.src), Path(a.dst)
     dst.mkdir(parents=True, exist_ok=True)
     keep = NEUTRAL | {v for v in SENSORS.values()} | {TP["light"], FP["light"], FP_TEXT["light"], GOOD["light"], OURS_TINT, BAD_TINT, GOOD_TINT, GOOD_BORDER, GOOD_DARK, SLATE_TEXT}
-    changed = 0
+    changed, results = 0, {}
     for f in sorted(src.glob("*.html")):
         sid = f.stem
         if a.only and sid not in a.only:
             continue
         old = f.read_text()
         new = restyle(old, a.deck, sid)
-        check_unchanged(old, new, sid)
-        (dst / f.name).write_text(new)
+        check_unchanged(old, new, sid, layout=(a.deck, sid) not in HANDLERS)
+        results[f.name] = new           # nothing is written until every slide has passed
+    for name, new in results.items():
+        sid = Path(name).stem
+        old = (src / name).read_text()
+        (dst / name).write_text(new)
         changed += new != old
         left = leftover(new, keep)
         print(f"{sid:20s} {'changed' if new != old else 'same   '} {sorted(left) if left else ''}")

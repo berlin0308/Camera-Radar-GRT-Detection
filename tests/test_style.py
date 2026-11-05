@@ -126,6 +126,12 @@ class StripeTest(unittest.TestCase):
         self.assertAlmostEqual(S.stripe_period_m(820, 41, 12), 0.6, delta=0.01)
 
 
+class GridTest(unittest.TestCase):
+    def test_stripe_grid_is_the_scoreboard_grid(self):
+        from scoreboard import defs
+        self.assertEqual((S.BEV_AZ, S.BEV_RES_M), (defs.N_AZ, defs.RES))
+
+
 class PaletteTest(unittest.TestCase):
     """The properties it was validated for, with the dataviz validator's thresholds (all pairs, Machado 2009, OKLab x 100)."""
 

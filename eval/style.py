@@ -109,6 +109,9 @@ def mix_patches(key: str, mode: str) -> list:
     return out
 
 
+BEV_AZ, BEV_RES_M = 1024, 0.08737720774357578   # the scoreboard grid (scoreboard.defs N_AZ, RES); tests/test_style.py checks they agree
+
+
 def stripe_period_m(axis_px: float, span_m: float = 41.0, period_px: float = 12.0) -> float:
     """Metres per stripe period that draws `period_px` pixels on an axis `axis_px` wide showing `span_m` metres (the fan is about 41 m wide)."""
     return period_px * span_m / axis_px
@@ -122,13 +125,13 @@ def bev_colours(mask, key: str, mode: str = "light", period_m: float = 1.0, angl
     A cell is striped only if it lies at least half a period inside its region (distance to the region's edge on a 0.1 m raster):
     a region narrower than one period, such as a wall seen edge-on, stays solid, and a thick region keeps a solid rim in the mix colour,
     so the mix hue stays readable and stripes appear only on the large areas where they carry the recipe.
-    The azimuth axis follows scoreboard.defs (1024 columns over +-90 degrees, 0.0874 m range bins).
+    The grid is the scoreboard's (BEV_AZ columns over +-90 degrees, BEV_RES_M range bins).
     """
     import numpy as np
     from scipy import ndimage
     az, rg = np.nonzero(mask)
     theta = np.linspace(-np.pi / 2, np.pi / 2, mask.shape[0])[az]
-    r = rg * 0.0873772
+    r = rg * BEV_RES_M
     x, y = np.sin(theta) * r, np.cos(theta) * r
     k = canon(key)
     colours = np.full(len(az), SENSORS[k], dtype=object)

@@ -28,7 +28,7 @@ from scipy.spatial import cKDTree  # noqa: E402
 
 from eval.style import FP, GATE_STATE, GOOD, GRID, INK, MUTED, SENSORS, SURFACE, TP, UNRESOLVED, apply, bev_colours, ink, stripe_period_m  # noqa: E402
 from scoreboard.baselines import map_of  # noqa: E402
-from scoreboard.defs import DATA, FOV_COLS, N_AZ, N_RNG, RES, ROOT, SCEN, gt_frame, input_key, nc_derived, threshold_level, to_full  # noqa: E402
+from scoreboard.defs import DATA, FOV_COLS, N_AZ, RES, ROOT, SCEN, gt_frame, input_key, threshold_level, to_full  # noqa: E402
 from scoreboard.metrics import COL, frame_record  # noqa: E402
 from scoreboard.store import LogitReader  # noqa: E402
 from scoreboard.tier1 import SingleSource  # noqa: E402
@@ -61,7 +61,7 @@ def single(sensor: str, scen: str, trace: str, row: int) -> np.ndarray:
     return SingleSource(sensor, SCEN[scen], trace).frame(row)
 
 
-def capra(scen: str, mode: str, fold: str, trace: str, row: int, method: str = "raa_rc", seed: int = 0) -> np.ndarray:
+def head_map(scen: str, mode: str, fold: str, trace: str, row: int, method: str = "raa_rc", seed: int = 0) -> np.ndarray:
     """A fusion head's binary map at its R1 operating point, from the stored logits (every 2nd GT row)."""
     r = LogitReader(ROOT / "logits/test" / fold / f"s{seed}" / f"{method}_{mode}" / input_key(scen, mode) / trace.replace("/", "_"))
     try:
@@ -123,6 +123,8 @@ def photo(ax, img: np.ndarray, label: str = "Camera") -> None:
 
 def save(fig, out: Path, name: str) -> Path:
     p = out / f"{name}.png"
+    if p.exists():
+        raise FileExistsError(f"{p} exists: pass a new --out folder, a stored figure is never overwritten")
     fig.savefig(p, dpi=130, bbox_inches="tight", pad_inches=0.1, facecolor=SURFACE[MODE])
     plt.close(fig)
     return p
@@ -148,7 +150,7 @@ def panel_row(out: Path, name: str, panels: list, width_ratios=None, h: float = 
 # -- the figures ------------------------------------------------------------------------------------------------------
 def fig_read(out: Path) -> tuple:
     gt, row = gt_frame(TRACE["fifth"], 5880), 5880
-    grt, cap = single("R", "clean", TRACE["fifth"], row), capra("clean", "CR", "fifth", TRACE["fifth"], row)
+    grt, cap = single("R", "clean", TRACE["fifth"], row), head_map("clean", "CR", "fifth", TRACE["fifth"], row)
     return panel_row(out, "hff_read", [("Camera", "photo", camera_image(TRACE["fifth"], row), None, None), ("LiDAR ground truth", "map", None, None, gt),
                                        ("GRT radar, clean", "map", grt, score(grt, gt), gt), ("CAPRA R+C, clean", "map", cap, score(cap, gt), gt)],
                      width_ratios=[1.0, 1.0, 1.0, 1.0], h=2.9)
@@ -163,7 +165,7 @@ def fig_dense(out: Path, n_fixed: int = 80000) -> tuple:
 def fig_rain(out: Path) -> tuple:
     t, row = TRACE["fifth"], 672
     gt = gt_frame(t, row)
-    a, b, c = single("R", "clean", t, row), single("R", "rain_s3", t, row), capra("rain_s3", "R", "fifth", t, row)
+    a, b, c = single("R", "clean", t, row), single("R", "rain_s3", t, row), head_map("rain_s3", "R", "fifth", t, row)
     return panel_row(out, "hff_rain", [("Camera", "photo", camera_image(t, row), None, None), ("GRT, clean", "map", a, score(a, gt), gt),
                                        ("GRT, rain S3", "map", b, score(b, gt), gt), ("CAPRA no camera, rain S3", "map", c, score(c, gt), gt)], h=2.9)
 
@@ -184,16 +186,17 @@ def fig_mudraw(out: Path) -> tuple:
                                          ("GRT, mud S3", "map", mud, score(mud, gt), gt), ("GRT, mud S3, top-n cells", "map", top, score(top, gt), gt)], h=2.8)
 
 
-def _scenes(out: Path, name: str, columns) -> tuple:
+def _scenes(out: Path, name: str, columns, lead: bool = False) -> tuple:
+    """Two scenes, one row each. lead=True puts the camera photo and the GT panel before the predictions."""
     t = TRACE["fifth"]
     rows = (5880, 2368)
-    ncols = len(columns) + (2 if name == "hff_same" else 0)      # hff_same adds the camera photo and the GT panel
+    ncols = len(columns) + (2 if lead else 0)
     fig, axes = plt.subplots(2, ncols, figsize=(4.15 * ncols, 6.0))
     shown = {}
     for r, row in enumerate(rows):
         gt = gt_frame(t, row)
         k = 0
-        if name == "hff_same":
+        if lead:
             photo(axes[r, 0], camera_image(t, row), "Camera" if r == 0 else "")
             k = 1
             error_map(axes[r, 1], None, gt)
@@ -210,14 +213,14 @@ def _scenes(out: Path, name: str, columns) -> tuple:
 
 def fig_same(out: Path) -> tuple:
     def no_cam(t, row, gt):
-        return capra("mud_s3", "R", "fifth", t, row)
+        return head_map("mud_s3", "R", "fifth", t, row)
     return _scenes(out, "hff_same", [("CAPRA no camera, mud S3", no_cam),
-                                     ("Fixed map, same cell count", lambda t, row, gt: fixed_map("fifth", int(no_cam(t, row, gt).sum())))])
+                                     ("Fixed map, same cell count", lambda t, row, gt: fixed_map("fifth", int(no_cam(t, row, gt).sum())))], lead=True)
 
 
 def fig_withcam(out: Path) -> tuple:
-    return _scenes(out, "hff_withcam", [("CAPRA no camera", lambda t, row, gt: capra("mud_s3", "R", "fifth", t, row)),
-                                        ("CAPRA R+C", lambda t, row, gt: capra("mud_s3", "CR", "fifth", t, row)),
+    return _scenes(out, "hff_withcam", [("CAPRA no camera", lambda t, row, gt: head_map("mud_s3", "R", "fifth", t, row)),
+                                        ("CAPRA R+C", lambda t, row, gt: head_map("mud_s3", "CR", "fifth", t, row)),
                                         ("Camera alone", lambda t, row, gt: single("C", "mud_s3", t, row))])
 
 
@@ -246,6 +249,8 @@ def fig_t1gate(out: Path) -> tuple:
         for i, r in enumerate(GATE_ROWS):
             for j, (k, _) in enumerate(GATE_COLS):
                 st = g[f"{fold}|0|{k}|{r}"]["state"]
+                if f"{fold}|1|{k}|{r}" not in g:
+                    counts["no_seed1"] = counts.get("no_seed1", 0) + 1
                 st1 = g.get(f"{fold}|1|{k}|{r}", {"state": st})["state"]
                 counts[st] = counts.get(st, 0) + 1
                 a.add_patch(Rectangle((j + 0.04, i + 0.06), 0.92, 0.88, facecolor=colour[st], edgecolor=MUTED[MODE] if st == "reference" else "none", lw=0.7))
@@ -266,6 +271,8 @@ def fig_t1gate(out: Path) -> tuple:
          Patch(facecolor=colour["reference"], edgecolor=MUTED[MODE], label="R reference only (rule 1)"), Line2D([], [], marker="o", color=ink(MODE), ls="", ms=4, label="seed 1 differs")]
     fig.legend(handles=h, ncol=5, loc="lower center", frameon=False, fontsize=9.5, bbox_to_anchor=(0.5, 0.0))
     fig.text(0.5, -0.012, "† Hahner rows use CC BY-NC code (rule 11): research only, not for the Oshkosh deliverable. Seed 0, operating point R1, exploratory.", ha="center", fontsize=8.5, color=MUTED[MODE])
+    if counts.get("no_seed1"):
+        print(f"warning: {counts['no_seed1']} gate cells have no seed-1 entry: the 'seed 1 differs' dots do not cover them", file=sys.stderr)
     return save(fig, out, "hff_t1gate__NOT-FOR-OSHKOSH"), counts
 
 
@@ -273,7 +280,7 @@ def fig_t1gate(out: Path) -> tuple:
 def fig_stripes(out: Path) -> tuple:
     t, row = TRACE["fifth"], 2956
     gt = gt_frame(t, row)
-    pred = capra("night_s3", "CR", "fifth", t, row, "ralf")        # GRLF R+C, low light S3: a large camera blob
+    pred = head_map("night_s3", "CR", "fifth", t, row, "ralf")        # GRLF R+C, low light S3: a large camera blob
     fig, ax = plt.subplots(1, 3, figsize=(13.0, 3.4))
     for a, mode, lab in zip(ax, ("solid", "stripes", "zoom"), ("solid R+C", "R+C with recipe stripes", "same, zoomed on the blob")):
         fan(a)
@@ -291,19 +298,23 @@ def fig_stripes(out: Path) -> tuple:
     return save(fig, out, "stripes_demo"), {"cells": int(pred.sum())}
 
 
+EXACT = ("read", "dense", "t1gate", "stripes")    # reproduce the numbers on the slides they replace; the others are kept out of the default run
 FIGS = {"read": fig_read, "dense": fig_dense, "rain": fig_rain, "mudraw": fig_mudraw, "same": fig_same, "withcam": fig_withcam, "t1gate": fig_t1gate, "stripes": fig_stripes}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, help="a new folder: nothing in it is overwritten silently")
-    ap.add_argument("--only", nargs="*", choices=list(FIGS), default=list(FIGS))
+    ap.add_argument("--only", nargs="*", choices=list(FIGS), default=list(EXACT),
+                    help="default: the figures whose numbers equal the originals; rain, mudraw, same and withcam differ by 0.01 m in Chamfer (stored logits are quantised) and are experimental")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     apply(MODE)
     res = {}
     for k in a.only:
+        if k not in EXACT:
+            print(f"warning: {k} does not reproduce the numbers of the figure it would replace (Chamfer differs by about 0.01 m)", file=sys.stderr)
         path, shown = FIGS[k](out)
         res[k] = {"file": path.name, "numbers": shown}
         print(k, path, json.dumps(shown) if len(json.dumps(shown)) < 700 else "...")

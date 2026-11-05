@@ -44,7 +44,6 @@ class RestyleTest(unittest.TestCase):
     def test_sensor_charts_use_tokens_and_marker_shapes(self):
         svg = ('<svg aria-label="a"><polygon points="0,0" fill="#2563EB"/><circle cx="10" cy="20" r="5.5" fill="#2563EB"/><circle cx="30" cy="40" r="5.5" fill="#16A34A"/>'
                '<circle cx="50" cy="60" r="5.5" fill="#E07A2E"/></svg>')
-        out = R.dt_sensors(svg + LIGHT.split("%s")[0] if False else svg.replace("</svg>", "</svg>") ) if False else None
         legend = "".join(f'<span style="display:inline-flex;align-items:center;gap:10px;font-size:28px;font-weight:600"><span style="display:inline-block;width:34px;height:8px;border-radius:4px;background:{c}"></span>{n}</span>'
                          for c, n in (("#2563EB", "Camera"), ("#16A34A", "LiDAR"), ("#E07A2E", "Radar")))
         out = R.dt_sensors(svg + legend)
@@ -67,6 +66,22 @@ class RestyleTest(unittest.TestCase):
         html = LIGHT % f'<img src="{old}" alt="a">'
         self.assertIn(new, R.restyle(html, "hff", "x"))
         self.assertIn(old, R.restyle(html, "notebook", "x"))
+
+
+class LoudFailureTest(unittest.TestCase):
+    def test_handler_that_matches_nothing_raises(self):
+        with self.assertRaises(ValueError):
+            R.sf_curve("<svg><polyline points='1,1' stroke='#E07A2E'/></svg>")
+        with self.assertRaises(ValueError):
+            R.dt_sensors("<svg></svg>")
+
+    def test_alt_text_and_layout_changes_are_refused(self):
+        old = LIGHT % '<img src="/_blob/a" alt="map" style="width:100px;height:50px">'
+        with self.assertRaises(ValueError):
+            R.check_unchanged(old, old.replace('alt="map"', 'alt="other"'), "x")
+        with self.assertRaises(ValueError):
+            R.check_unchanged(old, old.replace("width:100px", "width:120px"), "x")
+        R.check_unchanged(old, R.restyle(old, "notebook", "x"), "x")
 
 
 class InvariantTest(unittest.TestCase):
