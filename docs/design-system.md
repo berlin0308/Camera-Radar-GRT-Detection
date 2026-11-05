@@ -2,7 +2,7 @@
 
 One rule: **the same sensor, method or state looks the same in every figure, slide, poster panel and video shot**, so a reader understands a figure before reading its legend. Colour is never decoration. Code: `eval/style.py` (tokens and matplotlib style). Check: `tests/test_style.py` and `python -m eval.style`.
 
-Decided 2026-11-05 with Po-Lin (his choices are marked **[Po-Lin]**; defaults I took and he has not confirmed are marked **[default]**).
+Decided 2026-11-05 and 2026-11-06 with Po-Lin (his choices are marked **[Po-Lin]**; defaults I took and he has not confirmed are marked **[default]**).
 
 ## Decisions and preferences
 
@@ -13,8 +13,11 @@ Decided 2026-11-05 with Po-Lin (his choices are marked **[Po-Lin]**; defaults I 
 | One palette for light and dark | Sensor and method colours are identical on every background. Only ink, neutrals and the error orange flip | **[Po-Lin]** agreed |
 | R+C purple | Red + blue = purple, acceptable | **[Po-Lin]** |
 | R+C+L | Wine `#A84168` (all three, still warm). Alternatives he saw: gold-brown, steel blue, purple line with LiDAR-green casing. Not yet confirmed | **[default]** |
-| Mix encoding | Solid hue everywhere; legends, bars and large areas show the recipe as stripes (`mix_patches`). Braided lines and dither were drawn and rejected for now | **[default]**; he asked for alternatives to plain blending and has not chosen |
+| Mix encoding | Solid hue for lines and thin regions; legends, bars and large areas, including large BEV regions, show the recipe as stripes (`mix_patches`, `bev_colours`). Braided lines and dither were drawn and rejected for now | **[Po-Lin]** asked for stripes on large areas on 2026-11-06 |
 | Ours stands out, baselines recede | Ours = CAPRA | from the brief |
+| Rollout | The whole MSCV Capstone Notebook and How Fusion Fails are restyled; slide text, numbers, claims, notes, sizes and layout unchanged (2026-11-06) | **[Po-Lin]** |
+| Figures | Regenerated from stored data on a white background (`apply("light")`) into new files, never over a stored figure; a figure whose numbers cannot be reproduced exactly keeps its original | **[Po-Lin]** |
+| Large mixed BEV areas | R+C, R+C+L and the like are striped inside thick regions (recipe stripes, solid rim); thin regions stay solid | **[Po-Lin]**; the thickness rule is mine |
 | Never colour alone | Every identity colour has a second encoding: marker, line style, weight, glyph or label | from the brief |
 
 ## Tokens
@@ -61,6 +64,14 @@ R+L has no token: it is not a claim row and the palette has no room for a sevent
 1. **Source mode** (what did each sensor see): prediction cells in the colour of the sensors that also contain them (radar only, camera only, both, neither = grey), GT black on top.
 2. **Error mode** (where is it wrong): TP grey-teal, FP orange, FN black. No sensor colours.
 
+### Stripes on BEV maps (source mode)
+
+`eval/style.bev_colours(mask, "R+C", mode, period_m)` gives each occupied cell its colour: one sensor is solid; a mix cycles the recipe colours in diagonal stripes of period `period_m` (45 degrees in metric space), so R+C alternates radar and camera and R+C+L cycles radar, camera, LiDAR. A cell is striped only when it lies at least half a period inside its region (distance to the region's edge on a 0.1 m raster). Consequences, checked on fifth row 2956 (GRLF R+C, low light S3, one large camera blob):
+
+- **Slide size** (an axis about 380 px wide, `stripe_period_m(380, 41, 14)` = 1.5 m, 14 px per period): the thick blob shows clear red and blue stripes inside a solid purple rim, and the thin wall and small blobs stay purple. Stripes are loud: inside a thick region the cell no longer reads purple, only its rim does. That is the intended trade: the recipe is visible where the area is large.
+- **Contact sheets** (`scoreboard/sheets.py`, 190 px axes, 2.6 m period): almost every region is narrower than one period, so stripes rarely appear and the sheet reads as solid hues. Pass a smaller `period_m` only for a figure shown large.
+- **Not for error maps.** Error mode uses TP, FP, FN only; stripes belong to source mode.
+
 ## Rule 1 on a chart
 
 L and R+C+L are near-oracle where LiDAR is intact: GRLF (R+C+L) copies the GT's own sensor and sits at 0.02 m. Draw those rows as a **reference** (`REFERENCE`: alpha 0.45, dotted, hollow) or leave them out; they are never the headline. In the 2026-11-05 palette page the rain and snow rows showed GRLF (R+C+L) 7× lower than CAPRA (R+C+L) (rain S1, fifth: 0.019 against 0.137 m). Those numbers are right and are not a result: LiDAR hardly changes in the simulated rain and snow. On rows where LiDAR does fail (smoke S3–S4, mud S3–S4, sector, dropout) CAPRA (R+C+L) is lower in most, not all, rows (fifth smoke S3: GRLF 0.356, CAPRA 0.440).
@@ -95,7 +106,7 @@ for kw in mix_patches("R+C+L", "light"):          # recipe stripes: radar fill, 
     ax.add_patch(Rectangle((0, 0), 1, 1, **kw))
 ```
 
-Adopted so far (colours only, numbers unchanged): `eval/make_tables.py`, `eval/weights_figure.py` (the RGB weight maps stay literal red/green/blue channels), `scoreboard/sheets.py` (`--out` writes to a copy; the formal store is not touched, and its 93 existing sheets keep the old blue/orange colours because an existing PNG is never overwritten, so a sheet generated later looks different). Everything else keeps its old colours until it is next edited.
+Adopted so far (colours only, numbers unchanged): `eval/make_tables.py`, `eval/weights_figure.py` (the RGB weight maps stay literal red/green/blue channels), `eval/deck_figures.py` (the regenerated deck figures), `scoreboard/sheets.py` (`--out` writes to a copy; the formal store is not touched, and its 93 existing sheets keep the old blue/orange colours because an existing PNG is never overwritten, so a sheet generated later looks different). Everything else keeps its old colours until it is next edited.
 
 ## Validation
 
@@ -112,6 +123,21 @@ Dataviz validator, all pairs of the six sensor colours, Machado 2009 at severity
 | Error orange against radar red, normal vision | 7.1 light, 13.6 dark | ≥ 7 |
 
 Known weak spots, all covered by a second encoding: LiDAR and C+L are close under tritanopia; the error orange is 5.3 from radar red under colour-vision simulation on white (use the glyph and the position); projector washout (modelled as 0.85 peak plus 25 % ambient) puts radar and R+C+L at ΔE 5.6, so weight and markers carry it. Not tested: a real projector, real colour-blind readers (simulation only).
+
+## Deck rollout, 2026-11-06
+
+Tools: `scripts/deck_restyle.py` restyles slide files (colours only; it refuses a slide whose visible text or notes would change; `tests/test_deck_restyle.py`), `eval/deck_figures.py` regenerates figures. Backups of every slide as read: `/home/nas/Personal/Andy/deck_backup_2026-11-06/{notebook,how-fusion-fails}` (175 + 42 slides, with `deck.json` and the version read: Notebook `1793823499-132c`, How Fusion Fails `1793823500-1b62`). The design system is installed in both decks (Fusion Look, `project/ds/fusion-look/tokens.json`).
+
+What changed: the old orange accent (eyebrows, emphasis borders, arrows, highlights) becomes a neutral slate on light slides and light ink on dark ones, because orange now means error. Our results rows get the R+C tint. Orange tints on cards become a neutral tint. In the "For Matt" slides blue ("GRT provides") becomes pass-teal and orange ("not provided", "bottleneck") becomes error orange, and green becomes slate, so the three kinds stay distinct. Pass labels (green) become pass-teal. Navy becomes the deck ink. The radar charts (`dt-sensors`) and the speed curves (`sf-curve`) use the sensor colours with a marker shape per series. The CAPRA diagram (`cwhere`) draws CAPRA in R+C purple, the camera box in camera blue and GRLF as a thin purple outline. In How Fusion Fails the teal accent becomes neutral, except pass or fail labels (`rigdata`, `t1leak`), which become teal and orange.
+
+Kept as they were, because the sentence or the picture next to them names the old colour: `t2-camera`, `rp-example`, `rp-smoke`, `rp-rain` (colours that name boxes in an unchanged figure), `gr-mech`, `r-scoreboard`, `sf-flow` ("橘底", "橘色兩列", "橘色 = 新加的判斷": the orange stays, or the sentence would be false), `sf-curve`'s orange "stopped" band, and in How Fusion Fails `power` and `cedit`.
+
+Figures regenerated from stored data (new files, white background, same numbers as the originals): How Fusion Fails `read` (GRT CD 0.33 F 0.87 12k cells; CAPRA R+C CD 0.09 F 0.95 11k), `dense` and `rdscore` (same image; fixed map CD 1.08 F 0.35 80k) and `t1gate` (the Tier 2 gate table, seed 0 at R1, with the seed-1 dots; Hahner rows are marked † and the file name ends `__NOT-FOR-OSHKOSH`). Their numbers come out equal to the originals' labels.
+
+Figures kept (not regenerated), with the reason:
+- `rain`, `mudraw`, `same`, `withcam` (How Fusion Fails): the stored scoreboard reproduces F and the cell counts but Chamfer differs by 0.01 m (for example rain S3: 0.65 against 0.66) because stored logits are quantised to 0.1; `mudraw`'s top-n panel also depends on tie-breaking. Not identical, so the originals stay.
+- Every other How Fusion Fails figure (tokens, attention, logit change, histograms, power, thresholds, detection heads, teacher boxes, boards) and all 76 figures of the Notebook: the data they need is not in the scoreboard store (GRT tokens, attention, cube statistics, detector outputs) or the generating script is not in the repository, or the script writes to a formal output path (`eval/figures.py`, `eval/make_tables.py`, `eval/weights_figure.py` write under `<root>/figures`). Giving those scripts an `--out` option and running them is the next step if you want them restyled too.
+- Because the originals use the older bright teal for TP, a slide that shows both an old and a regenerated figure mixes two TP shades until the rest are regenerated. The words "青色" and "橙色" on those slides stay true (grey-teal and orange).
 
 ## Slides, poster, video
 

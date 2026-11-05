@@ -109,6 +109,43 @@ def mix_patches(key: str, mode: str) -> list:
     return out
 
 
+def stripe_period_m(axis_px: float, span_m: float = 41.0, period_px: float = 12.0) -> float:
+    """Metres per stripe period that draws `period_px` pixels on an axis `axis_px` wide showing `span_m` metres (the fan is about 41 m wide)."""
+    return period_px * span_m / axis_px
+
+
+def bev_colours(mask, key: str, mode: str = "light", period_m: float = 1.0, angle_deg: float = 45.0):
+    """Cells of a BEV mask [1024 az, 256 range] in the colours of the sensors that made it: solid for one sensor, recipe stripes for a mix.
+
+    Returns x, y in metres (x right, y forward, as the fan plots) and a hex colour per cell. Stripes run at `angle_deg` in metric space with
+    period `period_m`, one band per sensor of the recipe: R+C alternates radar and camera, R+C+L cycles radar, camera, LiDAR.
+    A cell is striped only if it lies at least half a period inside its region (distance to the region's edge on a 0.1 m raster):
+    a region narrower than one period, such as a wall seen edge-on, stays solid, and a thick region keeps a solid rim in the mix colour,
+    so the mix hue stays readable and stripes appear only on the large areas where they carry the recipe.
+    The azimuth axis follows scoreboard.defs (1024 columns over +-90 degrees, 0.0874 m range bins).
+    """
+    import numpy as np
+    from scipy import ndimage
+    az, rg = np.nonzero(mask)
+    theta = np.linspace(-np.pi / 2, np.pi / 2, mask.shape[0])[az]
+    r = rg * 0.0873772
+    x, y = np.sin(theta) * r, np.cos(theta) * r
+    k = canon(key)
+    colours = np.full(len(az), SENSORS[k], dtype=object)
+    if k in RECIPE and len(az):
+        res = 0.1
+        ix, iy = np.round((x + 30) / res).astype(int), np.round(y / res).astype(int)
+        raster = np.zeros((int(60 / res) + 1, int(30 / res) + 1), bool)
+        raster[ix, iy] = True
+        raster = ndimage.binary_closing(raster, structure=np.ones((3, 3)))
+        inside = ndimage.distance_transform_edt(raster)[ix, iy] * res >= period_m / 2
+        bands = [SENSORS[c] for c in RECIPE[k]]
+        a = np.radians(angle_deg)
+        idx = np.floor((x * np.cos(a) + y * np.sin(a)) / (period_m / len(bands))).astype(int) % len(bands)
+        colours[inside] = np.array(bands, dtype=object)[idx[inside]]
+    return x, y, colours
+
+
 def apply(mode: str = "light") -> None:
     """Set the colour-related rcParams for a background (surface, ink, grid, spines, legend). Fonts, sizes, dpi and hatch width are not touched.
     Grid is off by default so image axes stay clean: call ax.grid(True) on line and bar charts (it draws y lines only)."""
