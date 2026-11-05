@@ -165,6 +165,14 @@ Asked by Po-Lin through main: the camera-semantics detection pilot (`explore/det
 - **Drawing:** BEV close-up (12 m × 7.6 m around the box, sensor ▲, 2 m bar): LiDAR GT cells light grey, teacher pedestrian boxes ink (ignored short boxes dashed), vehicles muted; H0 hollow muted rings drawn on top, H2 filled R+C diamonds, H3 hollow R+C squares. All heads read the same R+C map, so they share a hue and differ by marker. Bars of camera arms use the R+C stripes, H0 a light grey reference (not the no-sensor muted).
 - **Words not computed:** what a crop shows ("a group of people by a mailbox", "a pole with a crossing sign", "a garage entrance") is my reading of the image, said so in the notes. `not` labels are the pilot's Claude ratings; no human has checked them.
 
+## det-v1 decision record slide, 2026-11-06 (Notebook)
+
+Asked by Po-Lin through main: one slide on the det-v1 plan change for Table 5 (design PR #10, `docs/designs/detection-protocol.md` @ 6a9aed0). Section "det-v1", slide `det-v1-decision`, appended after the detection-semantics slides (Notebook slide 212), so 205-211 keep their numbers. `scripts/deck_detv1_slide.py --out <new folder>` writes it; `tests/test_deck_detv1.py`.
+
+- **Layout:** a five-step label-flow diagram in HTML boxes with SVG arrows (candidates → blind Claude labels → routing by confidence → Po-Lin's blind audits → frozen `det-gt-v1-dev`). Routing has three boxes: `high` accepted (pass teal border, ✓), uncertain near VRU to Po-Lin (dark, the one human step), other uncertain to ignore or dropped (dashed muted). No sensor colour: nothing on it is a sensor. Three cards below: why, classes and metric, plan change and status (dark).
+- **Tag:** footer `DECISION RECORD 11/06` with the doc and commit; bottom line `decision record · as of 11/06`.
+- **Wording vs main's brief:** "15 of 17 apparent misses are the same car" is §1.4's "15 of 17 have an OpenBox vehicle 2.0-3.2 m away" (9 with the centre inside the VoxelNeXt box), so the slide says "mostly the same car's surface box". "B2 ≈ 5 GPU-h" is the B1-B2 total in §7.4 (B2 alone ≈ 3).
+
 ## Slides, poster, video
 
 **Notebook, oral and website slides** (Slides type, 1920 × 1080): type scale 60 title / 44 heading / 30 body / 24 caption and footer, nothing under 24 on new slides; margins 128 px, footer one 24 px row at bottom 64 px; one idea per slide. A figure is a plate: put it on its own background (white) inside the slide, `object-fit: contain`, with its sensors and GT as above. Slide chrome is neutral: no orange or red accents (they mean error or radar). "Ours" rows get a purple tint (the method's own colour) and bold; bad numbers use `#C2410C` with a × or the word. Existing slides keep their sizes until reworked: several carry 21–23 px text.
