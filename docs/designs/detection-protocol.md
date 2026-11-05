@@ -1,6 +1,6 @@
 # Detection evaluation protocol for Table 5 (det-v1): design
 
-Status: **design only, for Po-Lin's approval. Nothing here is implemented, scored or adopted.** Eng lane, branch `eng/detection-protocol`, written 2026-11-06, revised the same day after three fresh-context reviews (§10). Counting scripts and a 40-item Claude pilot ran on CPU on development traces only. Their files are under `data_s4/explore/det-protocol/` and change no formal result. Names: CAPRA = `raa_*`, GRLF = `ralf_*`; R, C, L = single sensors. Rows are rows of the stride-4 data root (`data_s4`, 5 Hz).
+Status: **approved 2026-11-06 (Po-Lin; decision record in §8). Phase A is being implemented on this branch.** Eng lane, branch `eng/detection-protocol`, written 2026-11-06, revised the same day after three fresh-context reviews (§10). Counting scripts and a 40-item Claude pilot ran on CPU on development traces only. Their files are under `data_s4/explore/det-protocol/` and change no formal result. Names: CAPRA = `raa_*`, GRLF = `ralf_*`; R, C, L = single sensors. Rows are rows of the stride-4 data root (`data_s4`, 5 Hz).
 
 ## 0. Summary
 
@@ -415,6 +415,22 @@ If a final audit stratum fails, it follows §3.6's rule (one fresh draw, then un
 - **D7. Degraded rows.**
   - (a) Claims only on rows passing the pair check (recommended, 0 GPU-h).
   - (b) Train heads on the fusion models' S2–S3 mix, so degraded rows mean something. For the R head that is a single-sensor model trained on degraded data, which touches that non-goal.
+
+### Decision record
+
+2026-11-06. Po-Lin approved the design and D1–D7 as recommended ("都照建議 go"), relayed by main. Budget approved: Phase A (CPU, ≈ 0.4 GPU-h, ≈ 1,800 Claude labels) and B2 (≈ 5 GPU-h). Anything beyond that, including any D2 retraining, needs Po-Lin again.
+
+| decision | chosen |
+|---|---|
+| D1 | Plan change accepted with the wording above: `docs/plan.md` (non-goal, changelog 2026-11-06) and an amendment under Protocol v3 item 11 in `docs/experiments.md`. Notion is synced by main |
+| D2 | Run B2 first, then return to Po-Lin with the numbers; default (b) |
+| D3 | Queue near VRU only; overflow cap 800 |
+| D4 | Claude Code agents, no API key, about 10 boxes per agent; agent-call count reported as the work goes |
+| D5 | Vehicles match within 2.5 m of the footprint |
+| D6 | Occluded pedestrians ignored and reported separately; depictions, reflections and structure are false positives; S1 and S2 run as sensitivity scorings |
+| D7 | (a): claims only on rows that pass the pair check |
+
+Flow: Phase A on `eng/detection-protocol`; PR #10 stays the PR and is marked ready when Phase A is done. Step A2 and the queue stop for Po-Lin's labels on a page built like the label check's. The final folds stay untouched.
 
 ## 9. Not verified
 
