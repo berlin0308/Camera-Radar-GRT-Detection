@@ -74,7 +74,7 @@ def section_of(deck: dict) -> dict:
 
 
 def tag_text(slide: str, section: str) -> tuple:
-    date = SLIDE_DATE.get(slide, SECTION_DATE[section])
+    date = SLIDE_DATE.get(slide) or SECTION_DATE[section]
     short = date.lstrip("0")
     old = slide in OLD_SLIDES or section in OLD_SECTIONS
     if not old:
@@ -85,7 +85,12 @@ def tag_text(slide: str, section: str) -> tuple:
     return True, t
 
 
+TAG_RE = re.compile(r"<p style=\"position:absolute;left:128px;bottom:6px;[^>]*>[^<]*</p>\n")
+
+
 def add_tag(html: str, text: str, old: bool, dark: bool) -> str:
+    """Add (or replace) the version line. Running twice on the same slide leaves one line."""
+    html = TAG_RE.sub("", html)
     colour = ("#FF8A3D" if dark else FP_TEXT["light"]) if old else ("#9AA6B4" if dark else MUTED["light"])
     p = (f'<p style="position:absolute;left:128px;bottom:6px;width:1664px;font-family:\'IBM Plex Mono\',\'Courier New\',monospace;font-size:24px;'
          f'font-weight:{700 if old else 400};color:{colour}">{text}</p>\n')
@@ -101,7 +106,7 @@ BG, INK_, CARD, LINE, SOFT = "#F6F4EF", "#1B2430", "#FFFDF9", "#E2DED5", "#4A556
 def section(sid: str, body: str, notes: str, foot: str, pad: str = "104px 128px 150px") -> str:
     return (f'<section id="{sid}" data-transition="fade" style="background:{BG};color:{INK_};{F};padding:{pad};display:flex;flex-direction:column;gap:22px">\n{body}\n'
             f'<p style="position:absolute;left:128px;bottom:44px;width:1664px;{MONO};font-size:24px;color:#6B7280">{foot}</p>\n'
-            f'<p style="position:absolute;left:128px;bottom:6px;width:1664px;{MONO};font-size:24px;color:{MUTED["light"]}">latest · as of {TODAY[5:].replace("-", "/").lstrip("0")} · master 5d24956 + PR #9</p>\n'
+            f'<p style="position:absolute;left:128px;bottom:6px;width:1664px;{MONO};font-size:24px;color:{MUTED["light"]}">latest · as of {TODAY[5:].replace("-", "/").lstrip("0")}</p>\n'
             f'<aside>{notes}</aside>\n</section>\n')
 
 
@@ -134,7 +139,7 @@ def gate_counts() -> tuple:
     return c, sorted(bad)
 
 
-def chip(color: str, name: str, sub: str, shape: str = "") -> str:
+def chip(color: str, name: str, sub: str) -> str:
     return (f'<div style="display:flex;align-items:center;gap:12px;width:300px"><div style="width:44px;height:44px;border-radius:8px;background:{color};flex:none"></div>'
             f'<div style="display:flex;flex-direction:column;gap:0"><p style="font-size:26px;font-weight:600;line-height:1.2">{name}</p><p style="{MONO};font-size:24px;color:{SOFT};line-height:1.2">{sub}</p></div></div>')
 
@@ -169,9 +174,9 @@ def new_slides(fig_numbers: dict, blobs: dict) -> dict:
 
     out["latest-gate"] = section(
         "latest-gate",
-        head("Latest · scoreboard Tier 2 · PROPOSED gate, exploratory", "31 行裡 26 行站得住；問題集中在 mud 和 Hahner")
+        head("Latest · scoreboard Tier 2 · PROPOSED gate, exploratory", f"31 行裡 {31 - len(bad)} 行站得住；問題集中在 mud 和 Hahner")
         + img(blobs["gate"], "Gate table: 31 rows by 7 columns for three folds. Almost all cells pass; mud S3 and mud S4 are mostly below the fixed map.", 1664, 470)
-        + f'<div style="display:flex;gap:20px">{card("數字 (R1，seed 0 + 1)", f"fusion 四欄 × 3 fold × 2 seed × 31 行 = 744 格：{c['pass']} pass，{c['below']} below，{c['unresolved']} unresolved，{c['reference']} reference。每一格 fusion 都過的行：26 / 31。例外：{exceptions}。")}'
+        + f'<div style="display:flex;gap:20px">{card("數字 (R1，seed 0 + 1)", f"fusion 四欄 × 3 fold × 2 seed × 31 行 = 744 格：{c['pass']} pass，{c['below']} below，{c['unresolved']} unresolved，{c['reference']} reference。每一格 fusion 都過的行：{31 - len(bad)} / 31。例外：{exceptions}。")}'
         + card("怎麼讀", "pass = Chamfer 和 F 都明顯贏過「不看傳感器的固定地圖」。reference = LiDAR 沒壞的行，L 與 R+C+L 只當參考（rule 1）。† = Hahner 模擬器（CC BY-NC，只做研究，不進 Oshkosh 交付物）。") + '</div>',
         "Figure: eval/deck_figures.py (fig_t1gate), from data_s4/scoreboard/reports/gate_tier2_r1.json (cell colours from seed 0, a dot where seed 1 differs); the same figure is on How Fusion Fails 't1gate'. Counts and the five exception rows verified from the JSON on 11/06. The gate is PROPOSED, not adopted (Po-Lin decides); every number is exploratory; development folds only. Hahner rows: rule 11.",
         "MSCV Capstone Notebook · latest · scoreboard")
@@ -191,7 +196,7 @@ def new_slides(fig_numbers: dict, blobs: dict) -> dict:
         "latest-maps",
         head("Latest · how to read a BEV map now", "兩種圖，不混在同一格：看哪裡錯，或看哪個傳感器看到")
         + img(blobs["modes"], "Camera frame, the error map of GRLF R+C at low light S3, and the same cells drawn as R+C stripes.", 1664, 458)
-        + f'<div style="display:flex;gap:20px">{card("Error mode（看哪裡錯）", "只有三種顏色：灰青 = 預測且 0.5 m 內有真值，橘 = 預測但附近沒有真值（false positive），黑 = LiDAR 真值（GT）。這一幀 GRLF 的 CD 8.44 m：左邊那塊橘色是暗處的 camera 假格子。")}'
+        + f'<div style="display:flex;gap:20px">{card("Error mode（看哪裡錯）", f"只有三種顏色：灰青 = 預測且 0.5 m 內有真值，橘 = 預測但附近沒有真值（false positive），黑 = LiDAR 真值（GT）。這一幀 GRLF 的 CD {fig_numbers['modes']['numbers']['GRLF R+C']['cd']:.2f} m：左邊那塊橘色是暗處的 camera 假格子。")}'
         + card("Source mode（看誰看到）", "同一批格子按傳感器上色：雷達紅、camera 藍、LiDAR 青綠。R+C、R+C+L 這種混合全部畫成斜紋，不再畫紫色或酒紅；每條斜紋是一個傳感器。") + '</div>',
         "Figure: eval/deck_figures.py (fig_modes): fifth row 2956, low light S3, GRLF R+C stored logits at R1 (seed 0). The camera panel is the clean frame: low light is simulated and not applied to this photo. Error mode and source mode are never mixed in one panel (docs/design-system.md). Stripes: Po-Lin asked for stripes and no purple on 2026-11-06; eval/style.py bev_colours, period chosen for slide size (14 px).",
         "MSCV Capstone Notebook · latest · maps")
@@ -237,6 +242,9 @@ def main() -> None:
     old = other = 0
     for f in sorted(Path(a.slides).glob("*.html")):
         html = f.read_text()
+        if sec.get(f.stem) is None or f.stem.startswith("latest-"):      # a slide the latest section added: no version line, it is current
+            (out / f.name).write_text(html)
+            continue
         isold, text = tag_text(f.stem, sec[f.stem])
         dark = bool(re.search(r"<section[^>]*background:#1B2430", html))
         (out / f.name).write_text(add_tag(html, text, isold, dark))

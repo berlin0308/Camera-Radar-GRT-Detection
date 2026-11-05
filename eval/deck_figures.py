@@ -321,7 +321,7 @@ def fig_latest_lines(out: Path) -> tuple:
             if key.endswith("CLR"):
                 keep = 1 if cond == "mud" else 3                # R+C+L only where LiDAR actually fails: mud S1-S4, smoke S3-S4; elsewhere it copies the GT's sensor
                 ys[:keep] = [np.nan] * keep
-            style = line_kwargs(name if name in ("CAPRA (R+C)", "GRLF (R+C)", "CAPRA (R+C+L)", "GRLF (R+C+L)", "GRT") else name, MODE)
+            style = line_kwargs(name, MODE)
             a.plot(range(5), ys, **style)
             nums[f"{cond}/{name}"] = [None if y != y else round(float(y), 3) for y in ys]
         a.set_title(cond, fontsize=12)

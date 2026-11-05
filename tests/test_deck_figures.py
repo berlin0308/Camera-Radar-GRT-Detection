@@ -21,8 +21,12 @@ class LabelTest(unittest.TestCase):
     def test_gate_columns_are_the_seven_of_the_scoreboard(self):
         self.assertEqual([c[0] for c in D.GATE_COLS], ["R|R", "C|C", "L|L", "ralf|CR", "raa_rc|CR", "ralf|CLR", "raa_rcl|CLR"])
 
+    def test_default_run_has_only_figures_that_match_their_originals_or_are_new(self):
+        self.assertEqual(set(D.EXACT), {"read", "dense", "t1gate", "stripes"})
+        self.assertTrue({"rain", "mudraw", "same", "withcam"}.isdisjoint(D.EXACT))
+
     def test_every_figure_name_is_registered(self):
-        self.assertEqual(set(D.FIGS), {"read", "dense", "rain", "mudraw", "same", "withcam", "t1gate", "stripes"})
+        self.assertEqual(set(D.FIGS), {"read", "dense", "rain", "mudraw", "same", "withcam", "t1gate", "stripes", "latest_lines", "modes"})
 
 
 if __name__ == "__main__":

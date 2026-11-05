@@ -41,6 +41,15 @@ class TagTest(unittest.TestCase):
         for sec in L.OLD_SECTIONS | L.RESULT_SECTIONS:
             self.assertIn(sec, L.SECTION_DATE)
 
+    def test_add_tag_twice_leaves_one_line(self):
+        html = '<section id="x"><aside>n</aside></section>'
+        once = L.add_tag(html, "OLD · a", True, False)
+        self.assertEqual(L.add_tag(once, "OLD · b", True, False).count("bottom:6px"), 1)
+        self.assertIn("OLD · b", L.add_tag(once, "OLD · b", True, False))
+
+    def test_slide_with_a_date_does_not_need_its_section_in_the_table(self):
+        self.assertEqual(L.tag_text("status", "no-such-section")[1][:21], "OLD · as of 10/12 · p")
+
     def test_add_tag_goes_before_the_notes_and_changes_nothing_else(self):
         html = '<section id="x"><p>text</p><aside>notes</aside></section>'
         out = L.add_tag(html, "OLD · as of 10/10", True, False)
