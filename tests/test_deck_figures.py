@@ -23,10 +23,11 @@ class LabelTest(unittest.TestCase):
 
     def test_default_run_has_only_figures_that_match_their_originals_or_are_new(self):
         self.assertEqual(set(D.EXACT), {"read", "dense", "t1gate", "stripes"})
-        self.assertTrue({"rain", "mudraw", "same", "withcam"}.isdisjoint(D.EXACT))
+        self.assertTrue({"rain", "mudraw", "same", "withcam"}.isdisjoint(set(D.EXACT) | set(D.NEW)))
+        self.assertEqual(set(D.NEW), {"latest_lines", "modes", "examples"})
 
     def test_every_figure_name_is_registered(self):
-        self.assertEqual(set(D.FIGS), {"read", "dense", "rain", "mudraw", "same", "withcam", "t1gate", "stripes", "latest_lines", "modes"})
+        self.assertEqual(set(D.FIGS), {"read", "dense", "rain", "mudraw", "same", "withcam", "t1gate", "stripes", "latest_lines", "modes", "examples"})
 
 
 if __name__ == "__main__":

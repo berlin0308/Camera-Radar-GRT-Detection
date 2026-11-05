@@ -18,6 +18,7 @@ Decided 2026-11-05 and 2026-11-06 with Po-Lin (his choices are marked **[Po-Lin]
 | Rollout | The whole MSCV Capstone Notebook and How Fusion Fails are restyled; slide text, numbers, claims, notes, sizes and layout unchanged (2026-11-06) | **[Po-Lin]** |
 | Figures | Regenerated from stored data on a white background (`apply("light")`) into new files, never over a stored figure; a figure whose numbers cannot be reproduced exactly keeps its original | **[Po-Lin]** |
 | Mixed BEV regions | R+C, R+C+L and the like are all stripes, never the mix colour | **[Po-Lin]** |
+| Default map mode | Source mode is the default for BEV maps on new example slides; error mode stays where a slide is about errors (2026-11-06) | **[Po-Lin]** "default 畫 source mode" |
 | Never colour alone | Every identity colour has a second encoding: marker, line style, weight, glyph or label | from the brief |
 
 ## Tokens
@@ -61,7 +62,7 @@ R+L has no token: it is not a claim row and the palette has no room for a sevent
 
 ### Two map modes, never mixed in one panel
 
-1. **Source mode** (what did each sensor see): prediction cells in the colour of the sensors that also contain them (radar only, camera only, both, neither = grey), GT black on top.
+1. **Source mode** (what did each sensor see; **the default**, **[Po-Lin]** 2026-11-06): prediction cells in the colour of the sensors that also contain them (radar only, camera only, both = R+C stripes, neither = grey), GT black on top. A single sensor's own map is drawn in its colour. Code: `eval/deck_figures.py` `source_parts`, `source_map`, `source_legend`. Errors are then read from the panel's numbers (Chamfer, F, and the false-positive share in the slide text), not from colour.
 2. **Error mode** (where is it wrong): TP grey-teal, FP orange, FN black. No sensor colours.
 
 ### Stripes on BEV maps (source mode)
@@ -145,6 +146,15 @@ Figures kept (not regenerated), with the reason:
 - **Judgement calls, mine:** which slides are background and which are OLD, and the as-of date of a slide with no date on it. They are tables in `scripts/deck_latest.py`; change a row and rerun.
 - **Six new slides at the end** (section "latest"): where the project stands, the scoreboard gate table, CAPRA against GRLF per condition (R+C+L only where LiDAR fails), how to read the maps now (error mode and stripes), this palette, and what is open. Every number is read from the scoreboard gate table or `numbers.json` of `eval/deck_figures.py`, or quoted from the source named in the slide's notes. Nothing is a claim.
 - **Not verified:** the new slides were sized by hand from their content and never rendered, so check the first screen of each for overflow.
+
+## Example slides, weather × severity, 2026-11-06 (Notebook)
+
+**[Po-Lin]** asked for one example per slide covering every weather and severity, showing where CAPRA does better, what could be improved and what each weather does. Tools: `eval/deck_figures.py --only examples` (run with `IQ1M_DATA` set to the sweep root, because the camera degrader reads it) and `scripts/deck_examples.py` (`tests/test_deck_examples.py`). Section "examples" at the end of the Notebook: an intro, 20 slides (night, rain, snow, smoke, mud × S1–S4), a summary table and a takeaways slide.
+
+- **Frame choice, fixed before any map was drawn:** one fifth frame per weather, the same for S1–S4 so the severity ramp shows on one scene. Per frame, gain = GRLF minus CAPRA Chamfer (R+C, R1, seed 0), averaged over S1–S4; keep frames with at least the median GT cell count; take the frame nearest the 80th percentile. It is a typical win, not the best frame, and because it is chosen on the mean, CAPRA loses to GRLF on 5 of the 20 rows on that frame (rain S2–S3, snow S4, mud S3–S4). Those slides say so in the "可以加強" card.
+- **Figure:** the camera panel is the stored pinhole frame through the same physics degrader the trained camera model saw (`augment/camera_physics.Degrader`); GRT and the camera model from the stored caches; GRLF and CAPRA from stored logits at R1. Maps in source mode.
+- **Text:** every number comes from the gate table (fifth means, seed 0; gate states over 3 folds × 2 seeds), the per-frame records (shares of frames) or `configs/degradation.yaml` (weather parameters), computed by the script. The only words not computed are the takeaways slide's suggestion ("draw less when neither sensor can be trusted"), marked as a suggestion in its notes.
+- **Not verified:** the slides were sized from their content and never rendered (no browser on the server). The figure is 960 × 514 px on the slide, so the panel titles are small.
 
 ## Slides, poster, video
 

@@ -85,6 +85,7 @@ def tag_text(slide: str, section: str) -> tuple:
     return True, t
 
 
+CURRENT = ("latest-", "ex-")    # id prefixes of the current slides (this script, scripts/deck_examples.py)
 TAG_RE = re.compile(r"<p style=\"position:absolute;left:128px;bottom:6px;[^>]*>[^<]*</p>\n")
 
 
@@ -103,10 +104,10 @@ MONO = "font-family:'IBM Plex Mono','Courier New',monospace"
 BG, INK_, CARD, LINE, SOFT = "#F6F4EF", "#1B2430", "#FFFDF9", "#E2DED5", "#4A5563"
 
 
-def section(sid: str, body: str, notes: str, foot: str, pad: str = "104px 128px 150px") -> str:
+def section(sid: str, body: str, notes: str, foot: str, pad: str = "104px 128px 150px", tag: str = "latest") -> str:
     return (f'<section id="{sid}" data-transition="fade" style="background:{BG};color:{INK_};{F};padding:{pad};display:flex;flex-direction:column;gap:22px">\n{body}\n'
             f'<p style="position:absolute;left:128px;bottom:44px;width:1664px;{MONO};font-size:24px;color:#6B7280">{foot}</p>\n'
-            f'<p style="position:absolute;left:128px;bottom:6px;width:1664px;{MONO};font-size:24px;color:{MUTED["light"]}">latest · as of {TODAY[5:].replace("-", "/").lstrip("0")}</p>\n'
+            f'<p style="position:absolute;left:128px;bottom:6px;width:1664px;{MONO};font-size:24px;color:{MUTED["light"]}">{tag} · as of {TODAY[5:].replace("-", "/").lstrip("0")}</p>\n'
             f'<aside>{notes}</aside>\n</section>\n')
 
 
@@ -242,7 +243,7 @@ def main() -> None:
     old = other = 0
     for f in sorted(Path(a.slides).glob("*.html")):
         html = f.read_text()
-        if sec.get(f.stem) is None or f.stem.startswith("latest-"):      # a slide the latest section added: no version line, it is current
+        if sec.get(f.stem) is None or f.stem.startswith(CURRENT):      # a slide this script or deck_examples.py added: no version line, it is current
             (out / f.name).write_text(html)
             continue
         isold, text = tag_text(f.stem, sec[f.stem])

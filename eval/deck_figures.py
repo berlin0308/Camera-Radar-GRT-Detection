@@ -1,13 +1,15 @@
 """Deck figures regenerated from stored data in the design system's colours (How Fusion Fails: error-mode BEV maps, scoreboard gate table).
 
-  python -m eval.deck_figures --out <new folder> [--only read dense rain mudraw same withcam t1gate stripes]
+  python -m eval.deck_figures --out <new folder> [--only read dense rain mudraw same withcam t1gate stripes latest_lines modes examples]
+
+'examples' needs IQ1M_DATA set to the scoreboard's data root (the camera degrader reads it): IQ1M_DATA=<sweep root> python -m eval.deck_figures ...
 
 Reads the scoreboard store (data_s4/scoreboard), the stored caches and the camera video; no GPU, no network. Writes only under --out,
 never over a stored figure: pass a new folder. Every panel title prints the frame's Chamfer (m), F@0.5 and cell count (thousands, rounded down, as the first version of these figures printed it),
 computed with scoreboard.metrics; numbers.json beside the figures holds the unrounded values.
 
 Error mode (docs/design-system.md): predicted cell with GT within 0.5 m = TP (grey-teal), without = FP (orange), GT in ink on top.
-Source mode (the stripes demo): cells in the colour of the sensors that made them, recipe stripes on thick regions.
+Source mode (the stripes demo, and the default of the example slides, Po-Lin 11/06): cells in the colour of the sensors that made them, recipe stripes for mixes.
 """
 import argparse
 import json
@@ -26,7 +28,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
 
-from eval.style import FP, GATE_STATE, GOOD, GRID, INK, MUTED, SENSORS, SURFACE, TP, UNRESOLVED, apply, bev_colours, ink, line_kwargs, stripe_period_m  # noqa: E402
+from eval.style import FP, GATE_STATE, GOOD, GRID, INK, MUTED, SENSORS, SURFACE, TP, UNRESOLVED, apply, bev_colours, ink, line_kwargs, mix_patches, stripe_period_m  # noqa: E402
 from scoreboard.baselines import map_of  # noqa: E402
 from scoreboard.defs import DATA, FOV_COLS, N_AZ, RES, ROOT, SCEN, gt_frame, input_key, threshold_level, to_full  # noqa: E402
 from scoreboard.metrics import COL, frame_record  # noqa: E402
@@ -353,14 +355,133 @@ def fig_modes(out: Path) -> tuple:
     return save(fig, out, "latest_modes"), {"GRLF R+C": score(pred, gt)}
 
 
+# -- examples: one frame per weather, every severity (fifth, seed 0, R1) ------------------------------------------------------------
+EX_CONDS = ("night", "rain", "snow", "smoke", "mud")
+EX_PCT = 80          # the example frame sits at this percentile of CAPRA's per-frame gain over GRLF: a typical win, not the best frame
+EX_COLS = ["chamfer_m", "f05", "cells_gt"]
+
+
+def pick_example(cond: str, fold: str = "fifth", seed: int = 0) -> dict:
+    """One frame per weather, used at every severity so the severity ramp is visible on the same scene.
+
+    Rule (fixed before looking at any map): per frame, gain = GRLF Chamfer - CAPRA Chamfer (R+C, R1), averaged over S1-S4;
+    keep frames whose GT has at least the median cell count (no near-empty scenes); take the frame closest to the
+    EX_PCT-th percentile of the gain. Also returns per-row frame statistics for the slide text."""
+    from scoreboard.load import records
+    cap, grlf = {}, {}
+    for i in (1, 2, 3, 4):
+        r = f"{cond}_s{i}"
+        cap[r] = records("raa_rc", "CR", r, fold, seed=seed, columns=EX_COLS).set_index("frame")
+        grlf[r] = records("ralf", "CR", r, fold, seed=seed, columns=EX_COLS).set_index("frame")
+    rows = list(cap)
+    gain = sum(grlf[r].chamfer_m - cap[r].chamfer_m for r in rows) / len(rows)
+    gt = cap[rows[0]].cells_gt
+    cand = gain[gt >= gt.median()]
+    frame = int((cand - np.percentile(cand, EX_PCT)).abs().idxmin())
+    stats = {}
+    for r in rows:
+        g = grlf[r].chamfer_m - cap[r].chamfer_m
+        alone = {s: records(s, s, r, fold, columns=["chamfer_m"]).set_index("frame").chamfer_m.reindex(cap[r].index) for s in ("R", "C")}
+        if g.isna().any() or any(a.isna().any() for a in alone.values()):
+            raise ValueError(f"{r}: the fusion and single-sensor records do not cover the same frames")
+        stats[r] = {"frames": int(len(g)), "share_better_grlf": float((g > 0).mean()), "median_gain_grlf": float(g.median()),
+                    "share_better_grt": float((cap[r].chamfer_m < alone["R"]).mean()), "share_better_c": float((cap[r].chamfer_m < alone["C"]).mean()),
+                    "share_better_both": float(((cap[r].chamfer_m < alone["R"]) & (cap[r].chamfer_m < alone["C"])).mean()),
+                    "frame_gain_grlf": float(g[frame]), "frame_pct": float((g[cand.index] < g[frame]).mean() * 100)}      # percentile of this row's gain among the candidates
+    return {"frame": frame, "gt_cells": int(gt[frame]), "gain_mean_s1_s4": float(gain[frame]), "rule": f"p{EX_PCT} of mean GRLF-CAPRA Chamfer gain over S1-S4, GT cells >= median", "rows": stats}
+
+
+def camera_input(cond: str, level: int, trace: str, row: int) -> np.ndarray:
+    """The pinhole image the trained camera model saw for this row: the stored clean frame through the same physics degrader."""
+    import iq1m_paths
+    from augment.camera_physics import Degrader
+    from bev.camera_geometry import pinhole
+    if Path(iq1m_paths.DATA).resolve() != Path(DATA).resolve():
+        raise RuntimeError(f"the degrader reads {iq1m_paths.DATA}, the scoreboard {DATA}: run with IQ1M_DATA={DATA}")
+    src = DATA / "cache/camera_frames/pinhole" / trace
+    i = int(np.flatnonzero(np.load(src / "rows.npy") == row)[0])
+    img = np.asarray(np.load(src / "rgb.npy", mmap_mode="r")[i])
+    return Degrader(cond, level, trace, "clean", pinhole(640, 360, 113.0))(img, row)
+
+
+def score_pr(pred: np.ndarray, gt: np.ndarray) -> dict:
+    rec = frame_record(pred, gt)
+    return {"cd": float(rec[COL["chamfer_m"]]), "f": float(rec[COL["f05"]]), "p": float(rec[COL["p05"]]), "r": float(rec[COL["r05"]]), "cells": int(rec[COL["cells_pred"]])}
+
+
+EX_STRIPE = stripe_period_m(380, 41, 14)     # the panel is about 380 px wide on the slide
+
+
+def source_parts(pred: np.ndarray, grt: np.ndarray, cam: np.ndarray, own: str | None = None) -> list:
+    """Disjoint parts of `pred` with the sensor key they are drawn in (None = no single sensor predicts it, drawn muted)."""
+    if own:
+        return [(pred, own)]
+    return [(pred & ~grt & ~cam, None), (pred & grt & ~cam, "R"), (pred & cam & ~grt, "C"), (pred & grt & cam, "R+C")]      # drawn in this order
+
+
+def source_map(ax, pred: np.ndarray, gt: np.ndarray, grt: np.ndarray, cam: np.ndarray, own: str | None = None, size: float = 1.4) -> None:
+    """Source mode (Po-Lin 11/06: the default for the example slides): a single sensor's map in its own colour (own='R' or 'C'); a fusion map
+    cell by cell in the colour of the single sensors that also predict it (radar, camera, R+C stripes for both, muted for neither). GT in ink on top."""
+    fan(ax)
+    for part, key in source_parts(pred, grt, cam, own):
+        if key is None:
+            x, y = xy(part)
+            ax.scatter(x, y, s=size, c=MUTED[MODE], linewidths=0, rasterized=True, zorder=2)
+            continue
+        x, y, col = bev_colours(part, key, MODE, period_m=EX_STRIPE)
+        ax.scatter(x, y, s=size, c=list(col), linewidths=0, rasterized=True, zorder=2)
+    x, y = xy(gt)
+    ax.scatter(x, y, s=0.6, c=ink(MODE), linewidths=0, rasterized=True, zorder=3)
+
+
+def source_legend(fig) -> None:
+    h = [Patch(**mix_patches("R", MODE)[0], label="radar (GRT also predicts it)"), Patch(**mix_patches("C", MODE)[0], label="camera (camera model also predicts it)"),
+         Patch(**mix_patches("R+C", MODE)[0], label="both"), Patch(color=MUTED[MODE], label="neither"),
+         Line2D([], [], marker="s", color=ink(MODE), ls="", ms=5, label="LiDAR ground truth")]
+    fig.legend(handles=h, ncol=5, loc="lower center", frameon=False, fontsize=11.5, bbox_to_anchor=(0.5, -0.03))
+
+
+def fig_examples(out: Path) -> tuple:
+    t, fold = TRACE["fifth"], "fifth"
+    nums = {}
+    for cond in EX_CONDS:
+        pick = pick_example(cond, fold)
+        row = pick["frame"]
+        gt = gt_frame(t, row)
+        nums[cond] = {**pick, "maps": {}}
+        for level in (1, 2, 3, 4):
+            r = f"{cond}_s{level}"
+            maps = [("GRT radar", single("R", r, t, row)), ("Camera model", single("C", r, t, row)),
+                    ("GRLF R+C", head_map(r, "CR", fold, t, row, "ralf")), ("CAPRA R+C (ours)", head_map(r, "CR", fold, t, row))]
+            fig, ax = plt.subplots(2, 3, figsize=(12.6, 6.4), gridspec_kw={"hspace": 0.32, "wspace": 0.04})
+            photo(ax[0, 0], camera_input(cond, level, t, row), f"Camera input, {cond} S{level} (simulated)")
+            error_map(ax[0, 1], None, gt)
+            ax[0, 1].set_title(f"LiDAR ground truth\n{int(gt.sum())} cells", fontsize=13.5, pad=4)
+            shown = {}
+            grt_map, cam_map = maps[0][1], maps[1][1]
+            for a, (name, pred), own in zip([ax[0, 2], ax[1, 0], ax[1, 1], ax[1, 2]], maps, ("R", "C", None, None)):
+                sc = score_pr(pred, gt)
+                n = max(int(pred.sum()), 1)
+                sc["in_grt"], sc["in_cam"] = float((pred & grt_map).sum() / n), float((pred & cam_map).sum() / n)     # share of its cells the single sensors also predict
+                source_map(a, pred, gt, grt_map, cam_map, own)
+                a.set_title(f"{name}\nCD {sc['cd']:.2f} m   F {sc['f']:.2f}   {sc['cells'] / 1000:.1f}k cells", fontsize=13.5, pad=4, fontweight="bold" if "ours" in name else "normal")
+                shown[name] = sc
+            nums[cond]["maps"][r] = shown
+            source_legend(fig)
+            save(fig, out, f"ex_{cond}_s{level}")
+    return out / "ex_night_s1.png", nums
+
+
 EXACT = ("read", "dense", "t1gate", "stripes")    # reproduce the numbers on the slides they replace; the others are kept out of the default run
-FIGS = {"read": fig_read, "dense": fig_dense, "rain": fig_rain, "mudraw": fig_mudraw, "same": fig_same, "withcam": fig_withcam, "t1gate": fig_t1gate, "stripes": fig_stripes, "latest_lines": fig_latest_lines, "modes": fig_modes}
+NEW = ("latest_lines", "modes", "examples")        # no original to match: every number comes from the store
+FIGS = {"read": fig_read, "dense": fig_dense, "rain": fig_rain, "mudraw": fig_mudraw, "same": fig_same, "withcam": fig_withcam, "t1gate": fig_t1gate, "stripes": fig_stripes,
+        "latest_lines": fig_latest_lines, "modes": fig_modes, "examples": fig_examples}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, help="a new folder: nothing in it is overwritten silently")
-    ap.add_argument("--only", nargs="*", choices=list(FIGS), default=list(EXACT) + ["latest_lines", "modes"],
+    ap.add_argument("--only", nargs="*", choices=list(FIGS), default=list(EXACT) + list(NEW),
                     help="default: the figures whose numbers equal the originals; rain, mudraw, same and withcam differ by 0.01 m in Chamfer (stored logits are quantised) and are experimental")
     a = ap.parse_args()
     out = Path(a.out)
@@ -368,7 +489,7 @@ def main() -> None:
     apply(MODE)
     res = {}
     for k in a.only:
-        if k not in EXACT and k not in ("latest_lines", "modes"):
+        if k not in EXACT and k not in NEW:
             print(f"warning: {k} does not reproduce the numbers of the figure it would replace (Chamfer differs by about 0.01 m)", file=sys.stderr)
         path, shown = FIGS[k](out)
         res[k] = {"file": path.name, "numbers": shown}
