@@ -17,7 +17,7 @@ from scoreboard.metrics import COL, frame_record, points
 from scoreboard.store import LogitReader
 
 FRAMES = 6
-AXIS_PX = 190   # a panel is about 190 px wide at the sheet's dpi; stripes get the period that draws 12 px there
+AXIS_PX = 190   # a panel is about 190 px wide at the sheet's dpi; stripes get the period that draws 8 px there (small panels need a fine period)
 SEED = 0
 # (label, method, mode, sensors the panel uses: None = no sensor, drawn muted)
 PANELS = [("GT", None, None, None), ("fixed_cd", None, None, None), ("R (prob >= 3)", "R", None, "R"), ("GRLF R+C", "ralf", "CR", "R+C"), ("CAPRA R+C", "raa_rc", "CR", "R+C"), ("GRLF R+C+L", "ralf", "CLR", "R+C+L"), ("CAPRA R+C+L", "raa_rcl", "CLR", "R+C+L"), ("CAPRA R+C F-max", "raa_rc", "CR", "R+C")]
@@ -65,7 +65,7 @@ def sheet(args) -> str:
             x, _ = points(p)
             gx, _ = points(g)
             if lab != "GT" and sensors:
-                px, py, col = bev_colours(p, sensors, "light", period_m=stripe_period_m(AXIS_PX))   # mixes: recipe stripes on large regions
+                px, py, col = bev_colours(p, sensors, "light", period_m=stripe_period_m(AXIS_PX, period_px=8))   # mixes: recipe stripes, never the mix colour
                 ax.scatter(px, py, s=0.8, c=list(col), linewidths=0)
             elif lab != "GT":
                 ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.8, c=MUTED["light"], linewidths=0)

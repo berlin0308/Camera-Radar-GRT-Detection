@@ -26,7 +26,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
 
-from eval.style import FP, GATE_STATE, GOOD, GRID, INK, MUTED, SENSORS, SURFACE, TP, UNRESOLVED, apply, bev_colours, ink, stripe_period_m  # noqa: E402
+from eval.style import FP, GATE_STATE, GOOD, GRID, INK, MUTED, SENSORS, SURFACE, TP, UNRESOLVED, apply, bev_colours, ink, line_kwargs, stripe_period_m  # noqa: E402
 from scoreboard.baselines import map_of  # noqa: E402
 from scoreboard.defs import DATA, FOV_COLS, N_AZ, RES, ROOT, SCEN, gt_frame, input_key, threshold_level, to_full  # noqa: E402
 from scoreboard.metrics import COL, frame_record  # noqa: E402
@@ -282,7 +282,7 @@ def fig_stripes(out: Path) -> tuple:
     gt = gt_frame(t, row)
     pred = head_map("night_s3", "CR", "fifth", t, row, "ralf")        # GRLF R+C, low light S3: a large camera blob
     fig, ax = plt.subplots(1, 3, figsize=(13.0, 3.4))
-    for a, mode, lab in zip(ax, ("solid", "stripes", "zoom"), ("solid R+C", "R+C with recipe stripes", "same, zoomed on the blob")):
+    for a, mode, lab in zip(ax, ("solid", "stripes", "zoom"), ("solid R+C (before)", "R+C as stripes", "same, zoomed")):
         fan(a)
         if mode == "solid":
             x, y = xy(pred)
@@ -298,14 +298,69 @@ def fig_stripes(out: Path) -> tuple:
     return save(fig, out, "stripes_demo"), {"cells": int(pred.sum())}
 
 
+# -- new figures for the "latest progress" slides (no original to match: every number is read from the store) ---------------
+LINE_METHODS = [("CAPRA (R+C)", "raa_rc|CR"), ("GRLF (R+C)", "ralf|CR"), ("GRT", "R|R"), ("C", "C|C")]
+LINE_LIDAR = [("CAPRA (R+C+L)", "raa_rcl|CLR"), ("GRLF (R+C+L)", "ralf|CLR")]
+LINE_CONDS = ("night", "rain", "snow", "smoke", "mud")
+LIDAR_FAILS = ("smoke", "mud")      # rule 1: R+C+L is a claim only where LiDAR fails (smoke S3-S4, mud); elsewhere it copies the GT's own sensor
+
+
+def fig_latest_lines(out: Path) -> tuple:
+    g = json.load(open(ROOT / "reports/gate_tier2_r1.json"))
+    cd = lambda fold, key, row: g[f"{fold}|0|{key.split('|')[0]}|{key.split('|')[1]}|{row}"]
+    fold = "fifth"
+    fig, ax = plt.subplots(1, 5, figsize=(14.0, 3.5), sharey=True)
+    nums = {}
+    fixed = cd(fold, "R|R", "clean")["cd_fixed"]
+    for a, cond in zip(ax, LINE_CONDS):
+        rows = ["clean"] + [f"{cond}_s{i}" for i in (1, 2, 3, 4)]
+        a.axhline(fixed, color=MUTED[MODE], lw=1, ls=(0, (1, 2)))
+        series = LINE_METHODS + (LINE_LIDAR if cond in LIDAR_FAILS else [])
+        for name, key in reversed(series):
+            ys = [cd(fold, key, r)["cd"] for r in rows]
+            if key.endswith("CLR"):
+                keep = 1 if cond == "mud" else 3                # R+C+L only where LiDAR actually fails: mud S1-S4, smoke S3-S4; elsewhere it copies the GT's sensor
+                ys[:keep] = [np.nan] * keep
+            style = line_kwargs(name if name in ("CAPRA (R+C)", "GRLF (R+C)", "CAPRA (R+C+L)", "GRLF (R+C+L)", "GRT") else name, MODE)
+            a.plot(range(5), ys, **style)
+            nums[f"{cond}/{name}"] = [None if y != y else round(float(y), 3) for y in ys]
+        a.set_title(cond, fontsize=12)
+        a.set_xticks(range(5), ["clean", "S1", "S2", "S3", "S4"], fontsize=9)
+        a.set_yscale("log"), a.set_ylim(0.25, 9)
+        a.set_yticks([0.5, 1, 2, 5], ["0.5", "1", "2", "5"])
+        a.minorticks_off(), a.grid(True)
+    ax[0].set_ylabel("Chamfer (m), lower is better")
+    h = [Line2D([], [], **line_kwargs(n, MODE), label=n) for n in ("CAPRA (R+C)", "GRLF (R+C)", "GRT", "C", "CAPRA (R+C+L)", "GRLF (R+C+L)")]
+    h.append(Line2D([], [], color=MUTED[MODE], lw=1, ls=(0, (1, 2)), label="fixed map"))
+    fig.legend(handles=h, ncol=7, loc="lower center", frameon=False, fontsize=9, bbox_to_anchor=(0.5, -0.06))
+    return save(fig, out, "latest_lines"), nums
+
+
+def fig_modes(out: Path) -> tuple:
+    t, row = TRACE["fifth"], 2956
+    gt = gt_frame(t, row)
+    pred = head_map("night_s3", "CR", "fifth", t, row, "ralf")
+    fig, ax = plt.subplots(1, 3, figsize=(13.0, 3.6))
+    photo(ax[0], camera_image(t, row), "Camera (clean frame; low light is simulated)")
+    error_map(ax[1], pred, gt)
+    ax[1].set_title(title("Error mode: GRLF R+C", score(pred, gt)), fontsize=12)
+    fan(ax[2])
+    x, y, col = bev_colours(pred, "R+C", MODE, period_m=stripe_period_m(380, 41, 14))
+    ax[2].scatter(x, y, s=1.6, c=list(col), linewidths=0, rasterized=True)
+    gx, gy = xy(gt)
+    ax[2].scatter(gx, gy, s=0.5, c=ink(MODE), linewidths=0, rasterized=True, zorder=3)
+    ax[2].set_title("Source mode: the same cells as R+C stripes", fontsize=12)
+    return save(fig, out, "latest_modes"), {"GRLF R+C": score(pred, gt)}
+
+
 EXACT = ("read", "dense", "t1gate", "stripes")    # reproduce the numbers on the slides they replace; the others are kept out of the default run
-FIGS = {"read": fig_read, "dense": fig_dense, "rain": fig_rain, "mudraw": fig_mudraw, "same": fig_same, "withcam": fig_withcam, "t1gate": fig_t1gate, "stripes": fig_stripes}
+FIGS = {"read": fig_read, "dense": fig_dense, "rain": fig_rain, "mudraw": fig_mudraw, "same": fig_same, "withcam": fig_withcam, "t1gate": fig_t1gate, "stripes": fig_stripes, "latest_lines": fig_latest_lines, "modes": fig_modes}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, help="a new folder: nothing in it is overwritten silently")
-    ap.add_argument("--only", nargs="*", choices=list(FIGS), default=list(EXACT),
+    ap.add_argument("--only", nargs="*", choices=list(FIGS), default=list(EXACT) + ["latest_lines", "modes"],
                     help="default: the figures whose numbers equal the originals; rain, mudraw, same and withcam differ by 0.01 m in Chamfer (stored logits are quantised) and are experimental")
     a = ap.parse_args()
     out = Path(a.out)
@@ -313,7 +368,7 @@ def main() -> None:
     apply(MODE)
     res = {}
     for k in a.only:
-        if k not in EXACT:
+        if k not in EXACT and k not in ("latest_lines", "modes"):
             print(f"warning: {k} does not reproduce the numbers of the figure it would replace (Chamfer differs by about 0.01 m)", file=sys.stderr)
         path, shown = FIGS[k](out)
         res[k] = {"file": path.name, "numbers": shown}

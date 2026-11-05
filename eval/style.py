@@ -120,15 +120,14 @@ def stripe_period_m(axis_px: float, span_m: float = 41.0, period_px: float = 12.
 def bev_colours(mask, key: str, mode: str = "light", period_m: float = 1.0, angle_deg: float = 45.0):
     """Cells of a BEV mask [1024 az, 256 range] in the colours of the sensors that made it: solid for one sensor, recipe stripes for a mix.
 
-    Returns x, y in metres (x right, y forward, as the fan plots) and a hex colour per cell. Stripes run at `angle_deg` in metric space with
-    period `period_m`, one band per sensor of the recipe: R+C alternates radar and camera, R+C+L cycles radar, camera, LiDAR.
-    A cell is striped only if it lies at least half a period inside its region (distance to the region's edge on a 0.1 m raster):
-    a region narrower than one period, such as a wall seen edge-on, stays solid, and a thick region keeps a solid rim in the mix colour,
-    so the mix hue stays readable and stripes appear only on the large areas where they carry the recipe.
+    Returns x, y in metres (x right, y forward, as the fan plots) and a hex colour per cell. Every cell of a mix is striped, and the mix
+    colour itself is never drawn (Po-Lin, 2026-11-06: stripes, no purple): diagonal bands at `angle_deg` in metric space with period
+    `period_m`, one band per sensor of the recipe, so R+C alternates radar and camera and R+C+L cycles radar, camera, LiDAR.
+    The phase is global, so neighbouring regions and neighbouring panels line up. A region narrower than one period shows one band
+    or two: pick `period_m` for the figure's size (stripe_period_m) so that a wall still alternates along its length.
     The grid is the scoreboard's (BEV_AZ columns over +-90 degrees, BEV_RES_M range bins).
     """
     import numpy as np
-    from scipy import ndimage
     az, rg = np.nonzero(mask)
     theta = np.linspace(-np.pi / 2, np.pi / 2, mask.shape[0])[az]
     r = rg * BEV_RES_M
@@ -136,16 +135,10 @@ def bev_colours(mask, key: str, mode: str = "light", period_m: float = 1.0, angl
     k = canon(key)
     colours = np.full(len(az), SENSORS[k], dtype=object)
     if k in RECIPE and len(az):
-        res = 0.1
-        ix, iy = np.round((x + 30) / res).astype(int), np.round(y / res).astype(int)
-        raster = np.zeros((int(60 / res) + 1, int(30 / res) + 1), bool)
-        raster[ix, iy] = True
-        raster = ndimage.binary_closing(raster, structure=np.ones((3, 3)))
-        inside = ndimage.distance_transform_edt(raster)[ix, iy] * res >= period_m / 2
-        bands = [SENSORS[c] for c in RECIPE[k]]
+        bands = np.array([SENSORS[c] for c in RECIPE[k]], dtype=object)
         a = np.radians(angle_deg)
         idx = np.floor((x * np.cos(a) + y * np.sin(a)) / (period_m / len(bands))).astype(int) % len(bands)
-        colours[inside] = np.array(bands, dtype=object)[idx[inside]]
+        colours = bands[idx]
     return x, y, colours
 
 

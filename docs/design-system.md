@@ -17,7 +17,7 @@ Decided 2026-11-05 and 2026-11-06 with Po-Lin (his choices are marked **[Po-Lin]
 | Ours stands out, baselines recede | Ours = CAPRA | from the brief |
 | Rollout | The whole MSCV Capstone Notebook and How Fusion Fails are restyled; slide text, numbers, claims, notes, sizes and layout unchanged (2026-11-06) | **[Po-Lin]** |
 | Figures | Regenerated from stored data on a white background (`apply("light")`) into new files, never over a stored figure; a figure whose numbers cannot be reproduced exactly keeps its original | **[Po-Lin]** |
-| Large mixed BEV areas | R+C, R+C+L and the like are striped inside thick regions (recipe stripes, solid rim); thin regions stay solid | **[Po-Lin]**; the thickness rule is mine |
+| Mixed BEV regions | R+C, R+C+L and the like are all stripes, never the mix colour | **[Po-Lin]** |
 | Never colour alone | Every identity colour has a second encoding: marker, line style, weight, glyph or label | from the brief |
 
 ## Tokens
@@ -66,11 +66,9 @@ R+L has no token: it is not a claim row and the palette has no room for a sevent
 
 ### Stripes on BEV maps (source mode)
 
-`eval/style.bev_colours(mask, "R+C", mode, period_m)` gives each occupied cell its colour: one sensor is solid; a mix cycles the recipe colours in diagonal stripes of period `period_m` (45 degrees in metric space), so R+C alternates radar and camera and R+C+L cycles radar, camera, LiDAR. A cell is striped only when it lies at least half a period inside its region (distance to the region's edge on a 0.1 m raster). Consequences, checked on fifth row 2956 (GRLF R+C, low light S3, one large camera blob):
+`eval/style.bev_colours(mask, "R+C", mode, period_m)` gives each occupied cell its colour: one sensor is solid; **a mix is all stripes and the mix colour is never drawn** (**[Po-Lin]**, 2026-11-06: "stripes, no purple"). Diagonal bands (45 degrees in metric space, global phase, so neighbouring regions and panels line up), one band per sensor of the recipe: R+C alternates radar and camera, R+C+L cycles radar, camera, LiDAR. Pick the period for the figure's size with `stripe_period_m(axis_px, span_m, period_px)`: 14 px per period at slide size, 8 px on the contact sheets. A region narrower than one period shows one band or two, so a wall alternates along its length rather than across it. The first version kept a solid purple rim and striped only thick regions; Po-Lin asked for stripes everywhere. The cost is a loud picture: a mixed region no longer reads as one hue, only as the two sensors side by side, which is the intent.
 
-- **Slide size** (an axis about 380 px wide, `stripe_period_m(380, 41, 14)` = 1.5 m, 14 px per period): the thick blob shows clear red and blue stripes inside a solid purple rim, and the thin wall and small blobs stay purple. Stripes are loud: inside a thick region the cell no longer reads purple, only its rim does. That is the intended trade: the recipe is visible where the area is large.
-- **Contact sheets** (`scoreboard/sheets.py`, 190 px axes, 2.6 m period): almost every region is narrower than one period, so stripes rarely appear and the sheet reads as solid hues. Pass a smaller `period_m` only for a figure shown large.
-- **Not for error maps.** Error mode uses TP, FP, FN only; stripes belong to source mode.
+Not for error maps: error mode uses TP, FP, FN only; stripes belong to source mode.
 
 ## Rule 1 on a chart
 
@@ -138,6 +136,15 @@ Figures kept (not regenerated), with the reason:
 - `rain`, `mudraw`, `same`, `withcam` (How Fusion Fails): the stored scoreboard reproduces F and the cell counts but Chamfer differs by 0.01 m (for example rain S3: 0.65 against 0.66) because stored logits are quantised to 0.1; `mudraw`'s top-n panel also depends on tie-breaking. Not identical, so the originals stay.
 - Every other How Fusion Fails figure (tokens, attention, logit change, histograms, power, thresholds, detection heads, teacher boxes, boards) and all 76 figures of the Notebook: the data they need is not in the scoreboard store (GRT tokens, attention, cube statistics, detector outputs) or the generating script is not in the repository, or the script writes to a formal output path (`eval/figures.py`, `eval/make_tables.py`, `eval/weights_figure.py` write under `<root>/figures`). Giving those scripts an `--out` option and running them is the next step if you want them restyled too.
 - Because the originals use the older bright teal for TP, a slide that shows both an old and a regenerated figure mixes two TP shades until the rest are regenerated. The words "青色" and "橙色" on those slides stay true (grey-teal and orange).
+
+## Version lines and the "latest" slides, 2026-11-06 (Notebook)
+
+**[Po-Lin]** asked for the old Notebook slides to say what version they are, and for a few slides at the end showing the latest progress "like the palette page". Tool: `scripts/deck_latest.py` (`tests/test_deck_latest.py`).
+
+- **Version line** (bottom of every slide, 24 px mono, one line above the notes): `OLD · as of <date> · protocol <v> · commit <hash>` in error orange, or `background · as of <date> · commit <hash>` in grey. OLD = a slide that reports results, decisions, plans or proposals dated before the current protocol (94 slides: the lab log, the 10/12 and 10/13 proposals, the status and Gate 1 snapshots, the speed and CAPRA result slides, the results board, the plan). Background = definitions and explainers (81 slides). The as-of date comes from the slide's own eyebrow, else from its section. The commit is the first master commit that contains that state (`COMMITS` in the script; the 10/17 and 10/18 work was committed on 11/03, so those slides point at `e52c60a`). Protocol: none before 10/17, v1 on 10/17 (superseded), v3 from 10/18, with "v3.1 clean split pending". Result slides from 10/15 on also say that development-fold training used final-trace frames (found 11/04).
+- **Judgement calls, mine:** which slides are background and which are OLD, and the as-of date of a slide with no date on it. They are tables in `scripts/deck_latest.py`; change a row and rerun.
+- **Six new slides at the end** (section "latest"): where the project stands, the scoreboard gate table, CAPRA against GRLF per condition (R+C+L only where LiDAR fails), how to read the maps now (error mode and stripes), this palette, and what is open. Every number is read from the scoreboard gate table or `numbers.json` of `eval/deck_figures.py`, or quoted from the source named in the slide's notes. Nothing is a claim.
+- **Not verified:** the new slides were sized by hand from their content and never rendered, so check the first screen of each for overflow.
 
 ## Slides, poster, video
 

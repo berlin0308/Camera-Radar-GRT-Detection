@@ -96,33 +96,36 @@ class StripeTest(unittest.TestCase):
         m[300:303, 50:52] = True            # a thin blob of 6 cells, apart from the large region
         return m
 
-    def test_large_region_is_striped_with_the_recipe_colours(self):
-        x, y, c = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)
-        big = c[6:]                                      # nonzero order is by azimuth: the 6 thin cells (az 300-302) come first
-        self.assertEqual(set(big), {S.SENSORS["R"], S.SENSORS["C"], S.SENSORS["R+C"]})   # stripes inside, a solid rim in the mix colour
-        striped = [v for v in big if v != S.SENSORS["R+C"]]
-        self.assertGreater(len(striped), len(big) // 3)
-        share = sum(v == S.SENSORS["R"] for v in striped) / len(striped)
+    def test_a_mix_is_all_stripes_and_never_the_mix_colour(self):
+        _, _, c = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)
+        self.assertEqual(set(c), {S.SENSORS["R"], S.SENSORS["C"]})
+        self.assertNotIn(S.SENSORS["R+C"], set(c))
+        share = sum(v == S.SENSORS["R"] for v in c) / len(c)
         self.assertTrue(0.35 < share < 0.65, share)      # about half and half
 
     def test_three_sensor_mix_cycles_three_colours(self):
         _, _, c = S.bev_colours(self.mask(), "R+C+L", "light", period_m=1.0)
-        self.assertTrue({S.SENSORS["R"], S.SENSORS["C"], S.SENSORS["L"]} <= set(c[6:]))
+        self.assertEqual(set(c), {S.SENSORS["R"], S.SENSORS["C"], S.SENSORS["L"]})
+        self.assertNotIn(S.SENSORS["R+C+L"], set(c))
 
-    def test_thin_region_and_single_sensor_stay_solid(self):
-        _, _, c = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)
-        self.assertEqual(set(c[:6]), {S.SENSORS["R+C"]})
+    def test_a_single_sensor_stays_solid(self):
         _, _, c = S.bev_colours(self.mask(), "R", "light")
         self.assertEqual(set(c), {S.SENSORS["R"]})
 
-    def test_stripes_are_deterministic_and_follow_the_period(self):
-        import numpy as np
+    def test_stripes_are_deterministic_follow_the_period_and_share_a_phase(self):
         a = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)[2]
         b = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)[2]
         self.assertTrue((a == b).all())
         wide = S.bev_colours(self.mask(), "R+C", "light", period_m=4.0)[2]
         self.assertGreater(int((a[1:] != a[:-1]).sum()), int((wide[1:] != wide[:-1]).sum()))   # a finer period changes colour more often
-        self.assertEqual(set(S.bev_colours(self.mask(), "R+C", "light", period_m=40.0)[2]), {S.SENSORS["R+C"]})   # no region is a period wide: all solid
+        # the phase is global: a cell has the same colour whether it is drawn alone or with the rest
+        import numpy as np
+        one = np.zeros((1024, 256), bool)
+        one[520, 150] = True
+        x, y, c1 = S.bev_colours(one, "R+C", "light", period_m=1.0)
+        full = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)
+        i = [k for k in range(len(full[0])) if abs(full[0][k] - x[0]) < 1e-9 and abs(full[1][k] - y[0]) < 1e-9][0]
+        self.assertEqual(c1[0], full[2][i])
         self.assertAlmostEqual(S.stripe_period_m(820, 41, 12), 0.6, delta=0.01)
 
 
