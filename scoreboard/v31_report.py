@@ -41,6 +41,10 @@ def stride() -> int:
     return json.load(open(ROOT / "plan.json"))["stride"]
 
 
+def seed1_stride() -> int | None:
+    return json.load(open(ROOT / "plan.json")).get("seed_stride", {}).get("1")
+
+
 def boot():
     from scripts.protocol_v3_report import blocks, boot_means, ci, resample_weights
     return blocks, boot_means, ci, resample_weights
@@ -176,6 +180,46 @@ def old_vs_new(st: int, seeds: list) -> list:
     return out
 
 
+SEED_COLS = (("raa_rc", "CR"), ("raa_rc", "R"), ("raa_rcl", "CLR"), ("raa_rcl", "CR"), ("raa_rcl", "R"), ("ralf", "CLR"), ("ralf", "CR"), ("ralf", "R"))
+
+
+def seed_gap(st: int, seeds: list) -> list:
+    """s1 - s0 of each column with a seed 1, per row and operating point, on seed 1's frames (a subset of seed 0's), paired CI over frames."""
+    if 1 not in seeds:
+        return []
+    blocks, boot_means, ci, _ = boot()
+    out = []
+    for fold in FOLDS:
+        for method, mode in SEED_COLS:
+            for op in ("cdmin", "fmax", "r1"):
+                for row in SCEN:
+                    x, y = load_cell(method, mode, row, fold, 1, op, st, ["chamfer_m", "f05"]), load_cell(method, mode, row, fold, 0, op, st, ["chamfer_m", "f05"])
+                    if x is None or y is None:
+                        continue
+                    j = x.merge(y[["trace", "frame", "chamfer_m", "f05"]].rename(columns={"chamfer_m": "cd0", "f05": "f0"}), on=["trace", "frame"])
+                    assert len(j) == len(x), (fold, method, mode, op, row, len(j), len(x))
+                    bid, nb = blocks({t: g["ts"].to_numpy() for t, g in j.groupby("trace", sort=False)})
+                    v = np.stack([j[c].to_numpy(np.float64) for c in ("chamfer_m", "f05", "cd0", "f0")])
+                    b = boot_means(v, bid, weights(nb))
+                    out.append({"fold": fold, "method": method, "mode": mode, "op": op, "row": row, "tier": tier_of(row), "frames": len(j), "cd_s1": float(v[0].mean()), "cd_s0": float(v[2].mean()), "d_cd": float(v[0].mean() - v[2].mean()),
+                                "d_cd_lo": ci(b[:, 0] - b[:, 2])[0], "d_cd_hi": ci(b[:, 0] - b[:, 2])[1], "f_s1": float(v[1].mean()), "f_s0": float(v[3].mean()), "d_f": float(v[1].mean() - v[3].mean()),
+                                "d_f_lo": ci(b[:, 1] - b[:, 3])[0], "d_f_hi": ci(b[:, 1] - b[:, 3])[1]})
+    return out
+
+
+def seed_table(rows: list) -> list:
+    if not rows:
+        return []
+    out = [f"\n## Seed 1 against seed 0, CAPRA and GRLF only, on seed 1's frames (every {seed1_stride()}th GT row, a subset of seed 0's). Signed tier mean of s1 − s0 and the tier means\n",
+           "Seed 1 of the other methods is cut for disk (`reports/cuts.json`). Headlines above stay seed 0. The CI resamples frames, not runs.\n",
+           "| fold | column | mode | op | tier | s0 Chamfer | s1 Chamfer | mean Δ | rows with CI excluding 0, s1 better / worse | s0 F | s1 F | mean ΔF |", "|---|---|---|---|---|---:|---:|---:|---|---:|---:|---:|"]
+    for k in sorted({(r["fold"], r["method"], r["mode"], r["op"], r["tier"]) for r in rows}):
+        v = [r for r in rows if (r["fold"], r["method"], r["mode"], r["op"], r["tier"]) == k]
+        out.append(f"| {k[0]} | {k[1]} | {k[2]} | {k[3]} | {k[4]} | {np.mean([r['cd_s0'] for r in v]):.3f} | {np.mean([r['cd_s1'] for r in v]):.3f} | {np.mean([r['d_cd'] for r in v]):+.3f} | "
+                   f"{sum(r['d_cd_hi'] < 0 for r in v)} / {sum(r['d_cd_lo'] > 0 for r in v)} of {len(v)} | {np.mean([r['f_s0'] for r in v]):.3f} | {np.mean([r['f_s1'] for r in v]):.3f} | {np.mean([r['d_f'] for r in v]):+.3f} |")
+    return out + [""]
+
+
 ABLATIONS = {"raa_rc": [("camera absent", "R", "CR")], "raa_rcl": [("LiDAR absent", "CR", "CLR"), ("camera and LiDAR absent", "R", "CLR")]}
 for _m in ("ralf", "entropy", "raf", "unet"):
     ABLATIONS[_m] = ABLATIONS["raa_rcl"]
@@ -249,10 +293,10 @@ def _f(x, n=3):
 
 
 def headline(long: list, op: str, main: list) -> list:
-    """Columns x tiers, per fold: seed mean of the tier's row mean and worst row. `-` if any row of the tier is missing: a missing row would remove a possible worst row."""
+    """Columns x tiers, per fold, seed 0: the tier's row mean and worst row. `-` if any row of the tier is missing: a missing row would remove a possible worst row."""
     name = {"r1": "R1 (favours radar-anchored heads; C+L has none)", "fmax": "F-max (read F here)", "cdmin": "`cd_min` (read Chamfer here)"}[op]
     out = [f"\n## Headline at {name}: Chamfer (m) row mean / worst row; F@0.5 row mean / worst row\n"]
-    seeds = sorted({r["seed"] for r in long})
+    seeds = [0]    # design "Seed 1": headlines stay seed 0 until seed 1 covers every method; seed 1 has its own table
     idx = {(r["method"], r["mode"], r["fold"], r["seed"], r["op"], r["row"]): r for r in long}
     for fold in FOLDS:
         out += [f"### {fold}\n", "| column | " + " | ".join(TIERS) + " |", "|---|" + "---|" * len(TIERS)]
@@ -444,18 +488,18 @@ def main() -> None:
     for fold, e in ecdfs.items():
         np.savez_compressed(ROOT / f"reports/ecdf_{fold}.npz", m=ECDF_M, **{k.replace("|", "__"): v for k, v in e.items()})
         ecdf_figure(e, fold, ROOT / f"reports/ecdf_{fold}.png")
-    on, ab, rv = old_vs_new(st, a.seeds), ablation(st, a.seeds), radar_value(st, a.seeds)
+    on, ab, rv, sg = old_vs_new(st, a.seeds), ablation(st, a.seeds), radar_value(st, a.seeds), seed_gap(st, a.seeds)
     op = json.load(open(ROOT / "opoints.json"))
     gaps = selection_gap(op)
-    for name, obj in (("old_vs_new", on), ("ablation", ab), ("radar_value", rv), ("selection_gap", gaps)):
+    for name, obj in (("old_vs_new", on), ("ablation", ab), ("radar_value", rv), ("selection_gap", gaps), ("seed_gap", sg)):
         json.dump(obj, open(ROOT / f"reports/{name}.json", "w"), default=float, indent=0)
     main_cols = list(COLUMNS)
     lines = ["# Protocol v3.1 tables (corrected split). Measurements only\n", "Development folds only. Gate: `PROPOSED: not adopted, Po-Lin decides`. Every column is scored on every "
-             f"{st}th GT row of the same frames.\n", CAPTION + "\n"]
+             f"{st}th GT row of the same frames; seed 1 (CAPRA and GRLF only) on every {seed1_stride()}th, a subset.\n", CAPTION + "\n"]
     lines += frame_section() + threshold_section(op)
     lines += headline(long, "cdmin", main_cols) + headline(long, "fmax", main_cols) + headline(long, "r1", main_cols)
     lines += gate_counts(long, "cdmin") + gate_counts(long, "fmax") + gate_counts(long, "r1")
-    lines += old_new_table(on) + ablation_table(ab) + radar_value_table(rv) + gap_table(gaps) + entropy_refs()
+    lines += old_new_table(on) + seed_table(sg) + ablation_table(ab) + radar_value_table(rv) + gap_table(gaps) + entropy_refs()
     for o in ("cdmin", "fmax", "r1"):
         lines += row_table(long, o, main_cols, KEY_ROWS)
     lines += ["\nEvery row, every mode and every CI: `long.csv`, `v31_rows.md`. ECDF per cell: `ecdf_<fold>.npz`, figures `ecdf_<fold>.png`.\n"]

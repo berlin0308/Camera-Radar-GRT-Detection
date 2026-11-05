@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import multiprocessing as mp
+import os
 import re
 import subprocess
 import time
@@ -261,7 +262,7 @@ def gate1(new_root: Path, old_root: Path = OLD_ROOT) -> dict:
 
 
 PORTS_OLD = {"entropy": "pp_b1_mix", "raf": "pp_b2_raf_v2", "unet": "avail_unet_v1"}
-GATE2 = "repro31"
+GATE2 = "repro31" + (f"_{os.environ['V31_GATE_TAG']}" if os.environ.get("V31_GATE_TAG") else "")   # a rerun of the gates writes fresh shards under a new name
 
 
 def gate2_setup() -> None:
@@ -322,13 +323,21 @@ def gate2(bar_m: float = 0.01) -> dict:
     return out
 
 
-def write_plan(stride: int) -> None:
+def parse_seed_stride(text: str | None) -> dict:
+    """"1=16" -> {"1": 16}: seed 1's test shards keep every 16th GT row."""
+    return {k: int(v) for k, v in (x.split("=") for x in text.split(","))} if text else {}
+
+
+def write_plan(stride: int, seed_stride: dict | None = None) -> None:
     """Only passing gates write plan.json; training and forward stages refuse a code change after it."""
     for f in GATE_FILES:
         g = ROOT / "reports" / f
         if not g.exists() or not json.load(open(g)).get("pass"):
             raise SystemExit(f"{g} did not pass: no plan")
-    store.save_json(ROOT / "plan.json", "plan", {"stride": stride, "skip": [], "code": store.code_hashes(), "time": time.strftime("%Y-%m-%d %H:%M:%S")})
+    for k, v in (seed_stride or {}).items():
+        if v % stride:
+            raise SystemExit(f"seed {k}: stride {v} is not a multiple of {stride}")
+    store.save_json(ROOT / "plan.json", "plan", {"stride": stride, "seed_stride": seed_stride or {}, "skip": [], "code": store.code_hashes(), "time": time.strftime("%Y-%m-%d %H:%M:%S")})
 
 
 def stage_code_check() -> None:
@@ -567,6 +576,7 @@ if __name__ == "__main__":
     ap.add_argument("--seconds", type=float)
     ap.add_argument("--margin", type=float, default=0.0)
     ap.add_argument("--stride", type=int, default=4)
+    ap.add_argument("--seed-stride", help='plan: e.g. "1=16", a coarser test stride for that seed')
     ap.add_argument("--new-root")
     a = ap.parse_args()
     if a.stage != "gate1":
@@ -586,7 +596,7 @@ if __name__ == "__main__":
         if not gate2()["pass"]:
             raise SystemExit("gate 2 failed")
     elif a.stage == "plan":
-        write_plan(a.stride)
+        write_plan(a.stride, parse_seed_stride(a.seed_stride))
     elif a.stage == "code_check":
         stage_code_check()
     elif a.stage == "floors":

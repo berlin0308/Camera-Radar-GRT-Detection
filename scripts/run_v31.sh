@@ -100,16 +100,18 @@ case "$chain" in
     $PY -m scoreboard.v31 frames </dev/null
     $PY scripts/v31_radar_recheck.py "$R/reports/radar_threshold_recheck.json" </dev/null
     G=$(idle_gpu); T0=$(date +%s)
-    # gate 1: the v3 path on the old weights, against the old store's pilot shards. Only under $R/repro
+    # A rerun after a code change sets V31_GATE_TAG, so the gates write fresh shards under new roots and never reuse the first run's
+    TAG=${V31_GATE_TAG:+_$V31_GATE_TAG}
+    # gate 1: the v3 path on the old weights, against the old store's pilot shards. Only under $R/repro$TAG
     for fold in fifth central ptbreeze; do
       for st in raa ralf; do for sp in test val; do
-        SCOREBOARD_PROFILE=v3 SCOREBOARD_ROOT=$R/repro SCOREBOARD_SEEDS=0,1 CUDA_VISIBLE_DEVICES=$G $PY -m scoreboard.forward --stage $st --split $sp --fold $fold --pilot </dev/null
+        SCOREBOARD_PROFILE=v3 SCOREBOARD_ROOT=$R/repro$TAG SCOREBOARD_SEEDS=0,1 CUDA_VISIBLE_DEVICES=$G $PY -m scoreboard.forward --stage $st --split $sp --fold $fold --pilot </dev/null
       done; done
     done
-    $PY -m scoreboard.v31 gate1 --new-root "$R/repro" </dev/null
-    # gate 2: the v3.1 path on the old weights, against stored scores. Only under $R/repro31
+    $PY -m scoreboard.v31 gate1 --new-root "$R/repro$TAG" </dev/null
+    # gate 2: the v3.1 path on the old weights, against stored scores. Only under $R/repro31$TAG
     $PY -m scoreboard.v31 gate2_setup </dev/null
-    R31=$R/repro31
+    R31=$R/repro31$TAG
     SCOREBOARD_ROOT=$R31 SCOREBOARD_SEEDS=0 CUDA_VISIBLE_DEVICES=$G $PY -m scoreboard.forward --stage raa --split test --fold fifth --only-kinds rcl --only-modes CR R </dev/null
     for m in entropy raf unet; do
       SCOREBOARD_ROOT=$R31 SCOREBOARD_SEEDS=0 CUDA_VISIBLE_DEVICES=$G $PY -m scoreboard.forward --stage head --method $m --split test --fold fifth --only-row clean --only-modes CR R </dev/null
@@ -118,7 +120,8 @@ case "$chain" in
     # gate 3: 100 g1r steps on this code against the code at 706f852
     CUDA_VISIBLE_DEVICES=$G $PY scripts/v31_train_gate.py --out "$R/reports/gate3.json" </dev/null
     $PY -m scoreboard.v31 ledger --stage-name gates --seconds $(($(date +%s) - T0)) </dev/null
-    $PY -m scoreboard.v31 plan --stride 4 </dev/null
+    # seed 1 keeps every 16th GT row of its test frames, a subset of seed 0's every 4th: the disk budget (design "Seed 1")
+    $PY -m scoreboard.v31 plan --stride 4 --seed-stride 1=16 </dev/null
     $PY -m scoreboard.v31 projection </dev/null
     say "V31 prep DONE"
     ;;

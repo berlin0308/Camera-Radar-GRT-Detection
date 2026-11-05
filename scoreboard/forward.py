@@ -51,6 +51,14 @@ def plan() -> dict:
     return json.load(open(f))
 
 
+def test_stride(p: dict, seed: int | None) -> int:
+    """Test shards keep every `stride`-th GT row; a seed named in `seed_stride` keeps a coarser multiple of it, so its rows are a subset of seed 0's (disk, design "Seed 1")."""
+    s = int(p.get("seed_stride", {}).get(str(seed), p["stride"])) if seed is not None else int(p["stride"])
+    if s % int(p["stride"]):
+        raise SystemExit(f"seed {seed}: stride {s} is not a multiple of {p['stride']}")
+    return s
+
+
 class Out:
     """The folder a shard goes to and the writers of the current pass."""
 
@@ -442,7 +450,10 @@ def main() -> None:
         p = plan()
         if V31:
             store.check_code(p)
-        base, stride, skip, limit = ROOT / "logits", p["stride"], p.get("skip", []), None
+        strides = {test_stride(p, s) for s in SEEDS}
+        if len(strides) > 1:
+            raise SystemExit(f"seeds {SEEDS} have different test strides {sorted(strides)}: run one seed per call (SCOREBOARD_SEEDS)")
+        base, stride, skip, limit = ROOT / "logits", strides.pop(), p.get("skip", []), None
     assert stride % 2 == 0 or stride == 1
     out = Out(base, a.split, a.fold, skip)
     method = a.method if a.stage == "head" else "ralf"

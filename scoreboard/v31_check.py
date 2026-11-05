@@ -15,7 +15,7 @@ import numpy as np
 from fusion.dev_split import FINAL_TRACES
 from scoreboard import store
 from scoreboard.defs import DATA, FOLDS, FOVM, PROFILE, ROOT, SCEN, V31_MODES, input_key, run_dir, threshold_level, to_full, unpack
-from scoreboard.forward import Out, plan
+from scoreboard.forward import Out, plan, test_stride
 from scoreboard.load import logit_folder, manifest, record_path
 from scoreboard.store import LogitReader
 from scoreboard.v31 import FLOOR_R1, FLOORS, FloorSource, floor_score, score_levels
@@ -73,9 +73,10 @@ def expected(scope: str, seeds: list, c: list) -> list:
     return out
 
 
-def check_shards(want: list, stride: int, problems: list) -> dict:
+def check_shards(want: list, p: dict, problems: list) -> dict:
     hashes, n = {}, 0
     for m, mode, k, row, fold, seed, t in want:
+        stride = test_stride(p, None if m in FLOORS else seed)
         f = Out(ROOT / "logits", "test", fold, []).folder(m, mode, seed, k, t)
         if not store.logit_done(f):
             problems.append(f"missing shard {f}")
@@ -136,7 +137,7 @@ def main() -> None:
     problems = []
     c = cuts()
     want = expected(a.scope, a.seeds, c)
-    done = check_shards(want, plan()["stride"], problems)
+    done = check_shards(want, plan(), problems)
     for m in {x[0] for x in want if x[0] not in FLOORS}:
         for fold in FOLDS:
             for s in a.seeds:

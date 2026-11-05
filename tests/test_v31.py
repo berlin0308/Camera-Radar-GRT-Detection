@@ -359,6 +359,42 @@ class GpuOrderTest(unittest.TestCase):
         self.assertIn("export CUDA_DEVICE_ORDER=PCI_BUS_ID", (REPO / "scripts/gpu_pick.sh").read_text())
 
 
+class SeedStrideTest(unittest.TestCase):
+    """Seed 1 keeps a coarser multiple of the test stride, so its rows are a subset of seed 0's; one call cannot mix strides."""
+
+    def test_stride_per_seed(self):
+        from scoreboard.forward import test_stride
+        p = {"stride": 4, "seed_stride": {"1": 16}}
+        self.assertEqual([test_stride(p, s) for s in (0, 1, None)], [4, 16, 4])
+        self.assertEqual(test_stride({"stride": 4}, 1), 4)
+        self.assertTrue(set(range(0, 999, 16)) <= set(range(0, 999, 4)))
+
+    def test_not_a_multiple_is_refused(self):
+        from scoreboard.forward import test_stride
+        with self.assertRaises(SystemExit):
+            test_stride({"stride": 4, "seed_stride": {"1": 6}}, 1)
+
+    def test_plan_argument(self):
+        from scoreboard.v31 import parse_seed_stride
+        self.assertEqual(parse_seed_stride("1=16"), {"1": 16})
+        self.assertEqual(parse_seed_stride(None), {})
+
+    def test_driver_writes_the_seed_stride_and_tags_gate_roots(self):
+        text = (REPO / "scripts/run_v31.sh").read_text()
+        self.assertIn("plan --stride 4 --seed-stride 1=16", text)
+        self.assertIn("SCOREBOARD_ROOT=$R/repro$TAG", text)
+        self.assertIn("R31=$R/repro31$TAG", text)
+
+    def test_mixed_strides_in_one_call_are_refused(self):
+        root = Path(_TMP.name) / "mixed"
+        root.mkdir(exist_ok=True)
+        (root / "plan.json").write_text(json.dumps({"stride": 4, "seed_stride": {"1": 16}, "skip": [], "code": S.code_hashes()}))
+        env = {**os.environ, "SCOREBOARD_ROOT": str(root), "SCOREBOARD_PROFILE": "v31", "SCOREBOARD_SEEDS": "0,1", "IQ1M_STRIDE": "4", "IQ1M_DATA": str(D.DATA)}
+        r = subprocess.run([sys.executable, "-m", "scoreboard.forward", "--stage", "raa", "--split", "test", "--fold", "fifth"], cwd=REPO, env=env, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("different test strides", r.stderr)
+
+
 class ReportTest(unittest.TestCase):
     def test_tiers_are_the_protocols(self):
         os.environ.setdefault("SCOREBOARD_PROFILE", "v3")
