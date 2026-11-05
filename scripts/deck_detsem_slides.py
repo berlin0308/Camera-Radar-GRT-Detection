@@ -20,6 +20,8 @@ from scripts.deck_examples import small_card  # noqa: E402
 from scripts.deck_latest import card, head, img, section  # noqa: E402
 
 TAG = "exploratory"
+# frames whose camera crops I looked at (2026-11-06); a description is printed only for the frame it was written for
+LOOKED_AT = {"gain": ("outdoor/fifth", 10892), "miss": ("outdoor/fifth", 10872), "copy": ("bike/ptbreeze.back", 2060), "wrong": ("outdoor/shadyside.central", 1980)}
 
 
 def foot(d: dict) -> str:
@@ -56,16 +58,19 @@ def example(d: dict, name: str, blob: str) -> str:
     e = d["examples"][name]
     t = e["target"]
     rng = math.hypot(t["x"], t["y"])
+
+    def seen(which: str, text: str) -> str:
+        return text if (d["examples"][which]["trace"], d["examples"][which]["row"]) == LOOKED_AT[which] and (which != "miss" or LOOKED_AT["gain"] == (d["examples"]["gain"]["trace"], d["examples"]["gain"]["row"])) else ""
     rules = {"gain": "test 上 h ≥ 1 m、0–10 m、有計分的 teacher 行人框，H2 的 top-K 在 1 m 內有、H0 沒有",
              "miss": "同一類框，H0、H2 的 top-K 都沒有",
              "copy": "teacher 手評樣本（H-T）裡評為 not 的框，H3 的 top-K 有、H2 沒有",
              "wrong": "H-1 樣本裡 H2 多找到（gained）、但評為 not 的框"}[name]
     title = {"gain": "H2 找到、H0 沒找到的行人（test，fifth）", "miss": "H0 和 H2 都沒找到（test，fifth）",
              "copy": "H3 在 teacher 已知的錯誤上也出框（validation）", "wrong": "H2 多找到、但不是人的框（validation）"}[name]
-    see = {"gain": lambda: f"距離 {rng:.1f} m，可見高度 {t['h']:.2f} m 的 teacher 行人框。H2（紫菱形）在框上有候選，H0 沒有。相機裡是一群站在郵筒旁的人。",
-           "miss": lambda: f"距離 {rng:.1f} m、高 {t['h']:.2f} m 的 teacher 行人框。1 m 內兩個 head 都沒有候選。相機裡是站在垃圾桶旁的幾個人，跟上一張是同一個路口。",
-           "copy": lambda: f"teacher 的行人框（可見高度 {t['stratum'][0]['h']:.2f} m，H-T 分層 {t['stratum'][0]['stratum']}{'，在 ignore 規則下不計分' if t['stratum'][0]['stratum'] == 'short' else ''}），Claude 評為 not。相機裡是電線杆和行人穿越標誌。H3（紫空心方塊）在這裡出框，H0、H2 沒有。",
-           "wrong": lambda: f"距離 {rng:.1f} m。H2 多找到的框，Claude 評為 not：相機裡是停車場入口，沒有人。{d['numbers']['person_share']['h2_gained']['n']} 個評過的 H2 多找到的框裡，這種有 {e['pool']} 個。"}[name]()
+    see = {"gain": lambda: f"距離 {rng:.1f} m，可見高度 {t['h']:.2f} m 的 teacher 行人框。H2（紫菱形）在框上有候選，H0 沒有。{seen('gain', '相機裡是一群站在郵筒旁的人。')}",
+           "miss": lambda: f"距離 {rng:.1f} m、高 {t['h']:.2f} m 的 teacher 行人框。1 m 內兩個 head 都沒有候選。{seen('miss', '相機裡是站在垃圾桶旁的幾個人，跟上一張是同一個路口。')}",
+           "copy": lambda: f"teacher 的行人框（可見高度 {t['stratum'][0]['h']:.2f} m，H-T 分層 {t['stratum'][0]['stratum']}{'，在 ignore 規則下不計分' if t['stratum'][0]['stratum'] == 'short' else ''}），Claude 評為 not。{seen('copy', '相機裡是電線杆和行人穿越標誌。')}H3（紫空心方塊）在這裡出框，H0、H2 沒有。",
+           "wrong": lambda: f"距離 {rng:.1f} m。H2 多找到的框，Claude 評為 not。{seen('wrong', '相機裡是停車場入口，沒有人。')}{d['numbers']['person_share']['h2_gained']['n']} 個評過的 H2 多找到的框裡，這種有 {e['pool']} 個。"}[name]()
     kw = d["numbers"]["known_wrong_recall"]
     means = {"gain": lambda: f"同類框在 test 上有 {e['pool']} 個（這張是 seed 0 抽一個）。H2 多找到的框 {pc(d['numbers']['person_share']['h2_gained']['p'])} 是人（Claude 評，n = {d['numbers']['person_share']['h2_gained']['n']}），跟 H0 自己找到的 {pc(d['numbers']['person_share']['h0_matched']['p'])} 差不多：不像是在抄 teacher。",
              "miss": lambda: f"同類框有 {e['pool']} 個。相機看得到人，佔據圖這裡卻沒有夠強的候選：除了「叫錯名字」，「沒找到」也限制 detection（Stage 0：預算內經 chance 校正的候選 recall 只有 {d['numbers']['stage0_G']['stored']['recall_budget']['corrected']:.2f}）。",

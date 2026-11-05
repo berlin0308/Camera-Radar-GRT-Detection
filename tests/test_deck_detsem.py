@@ -68,6 +68,13 @@ class SlidesTest(unittest.TestCase):
         self.assertNotIn("不計分", html.split("<aside>")[0])
 
 
+    def test_crop_descriptions_only_for_the_frames_they_were_written_for(self):
+        self.assertNotIn("郵筒", self.slides["det-ex-gain"])              # the fake frame is not the one looked at
+        self.d["examples"]["gain"].update(trace="outdoor/fifth", row=10892)
+        html = D.build(self.d, {f"detsem_{k}": "0" * 32 for k in ("gain", "miss", "copy", "wrong", "numbers")})["det-ex-gain"]
+        self.assertIn("郵筒", html)
+
+
 class GeometryTest(unittest.TestCase):
     def test_lidar_left_is_plot_left_and_forward_is_up(self):
         x, y = F.plot_xy(5.0, 2.0)          # 5 m ahead, 2 m to the left
