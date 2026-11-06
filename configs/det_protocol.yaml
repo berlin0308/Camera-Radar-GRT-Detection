@@ -85,7 +85,8 @@ second_rater:                 # amendment 2026-11-06 (Po-Lin, option C, via Outr
   batch_size: 450             # items per page, gold included
   seed: 59
   gold_first: 10              # batch 1: 10 gold items from the claude-label-check set (Po-Lin's labels)
-  gold_first_min_correct: 9   # fewer than 9 of 10 -> stop; original routing, his labels unused
+  gold_first_min_correct: 9   # fewer than 9 of 10 -> stop; original routing, his labels unused (unless waived)
+  gold_first_waived: true     # amendment 4, 2026-11-07 (Po-Lin): batch 1 got 6 of 10; its labels stay in use, later batches keep their own gate
   gold_later: 5               # every later batch: 5 more gold items
   gold_later_min_acc: 0.85    # below this the batch is void (with 5 gold: 5 of 5 needed)
 

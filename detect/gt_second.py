@@ -141,20 +141,25 @@ def kappa(a: list, b: list) -> float | None:
     return (po - pe) / (1 - pe) if pe < 1 else None
 
 
-def gate(plan: dict, answers: dict) -> dict:
+def gate(plan: dict, answers: dict, waive_first: bool = SR.get("gold_first_waived", False)) -> dict:
     """Gold accuracy per batch and validity: batch 1 needs gold_first_min_correct of its gold items, else every batch is void;
-    a later batch needs gold_later_min_acc, else it is void. answers: page id -> answer (all batches)."""
+    a later batch needs gold_later_min_acc, else it is void. answers: page id -> answer (all batches).
+    Amendment 4 (`gold_first_waived`): batch 1's failed gate is recorded (`first_gate_passed`) but does not void the batches; the
+    later batches still need their own gold accuracy."""
     out, ok1 = {}, None
     for b in plan["batches"]:
         g = [i for i in b["ids"] if i in plan["gold"]]
         right = sum(answers.get(i, {}).get("label") == plan["gold"][i]["label"] for i in g)
         missing = sum(i not in answers for i in g)
         if b["batch"] == 1:
-            valid = right >= SR["gold_first_min_correct"]
+            passed = right >= SR["gold_first_min_correct"]
+            valid = passed or waive_first
             ok1 = valid
         else:
             valid = bool(g) and right / len(g) >= SR["gold_later_min_acc"]
         out[b["batch"]] = {"gold": len(g), "correct": right, "missing": missing, "answered": sum(i in answers for i in b["ids"]), "valid": valid}
+        if b["batch"] == 1:
+            out[1]["first_gate_passed"], out[1]["waived"] = passed, bool(waive_first and not passed)
     for v in out.values():
         if ok1 is False:
             v["valid"] = False

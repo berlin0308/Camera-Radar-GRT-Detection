@@ -511,6 +511,18 @@ Po-Lin, directly in this session, after the B2 result: "我可以不要評分GT?
 
 Constants: `configs/det_protocol.yaml` `head_training`.
 
+### Amendment 4: batch 1's gold gate failed; Po-Lin keeps the second rater (2026-11-07, before the queue is frozen)
+
+Po-Lin, in the det-v1 session: "他現在知道了 還是用。他正在標batch 2-6", after seeing the four missed gold items.
+
+- **What happened.** Yihao's batch 1 (450 answered, `yihao_batch1.json`) scored 6 of 10 on the gold items; Amendment 1 needs 9. Under Amendment 1 that voids all six batches and his labels go unused.
+- **The four misses** (Po-Lin's label → Yihao's): two in-vehicle occupants seen through the car window (`in_vehicle` → `unclear`; he had not read a box inside a window as the occupant), one person in a dark bus shelter and one person cut off at the image's left edge (`pedestrian` → `other`; both hard frames). None is a random label.
+- **New rule.** Batch 1's gate result stays recorded (`first_gate_passed: false`, `waived: true` in `merge_report.json`), but it no longer voids the batches (`second_rater.gold_first_waived`). Yihao was told the in-vehicle convention before batches 2–6. Each later batch keeps its own gate (5 gold, 5 of 5 correct, else that batch alone falls back to the original routing). Routing is unchanged: same label as Claude → accepted; different, or either `unclear` → Po-Lin's queue.
+- **Why this is low risk.** His mistakes can only change an item's route when they coincide with Claude's answer. An `unclear` or a disagreement goes to the queue; the in-vehicle misses cost queue size, not accepted labels.
+- **Reported with the results.** Batch 1's agreement with Claude and kappa are reported on their own next to batches 2–6, so a batch-1 problem would show. The A5 audits and the κ audit page stay as planned.
+
+Constants: `configs/det_protocol.yaml` `second_rater.gold_first_waived`. Code: `detect/gt_second.py::gate`.
+
 ## 9. Not verified
 
 - The pilot's 40 labels are Claude only; step A2 checks them. Each stratum has 10 items (Wilson intervals about ±0.3), and some of the 12 fifth items may come from a LiDAR frame 0.1 s off the row.
