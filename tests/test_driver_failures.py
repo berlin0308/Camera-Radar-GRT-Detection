@@ -44,6 +44,7 @@ DRIVERS = {
     "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
+    "run_det_v1_b2": ([], "DETV1 B2 DONE", "b2_coupling.py train --method raa_rc"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
 }
 
