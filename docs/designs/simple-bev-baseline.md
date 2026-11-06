@@ -1,5 +1,7 @@
 # Simple-BEV as an external baseline: design
 
+**Superseded for training and scoring (2026-11-07):** the pilot was retargeted to protocol v4 before any training (see `docs/simple-bev-pilot-results.md`). The adapter, geometry, radar paths and caches below are reused; the loss, sampler, steps and init choice change under v4.
+
 Status: Eng lane, branch `eng/simple-bev-pilot`. Po-Lin accepted the Research recommendation on 2026-11-07: a Simple-BEV pilot on fold fifth, seed 0, GRT radar and CFAR inputs, budget 30 GPU-h. This note changes no claim and no protocol rule. Two fresh-context `egm:*` reviewers read it before any score; "Review" at the end lists what changed.
 
 ## Question

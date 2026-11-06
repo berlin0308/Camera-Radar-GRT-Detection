@@ -54,7 +54,7 @@ class RowStore:
     def __getitem__(self, row: int) -> np.ndarray:
         if row not in self.pos:
             raise KeyError(f"{self.folder}: row {row} was not precomputed")
-        return np.asarray(self.arr[self.pos[row]])
+        return np.array(self.arr[self.pos[row]])
 
 
 class Sources:
@@ -96,7 +96,7 @@ class Sources:
             arr, valid = self._rad[k]
             if valid is not None and not valid[row]:
                 raise KeyError(f"radar_bev/{v}/{t}: row {row} is not valid")
-            return np.asarray(arr[row])
+            return np.array(arr[row])            # a copy: torch.from_numpy warns on a read-only memmap view
         if k not in self._rad:
             self._rad[k] = RowStore(self.root / "cache/cfar" / v / t, "occ")
         return np.unpackbits(self._rad[k][row], axis=-1, count=N_RNG)

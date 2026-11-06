@@ -182,17 +182,19 @@ class OnGpu(unittest.TestCase):
 @unittest.skipUnless(HAS_DATA, "needs the data root")
 class OnData(unittest.TestCase):
     def test_precomputed_image_equals_the_on_the_fly_one(self):
-        """A degraded validation frame written by sbev.frames equals camnet's CamBevSet made on the fly (the test path)."""
-        from sbev.data import RowStore, _cambev_row
-        d = sb_root() / "cache/frames/snow_s3/outdoor/shadyside.central"
-        if not (d / "rows.npy").exists():
-            self.skipTest("frames not precomputed yet")
+        """A degraded validation frame written by sbev.frames equals camnet's CamBevSet made on the fly (the test path). Night and mud only:
+        rain, snow and smoke use bev/camera_to_bev.Projector.ground_height, whose RANSAC draws from one generator per instance, so their
+        images depend on how many frames that instance processed before (finding in docs/simple-bev-pilot-results.md)."""
         from camnet.data import CamBevSet, TraceFrames
-        st = RowStore(d, "rgb")
-        row = int(np.load(d / "rows.npy")[5])
-        ds = CamBevSet({"outdoor/shadyside.central": TraceFrames("outdoor/shadyside.central", need_gt=False)}, [], degrade="snow:3")
-        x, _ = _cambev_row(ds, "outdoor/shadyside.central", row)
-        np.testing.assert_array_equal(x.permute(1, 2, 0).numpy(), st[row])
+        from sbev.data import RowStore, _cambev_row
+        t = "outdoor/shadyside.central"
+        for cam, deg in (("night_s2", "night:2"), ("mud_s3", "mud:3")):
+            d = sb_root() / "cache/frames" / cam / t
+            if not (d / "rows.npy").exists():
+                self.skipTest("frames not precomputed yet")
+            st, row = RowStore(d, "rgb"), int(np.load(d / "rows.npy")[5])
+            x, _ = _cambev_row(CamBevSet({t: TraceFrames(t, need_gt=False)}, [], degrade=deg), t, row)
+            np.testing.assert_array_equal(x.permute(1, 2, 0).numpy(), st[row])
 
     def test_image_mix_columns_follow_the_bev_sector(self):
         from augment.lidar_corrupt import sector_mask
