@@ -20,8 +20,8 @@ import numpy as np
 from scoreboard.defs import DATA, FOLDS, ROOT, SEEDS, dequantise, dev_only, input_key, nc_derived, normal_fold, radar_key, reference_only, single_key
 from scoreboard.store import LogitReader
 
-SINGLE = ("R", "C", "L")
-OPS = ("r1", "fmax", "own", "stored", "swap")
+SINGLE = ("R", "C", "L", "rcfar")
+OPS = ("r1", "fmax", "own", "stored", "swap", "cdmin", "r1old")
 
 
 def _pd():
@@ -43,7 +43,9 @@ def _frame(path: Path, columns=None) -> "object":
     return pd.DataFrame(data)
 
 
-def record_path(method: str, mode: str, row: str, fold: str, seed: int | None, trace: str, split: str = "test", op: str = "r1") -> Path:
+def record_path(method: str, mode: str, row: str, fold: str, seed: int | None, trace: str, split: str = "test", op: str = "r1", root: Path | None = None) -> Path:
+    """`root`: another store than SCOREBOARD_ROOT's, read only (protocol v3.1 reads the old store's fixed maps and R, C, L)."""
+    ROOT = root or globals()["ROOT"]
     t = trace.replace("/", "_")
     if split.startswith("val"):             # row is ignored here: records() filters by the frame's scenario afterwards
         view = split[4:]
@@ -66,14 +68,14 @@ def _attach(df, method, mode, row, fold, seed, split, op):
 
 
 def records(method: str, mode: str | None = None, row: str | None = None, fold: str | None = None, seed: int | None = None, split: str = "test",
-            op: str | None = None, trace: str | None = None, frames=None, columns=None):
+            op: str | None = None, trace: str | None = None, frames=None, columns=None, root: Path | None = None):
     """Per-frame records as a DataFrame, for one (method, mode, row, fold, seed). `method`: R, C, L, raa_rc, raa_rcl, ralf, grt, or
     baseline with mode = variant (fixed_cd, fixed_f, ...). `split`: test, val_assigned, val_clean; baselines: test, val. `op`: r1, fmax, swap,
     stored (test, every GT row, chamfer_m / f05 / p05 / r05 only); R, C, L: own; grt (R at F-max): fmax. On val_assigned, `row` filters to frames assigned that scenario. Traces default to the fold's on test."""
     pd = _pd()
     fold = normal_fold(fold)
     if method == "baseline":
-        df = _frame(ROOT / "records" / ("val" if split.startswith("val") else split) / fold / f"baseline__{mode}.npz", columns)
+        df = _frame((root or ROOT) / "records" / ("val" if split.startswith("val") else split) / fold / f"baseline__{mode}.npz", columns)
         df = df if frames is None else df[df["frame"].isin(frames)]
         return _attach(df, method, mode, row, fold, None, split, "own").reset_index(drop=True)
     mode = mode or method
@@ -91,7 +93,7 @@ def records(method: str, mode: str | None = None, row: str | None = None, fold: 
             d = {k: v for k, v in d.items() if columns is None or k in columns}
             f = pd.DataFrame({**d, "trace": t, "frame": np.arange(len(z["ts"])), "ts": z["ts"]})
         else:
-            f = _frame(record_path(method, mode, row, fold, seed, t, split, op), columns)
+            f = _frame(record_path(method, mode, row, fold, seed, t, split, op, root), columns)
             f["trace"] = t
         out.append(f)
     df = pd.concat(out, ignore_index=True)
@@ -107,8 +109,8 @@ def val_traces(fold: str) -> list:
     return sorted({t for t, _, _ in assign_rows(normal_fold(fold), "val")})
 
 
-def selection(fold: str) -> dict:
-    return json.load(open(ROOT / "baselines" / normal_fold(fold) / "selection.json"))
+def selection(fold: str, root: Path | None = None) -> dict:
+    return json.load(open((root or ROOT) / "baselines" / normal_fold(fold) / "selection.json"))
 
 
 def skill(method: str, mode: str, row: str, fold: str, seed: int | None = None, op: str | None = None, baseline: str = "fixed", split: str = "test") -> dict:

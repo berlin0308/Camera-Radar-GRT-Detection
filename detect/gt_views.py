@@ -230,12 +230,12 @@ def render_trace(args) -> int:
 
 
 def cmd_render(a) -> None:
-    from scoreboard.defs import dev_only
+    from fusion.dev_split import refuse_final
     items = json.load(open(WORK / "items.json"))
     by = defaultdict(list)
     for it in items:
         by[it["trace"]].append(it["id"])
-    dev_only(list(by))
+    refuse_final(list(by))
     with Pool(min(a.jobs, len(by))) as p:
         for t, n in zip(by, p.map(render_trace, list(by.items()))):
             print(t, n, "rendered", flush=True)

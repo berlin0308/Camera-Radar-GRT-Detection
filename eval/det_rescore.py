@@ -40,8 +40,8 @@ def method_of(run: str) -> str:
 
 
 def guard(traces: list) -> list:
-    from scoreboard.defs import dev_only
-    return dev_only(traces)
+    from fusion.dev_split import refuse_final
+    return refuse_final(traces)
 
 
 def legacy_truth(trace: str) -> dict:

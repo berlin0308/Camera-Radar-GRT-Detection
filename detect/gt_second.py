@@ -83,10 +83,10 @@ def make_plan(items: list, pool: dict, seed: int, batch_size: int, gold_first: i
 
 
 def cmd_plan(a) -> None:
-    from scoreboard.defs import dev_only
+    from fusion.dev_split import refuse_final
     key = json.load(open(WORK / "key.json"))["items"]
     prim = sorted(i for i, b in key.items() if primary(b))
-    dev_only(sorted({key[i]["trace"] for i in prim}))
+    refuse_final(sorted({key[i]["trace"] for i in prim}))
     plan = make_plan(prim, gold_pool(), SR["seed"], SR["batch_size"], SR["gold_first"], SR["gold_later"], set(key))
     plan["n_primary"] = len(prim)
     SEC.mkdir(parents=True, exist_ok=True)

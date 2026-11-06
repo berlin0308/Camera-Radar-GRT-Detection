@@ -1,3 +1,4 @@
+# NOT FOR THE OSHKOSH DELIVERABLE: uses CC BY-NC 4.0 code (third_party/LiDAR_fog_sim)
 """Filtered LiDAR BEV + observability maps for the availability-aware fusion (plan 2026-10-03).
 
 For every GT row of a trace and every requested variant, from the *same* degraded range image:
@@ -51,6 +52,7 @@ from augment.lidar_corrupt import sector_mask  # noqa: E402
 from augment.lidar_filter import filter_config, keep_mask  # noqa: E402
 from augment.lidar_weather import LidarWeather  # noqa: E402
 from bev.entropy import SCALE as ENT_SCALE, column_entropy  # noqa: E402
+from fusion.dev_split import refuse_final  # noqa: E402
 from detect.iq1m_lidar import LidarFrames  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
@@ -192,10 +194,15 @@ def main() -> None:
     p.add_argument("--limit", type=int, help="only the first N rows (tests)")
     p.add_argument("--jobs", type=int, default=8)
     p.add_argument("--entropy", action="store_true", help="add entropy.npy to finished caches (B1 baseline)")
+    p.add_argument("--entropy-out", help="write entropy under this root instead of the caches (protocol v3.1): <root>/<prefix><variant>/<trace>/{entropy,done}.npy")
+    p.add_argument("--rows", help="with --entropy-out: GT rows to compute, a .npy; default every row")
     args = p.parse_args()
     if args.entropy and (args.limit or args.check):
         p.error("--entropy writes full-length files: no --limit / --check")
 
+    refuse_final(args.trace)
+    if args.rows and not args.entropy_out:
+        p.error("--rows needs --entropy-out")
     src = DATA / "cache/lidar_bev/clean" / args.trace
     ts, lidar_ts = np.load(src / "ts.npy"), np.load(src / "lidar_ts.npy")
     lf = LidarFrames(args.trace, with_rfl=False)
@@ -208,12 +215,23 @@ def main() -> None:
         d = Path(args.out) / (args.prefix + variant_name(v)) / args.trace
         if args.entropy:
             assert (d / "meta.json").exists(), f"{d}: export the cache first"
-            if (d / "entropy.npy").exists():
+            e_dir = d
+            if args.entropy_out:   # the entropy must be of the image behind this cache: same filter, same minimum range
+                meta = json.load(open(d / "meta.json"))
+                assert (meta["filter"] is None) == args.no_filter and abs(meta["min_range_m"] - args.min_range) < 1e-9, (d, meta["filter"], meta["min_range_m"])
+                e_dir = Path(args.entropy_out) / (args.prefix + variant_name(v)) / args.trace
+                e_dir.mkdir(parents=True, exist_ok=True)
+                want_rows = np.load(args.rows) if args.rows else np.arange(n)
+                if (e_dir / "done.npy").exists():
+                    assert np.load(e_dir / "done.npy")[want_rows].all(), f"{e_dir}: finished on fewer rows than asked; move it aside by hand"
+                    print(f"{e_dir}: finished, skipping")
+                    continue
+            elif (d / "entropy.npy").exists():
                 print(f"{d}/entropy.npy: finished, skipping")
                 continue
             todo.append(v)
-            np.lib.format.open_memmap(d / "entropy.tmp.npy", "w+", np.uint8, (n, N_AZ // CA)).flush()
-            out_dirs[v] = str(d)
+            np.lib.format.open_memmap(e_dir / "entropy.tmp.npy", "w+", np.uint8, (n, N_AZ // CA)).flush()
+            out_dirs[v] = str(e_dir)
             continue
         if not args.check and (d / "meta.json").exists():
             print(f"{d}: finished, skipping")
@@ -228,7 +246,8 @@ def main() -> None:
     if not todo:
         return
     start = time.perf_counter()
-    chunks = np.array_split(np.arange(n), max(1, min(args.jobs * 4, n // 50 or 1)))
+    rows_todo = np.load(args.rows) if args.rows else np.arange(n)
+    chunks = np.array_split(rows_todo, max(1, min(args.jobs * 4, len(rows_todo) // 50 or 1)))
     jobs = [(args.trace, todo, c, frames[c], lidar_ts[c], out_dirs, not args.no_filter, args.check, args.entropy, args.min_range)
             for c in chunks]
     with Pool(args.jobs) as pool:
@@ -236,8 +255,13 @@ def main() -> None:
     if args.entropy:
         for v, d in out_dirs.items():
             e = np.load(Path(d) / "entropy.tmp.npy", mmap_mode="r")
-            print(f"{args.prefix}{variant_name(v)}/{args.trace}: mean entropy {e[:].mean() / ENT_SCALE:.2f} bits")
+            print(f"{args.prefix}{variant_name(v)}/{args.trace}: mean entropy {e[rows_todo].mean() / ENT_SCALE:.2f} bits")
             (Path(d) / "entropy.tmp.npy").replace(Path(d) / "entropy.npy")
+            if args.entropy_out:   # last: done.npy means every listed row was written
+                done = np.zeros(n, bool)
+                done[rows_todo] = True
+                np.save(Path(d) / "done.tmp.npy", done)
+                (Path(d) / "done.tmp.npy").replace(Path(d) / "done.npy")
         print(f"{args.trace}: entropy of {len(todo)} variants x {n} rows in {time.perf_counter() - start:.0f}s")
         return
     if args.check:

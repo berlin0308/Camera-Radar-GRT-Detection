@@ -31,12 +31,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import json
+import os
 import numpy as np
 import torch
 import yaml
 from torch.utils.data import Dataset
 
 from augment.lidar_corrupt import sector_mask
+from fusion.dev_split import refuse_final
 from eval.availability import FOV as AVAIL_FOV, far_reach_adj, u_camera, u_lidar, u_radar_cell, u_radar_frame
 
 N_AZ, N_RNG = 1024, 256
@@ -75,10 +77,29 @@ AUX_BY_INPUTS["physics_v2"] = AUX_BY_INPUTS["physics"]   # D*-v2: x[17] = reach 
 AUX_BY_INPUTS["physics_v3"] = {**AUX_BY_INPUTS["physics"], "radar": ("cube_stats", "cube_frame")}
 
 
+class DoneRows:
+    """An overlay array with a bool per row: reading a row that was not computed raises, so it cannot pass for "sensor absent" (zero entropy)."""
+
+    def __init__(self, arr: np.ndarray, done: np.ndarray, where: Path) -> None:
+        self.arr, self.done, self.where = arr, done, where
+        self.shape = arr.shape
+
+    def __getitem__(self, idx):
+        if not np.all(self.done[idx]):
+            raise ValueError(f"{self.where}: row not computed: {idx}")
+        return self.arr[idx]
+
+
+def entropy_overlay() -> Path | None:
+    """IQ1M_ENTROPY_OVERLAY: where LiDAR entropy of u_* lives (bev/lidar_observability.py --entropy-out); the formal caches are not touched."""
+    return Path(os.environ["IQ1M_ENTROPY_OVERLAY"]) if os.environ.get("IQ1M_ENTROPY_OVERLAY") else None
+
+
 class TraceCache:
     """Lazy, memory-mapped access to every cached variant of one trace."""
 
     def __init__(self, cache: Path, trace: str) -> None:
+        refuse_final(trace)     # protocol v3.1
         self.cache, self.trace = cache, trace
         gt_dir = cache / "lidar_bev/clean" / trace
         self.gt = np.load(gt_dir / "occ.npy", mmap_mode="r")
@@ -123,8 +144,15 @@ class TraceCache:
         key = (modality, variant, inputs)
         if key not in self._aux:
             d = self.cache / CACHE_DIR[modality] / variant / self.trace
-            self._aux[key] = tuple(np.load(d / f"{f}.npy", mmap_mode="r") for f in AUX_BY_INPUTS[inputs][modality])
+            self._aux[key] = tuple(self._aux_file(d, modality, variant, f) for f in AUX_BY_INPUTS[inputs][modality])
         return self._aux[key]
+
+    def _aux_file(self, d: Path, modality: str, variant: str, name: str):
+        o = entropy_overlay()
+        if o is not None and modality == "lidar" and name == "entropy":
+            o = o / variant / self.trace
+            return DoneRows(np.load(o / "entropy.npy", mmap_mode="r"), np.load(o / "done.npy"), o)
+        return np.load(d / f"{name}.npy", mmap_mode="r")
 
     def read(self, modality: str, variant: str, i: int) -> np.ndarray:
         kind, arr = self._array(modality, variant)

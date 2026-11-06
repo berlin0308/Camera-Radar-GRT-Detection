@@ -21,6 +21,8 @@ pcdet_gpu() {  # an idle GPU of compute capability PCDET_CC, else the one of the
     echo "$g"
 }
 TRACES=${*:-outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out}
+# final-fold guard (CLAUDE.md, protocol v3.1): fusion.dev_split.refuse_final, plus the shell check below
+$CAPSTONE_ROOT/envs/grt/bin/python -c "import sys; sys.path.insert(0, '$REPO'); from fusion.dev_split import refuse_final; refuse_final(sys.argv[1:])" $TRACES || exit 1
 for t in $TRACES; do
     case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
     G=$(pcdet_gpu)

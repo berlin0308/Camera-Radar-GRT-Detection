@@ -21,6 +21,7 @@ from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chu
 from fusion.dataset import FusionEvalSet, Item, TraceCache, available_scenarios, fov_columns, split_train_val  # noqa: E402
 from fusion.model import build  # noqa: E402
 from fusion.train import gpu_input  # noqa: E402
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from iq1m_paths import CACHE, DATA  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -34,7 +35,7 @@ cfg = yaml.safe_load(open(args.config))
 folds = yaml.safe_load(open(REPO / "configs/fusion/folds_s4.yaml"))
 fov_cfg = yaml.safe_load(open(REPO / "configs/fov.yaml"))
 fov = fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])
-train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
+train_traces = dev_train_traces(folds["locations"], args.fold)   # protocol v3.1: no final-fold trace
 caches = {t: TraceCache(CACHE, t) for t in train_traces}
 scenarios = available_scenarios(caches, cfg["scenarios"], cfg.get("inputs", "availability"))
 res = {t: json.load(open(DATA / "iq1m" / t / "radar/radar.json"))["range_resolution"] for t in train_traces}

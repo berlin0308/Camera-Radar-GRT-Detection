@@ -1223,6 +1223,46 @@ Mud S3 at F-max: RAA (R+C) unresolved on fifth, pass on seed 0 and unresolved on
 
 **Not available by construction.** C and L have no logits. `onetrace` was selected on 400 validation frames. Contact sheets cover seed 0 and the fold's first trace.
 
+## Protocol v3.1, clean split (2026-11-05, Po-Lin's decision). Written before any new score
+
+**What changed.** A development-fold run does not train, validate or pick a threshold on a frame of `outdoor/shadyside.west`, `bike/edgewood.back` or `bike/edgewood.out`. Protocol v3 item 1 already said so; `fusion.token_adapter_scale.fold_items` did not do it, and `fusion/train.py` and its threshold scripts did not either.
+
+**Why.** The final folds are the held-out test for the paper. The current tables also lack enough baselines for a credible comparison in a planned workshop paper, so baselines and methods are run on the same corrected split.
+
+**When it was found.** After protocol v3 results and the scoreboard's results had been seen. It is not a pre-registered change: 11/04's scoreboard section recorded the finding, and Explore's arm B1 gave first evidence on one fold and seed.
+
+**What happens to old results.** They stay in place, unchanged. They are disclosed as trained with final-trace frames: 4,177 training frames, and 602–696 of the 1,500 validation frames behind each R1.
+
+**Enumerated, against protocol v3:**
+
+| Item | Protocol v3.1 |
+|---|---|
+| 1 | Enforced: `fusion/dev_split.py`, `tests/test_dev_split.py` |
+| 3 | The fold's frames lose the final traces: train 47,857 → 43,680, 47,541 → 43,364, 46,518 → 42,341; rain, snow, smoke 4,851 → 2,948, 4,634 → 2,731, 4,250 → 2,347 (fifth, central, ptbreeze). Sampler and mix unchanged, so remaining frames repeat more. On ptbreeze all weather frames are now handheld |
+| 6 | "The same 1,500" becomes all remaining validation frames: 1,113 / 1,057 / 874. The C+L head has no R1 (it has no radar). A head with no radar anchor may use a wider R1 grid, or have R1 "not available" (rule in the design) |
+| 7 | Seed 0 first; seed 1 as the budget allows, a whole method at a time |
+| 7, amended 2026-11-06 (after seed 0 scores were seen; driven by measured disk) | Seed 1 only for CAPRA and GRLF, all modes, rows and folds, on every 16th GT row of test (a subset of seed 0's every 4th). Seed 0 used 236 GB of the 300 GB budget; seed 1 of every method at every 4th row would need about 216 GB, at every 16th about 54. Seed 1 of C+L, entropy, RAF and U-Net is cut (`reports/cuts.json`). Seed 1 is read only as s1 − s0 on its own frames and in old against new; headlines stay seed 0. Validation, and so the operating points, use all frames as for seed 0 |
+| 7, amended again 2026-11-06 (Po-Lin raised the disk budget to 400 GB after GRLF seed 1 hit the 285 GB stop) | Seed 1 of C+L, entropy, RAF and U-Net restored on the same every 16th GT row, so rows 4-9 all have seed 1 on one stride; `reports/cuts.json` emptied (old list kept as `cuts_2026-11-06_disk300.json`). Budget constants moved to `scoreboard/budget.py`; gates rerun under tag `c` because `scoreboard/store.py` changed |
+| Inherited | Every 4th GT row on test, for all methods, to fit the package's disk budget (v3: every GT row; scoreboard: every 2nd) |
+| 11 | Not run: no Table 5 head in this package |
+| Added | Operating point `cd_min`: lowest mean Chamfer on `val_assigned`, one per (method, mode, fold, seed), mirroring `fixed_cd`. Written before any v3.1 score, after the scoreboard's scores had been seen. F-max as the scoreboard. R1 stays, and favours radar-anchored heads by construction |
+
+**Not cleaned, disclosed.** Recipes and hyperparameters were chosen earlier on data with final traces and on these folds (L2u's pilot, g1r's ancestry), and exposure differs by method. `prob ≥ 3/255`, R1's target, was picked on 10/02 with final frames in the pool; the same pick on corrected frames returns the same 0.01 on all three folds, which is also the lowest value of that grid. The camera extrinsics and the LiDAR filter used final-trace frames; neither reaches the methods here.
+
+Design, method recipes, gates, stage graph and stop rules: `docs/designs/baselines-clean-split.md`. Everything is written under `data_s4/scoreboard_v31/`. The claim gate stays `PROPOSED: not adopted`. No claim or conclusion text changes.
+
+
+## 2026-11-06 — Protocol v3.1 results: baselines on the corrected split (measurements only)
+
+Every method and baseline of rows 1-9 on development folds fifth, shadyside.central, ptbreeze, trained and scored on the corrected split; seed 0 on every 4th GT row of test, seed 1 on every 16th (a subset) for every trained column. Full tables: `docs/baselines-clean-split-results.md`; store `data_s4/scoreboard_v31/` (`reports/v31_report.md`, `long.csv`, ECDFs). Claim gate stays `PROPOSED: not adopted`; no claim or conclusion text changes.
+
+- Cost: 45.4 GPU-h by the driver's ledger (of 100), 335 GB (of 400). Check: `v31_check --scope all --seeds 0 1` 3784 / 3784 shards, 13130 records, 0 problems. Gates (tag `c`) pass.
+- Headline at `cd_min`, seed 0, clean-row Chamfer (m), fifth / central / ptbreeze: CAPRA (R+C) 0.470 / 0.342 / 0.715; GRLF (R+C) 0.457 / 0.294 / 0.697; U-Net (R+C) 0.539 / 0.288 / 0.720; our port of entropy-steered fusion (R+C) 0.501 / 0.306 / 0.720; our port of RAF-style reliability (R+C) 0.489 / 0.318 / 0.725; R (GRT) 0.770 / 0.503 / 0.763. Seen S2-S3 tier mean: CAPRA (R+C) 0.630 / 0.448 / 1.025; GRLF (R+C) 0.683 / 0.427 / 1.188. Every tier and column, F at F-max and R1 in the results file.
+- Seed gap (s1 − s0 at `cd_min`, pooled): mean abs Δ 0.021 (CAPRA R+C) to 0.091 m (U-Net, R mode).
+- Old split against corrected split (new − old, same seed and frames): CAPRA (R+C) +0.015 m (seed 0) / +0.005 (seed 1); CAPRA (R+C+L) +0.037 / +0.004; GRLF (R+C) −0.012 / +0.049; GRLF (R+C+L) +0.013 / +0.019. Old seed gap on the same cells 0.010-0.060 m.
+- The seed-1 stride and the restored seed-1 columns were decided after seed 0's scores were seen (item 7 amendments above).
+- Known: the sampler puts 0.495 / 0.493 / 0.485 of its mass on traces that also give validation frames (all item-3 methods); train and validation rows are disjoint (0 shared rows).
+
 ## Detection protocol det-v1 (2026-11-06): pre-registration, written before any det-v1 label or score
 
 Po-Lin approved the design and decisions D1–D7 on 11/06 ("都照建議 go", via main). Design: `docs/designs/detection-protocol.md` (PR #10). Every constant is in `configs/det_protocol.yaml` (sha256 `4e03f7d1a59e7d01…` at this entry). Any later change gets a dated line here saying why and whether scores had been seen.

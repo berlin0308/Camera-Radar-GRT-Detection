@@ -37,8 +37,8 @@ MAX_TWIN_SHARE = 0.02                                     # a VoxelNeXt cache wi
 
 
 def guard(trace: str) -> str:
-    from scoreboard.defs import dev_only
-    return dev_only([trace])[0]
+    from fusion.dev_split import refuse_final
+    return refuse_final([trace])[0]
 
 
 def label_rows(trace: str) -> np.ndarray:

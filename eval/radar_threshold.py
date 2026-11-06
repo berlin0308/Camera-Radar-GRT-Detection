@@ -28,6 +28,7 @@ sys.path.insert(0, str(REPO))
 from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chunked: same values, no OOM)
 
 from fusion.dataset import N_RNG, Item, TraceCache, fov_columns, split_train_val  # noqa: E402
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 OUT = DATA / "results/sweep/radar_threshold.json"
@@ -37,7 +38,7 @@ def cmd_pick(args) -> None:
     folds = yaml.safe_load(open(args.folds))
     fov_cfg = yaml.safe_load(open(REPO / "configs/fov.yaml"))
     fov = torch.from_numpy(fov_columns(fov_cfg["az_min"], fov_cfg["az_max"])).to(args.device)
-    train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
+    train_traces = dev_train_traces(folds["locations"], args.fold)   # protocol v3.1: no final-fold trace
     caches = {t: TraceCache(DATA / "cache", t) for t in train_traces}
     items = []
     for t in train_traces:

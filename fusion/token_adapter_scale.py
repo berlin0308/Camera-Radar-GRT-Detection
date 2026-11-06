@@ -32,6 +32,7 @@ from torch.utils.data import DataLoader, Dataset  # noqa: E402
 from bev.grt_tokens_rows import load_grt, rows_loader  # noqa: E402
 from eval.polar_chamfer import PolarChamfer2D  # noqa: E402
 from fusion.token_adapter import FOVM, N_RNG, P, TokenAdapter, cam_cols, chamfer_m, load_unpatch, patches  # noqa: E402
+from fusion.dev_split import FINAL_TRACES, refuse_final  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 from scripts.t2_scale_assign import HELD, grt_train, radar_variant  # noqa: E402
 
@@ -44,6 +45,7 @@ class Src:
     """One trace: GT, camera caches, and the token files of every radar variant it has."""
 
     def __init__(self, trace: str) -> None:
+        refuse_final(trace)
         c = DATA / "cache"
         self.trace = trace
         self.gt = np.load(c / "lidar_bev/clean" / trace / "occ.npy", mmap_mode="r")
@@ -100,10 +102,11 @@ class Items(Dataset):
 
 
 def fold_items(fold: str):
-    test = FOLDS["locations"][fold]
+    """Train and validation frames of a development fold (protocol v3.1: no frame of a final-fold trace; the row lists stay as they are)."""
+    test = refuse_final(FOLDS["locations"][fold])
     train, val = [], []
     for t in grt_train() + HELD:
-        if t in test:
+        if t in test or t in FINAL_TRACES:
             continue
         a = np.load(DATA / "cache/t2_scale/assign" / f"{t}.npz")
         for r, s, sp in zip(a["rows"], a["scen"], a["split"]):

@@ -53,7 +53,8 @@ def _output(kind: str, split: str, fold: str, seed, col: str, key: str, name: st
 
 
 def _scen(meta_dir: Path) -> list | None:
-    return json.load(open(meta_dir / "meta.json")).get("scen")
+    s = json.load(open(meta_dir / "meta.json")).get("scen")     # one scenario per frame on validation; a floor's test shard names its row
+    return s if isinstance(s, list) else None
 
 
 def curve_task(args) -> str:

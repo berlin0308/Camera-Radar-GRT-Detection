@@ -34,6 +34,7 @@ from eval.polar_chamfer import PolarChamfer2D  # noqa: E402  (nrdk's metric, chu
 from fusion.dataset import FusionEvalSet, Item, TraceCache, available_scenarios, fov_columns, split_train_val  # noqa: E402
 from fusion.model import GatedFusion, build  # noqa: E402
 from fusion.train import gpu_input  # noqa: E402
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 
@@ -63,7 +64,7 @@ def main() -> None:
     device = torch.device(args.device)
     inputs = cfg.get("inputs", "base")
     assert inputs == "availability"
-    train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
+    train_traces = dev_train_traces(folds["locations"], args.fold)   # protocol v3.1: no final-fold trace
     caches = {t: TraceCache(DATA / "cache", t) for t in train_traces}
     scenarios = available_scenarios(caches, cfg["scenarios"], inputs)
     res = {t: json.load(open(DATA / "iq1m" / t / "radar/radar.json"))["range_resolution"] for t in train_traces}

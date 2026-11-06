@@ -39,6 +39,7 @@ from eval.polar_chamfer import PolarChamfer2D  # noqa: E402
 from fusion.dataset import (  # noqa: E402
     MODALITIES, FusionEvalSet, FusionTrainSet, Item, MemoryCache, TraceCache, available_scenarios,
     fov_columns, split_train_val)
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from fusion.model import GatedFusion, build  # noqa: E402
 
 from iq1m_paths import CACHE, DATA  # noqa: E402  (IQ1M_DATA selects the data root)
@@ -145,7 +146,7 @@ def main() -> None:
     if args.fold not in locations:
         raise ValueError(f"unknown fold {args.fold!r}; choose from {list(locations)}")
     test_traces = locations[args.fold]
-    train_traces = [t for loc, ts in locations.items() if loc != args.fold for t in ts]
+    train_traces = dev_train_traces(locations, args.fold)   # protocol v3.1: no final-fold trace
     caches = {t: TraceCache(cache_root, t) for t in train_traces + test_traces}
     train_caches = {t: caches[t] for t in train_traces}
     test_caches = {t: caches[t] for t in test_traces}
