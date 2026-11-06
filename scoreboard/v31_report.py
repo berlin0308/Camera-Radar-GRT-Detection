@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from scoreboard import store
-from scoreboard.defs import COLUMNS, DATA, FOLDS, PROFILE, ROOT, SCEN, nc_derived, old_metrics_name, reference_only
+from scoreboard.defs import COLUMNS, DATA, FOLDS, PROFILE, ROOT, SCEN, V31_MODES, nc_derived, old_metrics_name, reference_only
 from scoreboard.gate import skill_arrays, state
 from scoreboard.load import records
 
@@ -180,7 +180,7 @@ def old_vs_new(st: int, seeds: list) -> list:
     return out
 
 
-SEED_COLS = (("raa_rc", "CR"), ("raa_rc", "R"), ("raa_rcl", "CLR"), ("raa_rcl", "CR"), ("raa_rcl", "R"), ("ralf", "CLR"), ("ralf", "CR"), ("ralf", "R"))
+SEED_COLS = tuple((m, mode) for m, modes in V31_MODES.items() for mode in modes)     # every trained column; a cut or absent cell (C+L at R1) is skipped
 
 
 def seed_gap(st: int, seeds: list) -> list:
@@ -210,8 +210,8 @@ def seed_gap(st: int, seeds: list) -> list:
 def seed_table(rows: list) -> list:
     if not rows:
         return []
-    out = [f"\n## Seed 1 against seed 0, CAPRA and GRLF only, on seed 1's frames (every {seed1_stride()}th GT row, a subset of seed 0's). Signed tier mean of s1 − s0 and the tier means\n",
-           "Seed 1 of the other methods is cut for disk (`reports/cuts.json`). Headlines above stay seed 0. The CI resamples frames, not runs.\n",
+    out = [f"\n## Seed 1 against seed 0, every trained column, on seed 1's frames (every {seed1_stride()}th GT row, a subset of seed 0's). Signed tier mean of s1 − s0 and the tier means\n",
+           "Columns in `reports/cuts.json` are left out. Headlines above stay seed 0. The CI resamples frames, not runs.\n",
            "| fold | column | mode | op | tier | s0 Chamfer | s1 Chamfer | mean Δ | rows with CI excluding 0, s1 better / worse | s0 F | s1 F | mean ΔF |", "|---|---|---|---|---|---:|---:|---:|---|---:|---:|---:|"]
     for k in sorted({(r["fold"], r["method"], r["mode"], r["op"], r["tier"]) for r in rows}):
         v = [r for r in rows if (r["fold"], r["method"], r["mode"], r["op"], r["tier"]) == k]
@@ -495,7 +495,7 @@ def main() -> None:
         json.dump(obj, open(ROOT / f"reports/{name}.json", "w"), default=float, indent=0)
     main_cols = list(COLUMNS)
     lines = ["# Protocol v3.1 tables (corrected split). Measurements only\n", "Development folds only. Gate: `PROPOSED: not adopted, Po-Lin decides`. Every column is scored on every "
-             f"{st}th GT row of the same frames; seed 1 (CAPRA and GRLF only) on every {seed1_stride()}th, a subset.\n", CAPTION + "\n"]
+             f"{st}th GT row of the same frames; seed 1 (every trained column) on every {seed1_stride()}th, a subset.\n", CAPTION + "\n"]
     lines += frame_section() + threshold_section(op)
     lines += headline(long, "cdmin", main_cols) + headline(long, "fmax", main_cols) + headline(long, "r1", main_cols)
     lines += gate_counts(long, "cdmin") + gate_counts(long, "fmax") + gate_counts(long, "r1")
