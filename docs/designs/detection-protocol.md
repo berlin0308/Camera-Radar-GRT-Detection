@@ -451,6 +451,20 @@ Po-Lin, in the Outreach session, relayed by main: "好 C, 幫我產生一個html
 
 Constants: `configs/det_protocol.yaml` `second_rater`. Code: `detect/gt_second.py`, `detect/gt_second_page.html`.
 
+### Amendment 2: the remaining Claude labels through the Message Batches API (2026-11-06)
+
+Po-Lin, relayed by main: "可以啊", in reply to "改用 Batches API：大約 $70，不吃你的訂閱額度，但需要 API key", then "誒它有送$200 額度 這都直接用這個". This changes D4.
+
+- **Why.** The subscription's 5-hour usage limit reached 91 % with 1,066 of 1,767 batches labelled through Claude Code agents. Agent labelling stopped there.
+- **Request.** The remaining batches go through `POST /v1/messages/batches`:
+  - same model `claude-opus-5-5`, same 10 items per request, same images (inline base64, byte for byte);
+  - the same prompt text, except that the sentence telling the agent to read the files with the Read tool becomes "the images of every item follow below, each after its file name";
+  - the same parser (`gt_claude.parse_text`). Each answer records `via` = `agent` or `batch_api`.
+- **Consistency check first.** 50 items the agents already labelled are labelled again through the API, stratified by source and bucket. If the labels agree below about 0.9, or confidence shifts a lot, the switch stops and is reported.
+- **Key and cost.** The key is read from `~/.config/anthropic/api_key` and is never printed, logged or committed. Cost cap: USD 200, the account's credit. The estimate from the check is reported before the full submit, and the actual cost when done.
+
+Code: `detect/gt_claude_api.py`.
+
 ### Implementation record (Phase A, 2026-11-06)
 
 Changes to this design made while implementing, each before any det-v1 label or score existed:

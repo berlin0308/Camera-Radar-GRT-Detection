@@ -124,3 +124,23 @@ class Replies(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApiPrompt(unittest.TestCase):
+    def test_api_text_differs_from_agent_prompt_only_in_the_read_lines(self):
+        import difflib
+        from detect import gt_claude_api as A
+        from detect.gt_claude import prompt_for
+        for src in ("openbox", "voxelnext"):
+            b = {"source": src, "ids": ["aaaaaa", "bbbbbb"]}
+            diff = [ln for ln in difflib.unified_diff(prompt_for(b).splitlines(), A.api_text(b).splitlines(), lineterm="", n=0)
+                    if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+            self.assertEqual(len(diff), 4, diff)                       # two lines out, two lines in
+            self.assertTrue(any("Read tool" in ln for ln in diff if ln.startswith("-")))
+            self.assertTrue(any("follow below" in ln for ln in diff if ln.startswith("+")))
+            self.assertNotIn("Read tool", A.api_text(b))
+
+    def test_usd(self):
+        from detect import gt_claude_api as A
+        self.assertAlmostEqual(A.usd(1_000_000, 0), 2.0)
+        self.assertAlmostEqual(A.usd(0, 1_000_000), 10.0)

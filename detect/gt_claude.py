@@ -107,6 +107,8 @@ def parse_text(text: str, ids: list) -> tuple:
 
 
 def cmd_parse(a) -> None:
+    via_f = CL / "api/via.json"
+    via = json.load(open(via_f)) if via_f.exists() else {}
     out, bad, nb = {}, [], 0
     for f in sorted((CL / "batches").glob("batch_*.json")):
         b = json.load(open(f))
@@ -117,6 +119,8 @@ def cmd_parse(a) -> None:
         pending = list(b["ids"])
         for r in raws:                                    # batch_0001.txt, then batch_0001_reask.txt
             got, pending = parse_text(r.read_text(), pending)
+            for g in got.values():
+                g["via"] = via.get(r.stem, "agent")       # Amendment 2: agent or batch_api
             out.update(got)
         bad += pending
     json.dump(out, open(CL / "claude.json", "w"))
