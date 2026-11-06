@@ -10,13 +10,14 @@ from pathlib import Path
 
 import numpy as np
 
-from eval.style import MUTED, SENSORS, ink
+from eval.style import MUTED, bev_colours, ink, stripe_period_m
 from scoreboard import store
 from scoreboard.defs import DATA, FOLDS, FOV_COLS, N_RNG, ROOT, SCEN, dev_only, input_key, nc_derived, threshold_level, to_full, unpack
 from scoreboard.metrics import COL, frame_record, points
 from scoreboard.store import LogitReader
 
 FRAMES = 6
+AXIS_PX = 190   # a panel is about 190 px wide at the sheet's dpi; stripes get the period that draws 8 px there (small panels need a fine period)
 SEED = 0
 # (label, method, mode, sensors the panel uses: None = no sensor, drawn muted)
 PANELS = [("GT", None, None, None), ("fixed_cd", None, None, None), ("R (prob >= 3)", "R", None, "R"), ("GRLF R+C", "ralf", "CR", "R+C"), ("CAPRA R+C", "raa_rc", "CR", "R+C"), ("GRLF R+C+L", "ralf", "CLR", "R+C+L"), ("CAPRA R+C+L", "raa_rcl", "CLR", "R+C+L"), ("CAPRA R+C F-max", "raa_rc", "CR", "R+C")]
@@ -63,8 +64,11 @@ def sheet(args) -> str:
                 p = to_full(readers[lab].frame(i) >= threshold_level(op[fold][f"s{SEED}"][col][which]))
             x, _ = points(p)
             gx, _ = points(g)
-            if lab != "GT":
-                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.8, c=SENSORS[sensors] if sensors else MUTED["light"], linewidths=0)
+            if lab != "GT" and sensors:
+                px, py, col = bev_colours(p, sensors, "light", period_m=stripe_period_m(AXIS_PX, period_px=8))   # mixes: recipe stripes, never the mix colour
+                ax.scatter(px, py, s=0.8, c=list(col), linewidths=0)
+            elif lab != "GT":
+                ax.scatter(x[:, 1] * 0.0874, x[:, 0] * 0.0874, s=0.8, c=MUTED["light"], linewidths=0)
             ax.scatter(gx[:, 1] * 0.0874, gx[:, 0] * 0.0874, s=0.2 if lab != "GT" else 0.4, c=ink("light"), linewidths=0, zorder=3)   # GT on top, black; smaller than the prediction cell so an exact match still shows its colour
             rec = frame_record(p, g)
             ax.set_title(f"{lab}\nCD {rec[COL['chamfer_m']]:.2f} F {rec[COL['f05']]:.2f}" if lab != "GT" else f"GT row {rw}", fontsize=7)

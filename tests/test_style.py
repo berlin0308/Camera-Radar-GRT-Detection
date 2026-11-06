@@ -88,6 +88,53 @@ class MixTest(unittest.TestCase):
             self.assertEqual({k: mpl.rcParams[k] for k in before}, before)
 
 
+class StripeTest(unittest.TestCase):
+    def mask(self):
+        import numpy as np
+        m = np.zeros((1024, 256), bool)
+        m[500:560, 100:180] = True          # a large region
+        m[300:303, 50:52] = True            # a thin blob of 6 cells, apart from the large region
+        return m
+
+    def test_a_mix_is_all_stripes_and_never_the_mix_colour(self):
+        _, _, c = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)
+        self.assertEqual(set(c), {S.SENSORS["R"], S.SENSORS["C"]})
+        self.assertNotIn(S.SENSORS["R+C"], set(c))
+        share = sum(v == S.SENSORS["R"] for v in c) / len(c)
+        self.assertTrue(0.35 < share < 0.65, share)      # about half and half
+
+    def test_three_sensor_mix_cycles_three_colours(self):
+        _, _, c = S.bev_colours(self.mask(), "R+C+L", "light", period_m=1.0)
+        self.assertEqual(set(c), {S.SENSORS["R"], S.SENSORS["C"], S.SENSORS["L"]})
+        self.assertNotIn(S.SENSORS["R+C+L"], set(c))
+
+    def test_a_single_sensor_stays_solid(self):
+        _, _, c = S.bev_colours(self.mask(), "R", "light")
+        self.assertEqual(set(c), {S.SENSORS["R"]})
+
+    def test_stripes_are_deterministic_follow_the_period_and_share_a_phase(self):
+        a = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)[2]
+        b = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)[2]
+        self.assertTrue((a == b).all())
+        wide = S.bev_colours(self.mask(), "R+C", "light", period_m=4.0)[2]
+        self.assertGreater(int((a[1:] != a[:-1]).sum()), int((wide[1:] != wide[:-1]).sum()))   # a finer period changes colour more often
+        # the phase is global: a cell has the same colour whether it is drawn alone or with the rest
+        import numpy as np
+        one = np.zeros((1024, 256), bool)
+        one[520, 150] = True
+        x, y, c1 = S.bev_colours(one, "R+C", "light", period_m=1.0)
+        full = S.bev_colours(self.mask(), "R+C", "light", period_m=1.0)
+        i = [k for k in range(len(full[0])) if abs(full[0][k] - x[0]) < 1e-9 and abs(full[1][k] - y[0]) < 1e-9][0]
+        self.assertEqual(c1[0], full[2][i])
+        self.assertAlmostEqual(S.stripe_period_m(820, 41, 12), 0.6, delta=0.01)
+
+
+class GridTest(unittest.TestCase):
+    def test_stripe_grid_is_the_scoreboard_grid(self):
+        from scoreboard import defs
+        self.assertEqual((S.BEV_AZ, S.BEV_RES_M), (defs.N_AZ, defs.RES))
+
+
 class PaletteTest(unittest.TestCase):
     """The properties it was validated for, with the dataviz validator's thresholds (all pairs, Machado 2009, OKLab x 100)."""
 
