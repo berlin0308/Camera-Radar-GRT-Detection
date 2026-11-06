@@ -7,6 +7,7 @@ The API key is read from ~/.config/anthropic/api_key and never printed or writte
   check     re-label 50 agent-labelled items (5 requests, stratified by source and bucket) -> work/claude/api/check.json
   submit    every batch without a raw reply -> Message Batches of <= MAX_BATCH_BYTES each -> work/claude/api/submitted.json
   collect   poll the submitted batches; each succeeded request -> raw/batch_KKKK.txt (verbatim) and api/via.json; usage -> api/usage.jsonl
+  reask     items still without a usable answer -> asked once more (one request per source) -> raw/batch_KKKK_reask.txt
   cost      tokens and USD so far (Batches price: half of $4 / $20 per M)
 
   IQ1M_DATA=.../data_s4 envs/claudeapi/bin/python detect/gt_claude_api.py check
@@ -224,6 +225,44 @@ def cmd_collect(a) -> None:
     print(f"spent USD {spent():.2f}")
 
 
+def cmd_reask(a) -> None:
+    """§3.3: items with no usable answer (work/claude/reask.json, from gt_claude parse) asked once more, one request per source;
+    the reply goes to raw/batch_KKKK_reask.txt of every batch involved (parse reads it after the first reply). Still missing = low."""
+    import glob
+    bad = json.load(open(CL / "reask.json"))
+    if not bad:
+        print("nothing to re-ask")
+        return
+    where = {}
+    for f in glob.glob(str(CL / "batches/batch_*.json")):
+        b = json.load(open(f))
+        for i in b["ids"]:
+            where[i] = (b["batch"], b["source"])
+    by = {}
+    for i in bad:
+        by.setdefault(where[i][1], []).append(i)
+    reqs = [request(f"reask_{src}", {"source": src, "ids": ids}) for src, ids in sorted(by.items())]
+    cl = client()
+    mb = cl.messages.batches.create(requests=reqs)
+    print("re-ask batch", mb.id, {s_: len(v) for s_, v in by.items()}, flush=True)
+    wait(cl, mb.id, 20)
+    via = json.load(open(API / "via.json")) if (API / "via.json").exists() else {}
+    for r in cl.messages.batches.results(mb.id):
+        if r.result.type != "succeeded":
+            print(r.custom_id, r.result.type)
+            continue
+        txt = text_of(r.result.message)
+        log_usage("reask", r.custom_id, r.result.message.usage)
+        src = r.custom_id[len("reask_"):]
+        for k in sorted({where[i][0] for i in by[src]}):
+            out = CL / "raw" / f"batch_{k:04d}_reask.txt"
+            if not out.exists():
+                out.write_text(txt)
+                via[out.stem] = "batch_api"
+    json.dump(via, open(API / "via.json", "w"))
+    print(f"spent USD {spent():.2f}")
+
+
 def cmd_cost(a) -> None:
     f = API / "usage.jsonl"
     rows = [json.loads(ln) for ln in f.read_text().splitlines()] if f.exists() else []
@@ -232,13 +271,13 @@ def cmd_cost(a) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["check", "submit", "collect", "cost"])
+    ap.add_argument("cmd", choices=["check", "submit", "collect", "reask", "cost"])
     ap.add_argument("--usd-per-request", type=float, default=0.0)
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--wait", action="store_true")
     a = ap.parse_args()
     os.umask(0o077)
-    {"check": cmd_check, "submit": cmd_submit, "collect": cmd_collect, "cost": cmd_cost}[a.cmd](a)
+    {"check": cmd_check, "submit": cmd_submit, "collect": cmd_collect, "reask": cmd_reask, "cost": cmd_cost}[a.cmd](a)
 
 
 if __name__ == "__main__":
