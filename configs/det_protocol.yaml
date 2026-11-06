@@ -1,0 +1,90 @@
+# Detection protocol det-v1 (docs/designs/detection-protocol.md, approved by Po-Lin 2026-11-06).
+# Every constant the label pipeline and the scorer use. This file is the pre-registration: change it only with a
+# dated line in docs/experiments.md saying why and whether scores had been seen.
+version: det-v1
+groups: [vru, vehicle]
+
+region:                       # §4.1; azimuth in the BEV convention of eval/figures (az = -degrees(atan2(y, x)))
+  az_min_deg: -55.9           # configs/fov.yaml, exclusive
+  az_max_deg: 56.3
+  r_max_m: 22.37              # eval/figures.RMAX = 256 x 0.0874, exclusive
+buckets:                      # half-open, by GT centre range
+  near: [0.0, 10.0]
+  far: [10.0, 22.37]
+  all: [0.0, 22.37]
+primary_bucket: near
+
+match:                        # §4.1; a pair matches if distance < radius (strict)
+  vru: {distance: centre, radius_m: 1.0}
+  vehicle: {distance: footprint, radius_m: 2.5}
+sensitivity_radius_m: {vru: 2.0, vehicle: 1.5}
+group_region:                 # vehicle boxes this long: first match counts, then absorbs ceil(L / per_m) - 1 more
+  min_len_m: 6.0
+  per_m: 4.5
+ignore_capacity: 1            # detections one ignore region may absorb
+
+occluded_extent_m: 0.5        # visible extent e below this: a pedestrian is "occluded" (ignored in AP, own recall)
+extent:                       # OpenBox: its own h (mask points). VoxelNeXt: p5-p95 z range of above-ground points in the footprint, <= max_height_m
+  floor_m: 0.2
+  max_height_m: 2.2
+
+candidates:                   # §3.1
+  frame_tolerance_s: 0.001
+  vxn_groups: {vru: [pedestrian, bicycle], vehicle: [car, truck]}
+  vxn_thresh: {pedestrian: 0.4, bicycle: 0.5, car: 0.5, truck: 0.5}   # configs/det_teacher.yaml
+  label_row_stride: 4         # = the v3.1 test logit rows; asserted against rows.npy
+
+routing:                      # §3.3
+  accept: [high]
+  queue_bucket: near          # Po-Lin reviews non-high VRU (teacher and candidates) in this bucket
+  queue_cap: 800              # D3; overflow: seeded random draw of this many, the rest unresolved
+  queue_seed: 41
+  sitting_max: 200
+  labels: [pedestrian, vehicle, depiction, in_vehicle, reflection, other, unclear]
+  items_per_call: 10
+
+audit:                        # §3.6
+  pilot_check_max_high_errors: 1        # 2 or more errors among high candidate answers -> candidates routed like near VRU
+  box_strata: [ob_vru_near, ob_vru_far, ob_vehicle, vxn_added, removal, occluded]
+  box_per_stratum: 30
+  box_max_errors: 1
+  frames: 60
+  seed: 43
+
+fp_per_frame: 0.1             # §4.3
+fp_transfer_band: [0.05, 0.2]
+nms_grid: {vru: [0.0, 0.5, 1.0], vehicle: [0.0, 1.0, 2.0]}   # 0 = 3 x 3 peaks as decoded; chosen by validation AP
+
+prior:                        # §4.6
+  k_grid: [5, 10, 20, 40, 80]
+  max_ap_for_skill: 0.95
+
+swap:
+  min_ego_displacement_m: 22.4
+  fallback_gap_s: 30.0
+
+bootstrap:
+  block_s: 10.0
+  resamples: 2000
+  seed: 0
+  ci: [2.5, 97.5]
+
+pair_check_max_abs_ap: 0.10   # §4.7, D7 (a)
+
+scorings:                     # §4.8; a claim must hold under all four
+  S0: {}
+  S1: {occluded: counted}
+  S2: {removed: ignore}
+  S3: {unresolved_candidate: ignore}
+
+second_rater:                 # amendment 2026-11-06 (Po-Lin, option C, via Outreach and main): primary bucket only
+  bucket: {group: vru, range_max_m: 10.0, not_in_vehicle: true, min_extent_m: 0.5}
+  rater: yihao                # Po-Lin's teammate; blind (never sees Claude, the source or the bucket)
+  agree: accepted             # same label as Claude -> accepted, whatever Claude's confidence
+  disagree: queue             # different label, or either says unclear -> Po-Lin's queue
+  batch_size: 450             # items per page, gold included
+  seed: 59
+  gold_first: 10              # batch 1: 10 gold items from the claude-label-check set (Po-Lin's labels)
+  gold_first_min_correct: 9   # fewer than 9 of 10 -> stop; original routing, his labels unused
+  gold_later: 5               # every later batch: 5 more gold items
+  gold_later_min_acc: 0.85    # below this the batch is void (with 5 gold: 5 of 5 needed)

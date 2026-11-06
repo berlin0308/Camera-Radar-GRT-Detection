@@ -1,0 +1,293 @@
+<title>/*__TITLE__*/</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a labelling bench. Evidence left (close-up big, context + BEV stacked), decision rail right; one column on phones. */
+:root {
+  --bg: #e9ecea;        /* bench grey, slight green bias */
+  --surface: #f8faf9;
+  --ink: #18201d;
+  --muted: #5a6661;
+  --line: #cdd4d0;
+  --accent: #1d6b58;    /* save / primary */
+  --accent-ink: #f4faf7;
+  --box: #e0a800;       /* the yellow of the drawn 3D box */
+  --agree: #2f7d3e;
+  --differ: #b4452f;
+  --chip: #dfe5e2;
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121615; --surface: #1a201e; --ink: #e3e9e6; --muted: #93a19b; --line: #2d3532;
+  --accent: #4db394; --accent-ink: #0d1412; --box: #f0bf2a; --agree: #6cc27c; --differ: #e9806b; --chip: #252d2a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121615; --surface: #1a201e; --ink: #e3e9e6; --muted: #93a19b; --line: #2d3532;
+  --accent: #4db394; --accent-ink: #0d1412; --box: #f0bf2a; --agree: #6cc27c; --differ: #e9806b; --chip: #252d2a; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 14px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 14px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; }
+h1 { font: 700 22px/1.2 var(--f-display); letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+.progress { display: grid; gap: 6px; }
+.bar { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; display: flex; }
+.bar i { display: block; height: 100%; }
+.bar .done { background: var(--accent); }
+.bar .skip { background: var(--muted); opacity: .5; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); }
+.counts b { color: var(--ink); font-weight: 600; }
+
+.notice { border: 1px solid var(--differ); color: var(--ink); background: var(--surface); padding: 10px 12px; border-radius: 6px; font-size: 14px; }
+
+.bench { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.evidence { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr); gap: 10px; align-items: start; }
+@media (max-width: 560px) { .evidence { grid-template-columns: minmax(0, 1fr); } }
+figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+figure img { width: 100%; height: auto; display: block; border-radius: 4px; background: var(--chip); }
+figcaption { font-size: 12px; color: var(--muted); }
+.close-fig img { aspect-ratio: 1 / 1; object-fit: contain; }
+.side { display: grid; gap: 10px; min-width: 0; }
+
+.rail { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.rail-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rail-head .n { font: 700 18px/1 var(--f-display); }
+.q { margin: 0; font-size: 14px; }
+.q .boxword { color: var(--box); font-weight: 600; }
+.labels { display: grid; gap: 6px; }
+.lab { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; align-items: baseline; text-align: left;
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.lab:hover { border-color: var(--muted); }
+.lab:focus-visible, button:focus-visible, textarea:focus-visible, .dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lab .k { font: 500 12px/1 var(--f-mono); color: var(--muted); }
+.lab .t { font-weight: 600; }
+.lab .d { grid-column: 2; font-size: 12px; color: var(--muted); }
+.lab[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent); }
+.lab[disabled] { cursor: default; opacity: .55; }
+.lab[disabled][aria-pressed="true"] { opacity: 1; }
+textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; font: 14px/1.4 var(--f-body); color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: 600 14px/1 var(--f-body); border-radius: 6px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn[disabled] { opacity: .45; cursor: default; }
+.btn .key { font: 500 11px/1 var(--f-mono); opacity: .7; margin-left: 6px; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+
+.reveal { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.ans { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; }
+.ans .who { font: 500 11px/1.4 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ans .what { font-weight: 600; }
+.ans .why { grid-column: 2; font-size: 13px; color: var(--muted); }
+.tag { display: inline-block; font: 500 11px/1 var(--f-mono); padding: 3px 6px; border-radius: 10px; margin-left: 6px; vertical-align: 1px; }
+.tag.agree { color: var(--agree); border: 1px solid var(--agree); }
+.tag.differ { color: var(--differ); border: 1px solid var(--differ); }
+
+.map { display: grid; gap: 6px; }
+.map h2 { font: 600 13px/1 var(--f-body); color: var(--muted); margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+.dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 4px; }
+.dot { font: 500 11px/1 var(--f-mono); height: 26px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; padding: 0; }
+.dot.done { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.dot.skip { background: var(--chip); color: var(--ink); border-style: dashed; }
+.dot.here { box-shadow: 0 0 0 2px var(--box); }
+.help { font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .bar i { transition: width .25s ease; } }
+</style>
+<style>
+.conf { display: flex; flex-wrap: wrap; gap: 6px; }
+.conf .lab { grid-template-columns: 22px auto; padding: 6px 10px; }
+.row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.row input { width: 18px; height: 18px; accent-color: var(--accent); }
+.export { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+.export textarea { min-height: 120px; font: 12px/1.4 var(--f-mono); }
+.saved-tag { font: 500 11px/1 var(--f-mono); color: var(--agree); border: 1px solid var(--agree); border-radius: 10px; padding: 3px 6px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="pageTitle"></h1>
+      <div class="sub" id="pageSub"></div>
+    </div>
+    <div class="sub mono" id="pageVer"></div>
+  </header>
+
+  <div class="progress" aria-live="polite">
+    <div class="bar" aria-hidden="true"><i class="done" id="barDone" style="width:0"></i></div>
+    <div class="counts"><span><b id="cDone">0</b> labelled</span><span><b id="cLeft">0</b> to go</span><span id="cStore"></span></div>
+  </div>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <main class="bench" id="bench">
+    <section class="evidence" aria-label="Evidence">
+      <figure class="close-fig"><img id="imgClose" alt="Close-up camera crop with the box drawn in yellow"><figcaption>Close-up. Yellow = the box to label, curved by the fisheye. Calibration is good to about 1°, so the box can sit slightly off the object.</figcaption></figure>
+      <div class="side">
+        <figure><img id="imgWide" alt="Wider camera crop; white frame marks the close-up"><figcaption>Context. White frame = the close-up.</figcaption></figure>
+        <figure><img id="imgBev" alt="Bird's-eye view of LiDAR returns around the box"><figcaption>LiDAR BEV, 10 m × 10 m, returns 0.8-1.7 m above ground. Sensor straight below; rings 1 m.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="rail" aria-label="Your label">
+      <div class="rail-head"><span class="n" id="itemN">Item</span><span class="sub mono" id="itemId"></span></div>
+      <p class="q">What does the <span class="boxword">yellow box</span> mark? <span id="boxNote"></span></p>
+      <div class="labels" id="labels" role="group" aria-label="Label"></div>
+      <div class="sub">How sure are you?</div>
+      <div class="conf" id="conf" role="group" aria-label="Confidence"></div>
+      <label class="row" for="rider"><input type="checkbox" id="rider"> The person rides or walks a bike, scooter or similar</label>
+      <div class="actions">
+        <button class="btn primary" id="save" disabled>Save<span class="key">Enter</span></button>
+        <button class="btn" id="prev">Back<span class="key">←</span></button>
+        <button class="btn" id="next">Next<span class="key">→</span></button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+  </main>
+
+  <section class="map" aria-label="All items">
+    <h2>All items</h2>
+    <div class="dots" id="dots"></div>
+    <div class="help">Filled = labelled. You can open any item and change its answer. Keys: 1-7 label, Q / W / E confidence (high / medium / low), R rider, Enter save, ← → move.</div>
+  </section>
+
+  <section class="export" aria-label="Send your answers">
+    <h2 class="sub" style="margin:0">When you are done (or to stop for now)</h2>
+    <div class="sub" id="exportHelp">Save your answers as a file and send it to Po-Lin. The file holds only item ids and your answers.</div>
+    <div class="actions">
+      <button class="btn primary" id="dl">Download JSON</button>
+      <button class="btn" id="copy">Copy JSON</button>
+      <button class="btn" id="show">Show JSON</button>
+    </div>
+    <div class="status" id="exportStatus"></div>
+    <textarea id="jsonOut" readonly hidden></textarea>
+  </section>
+</div>
+
+<script>
+const CONFIG = /*__CONFIG__*/{};
+const ITEMS = /*__DATA__*/[];
+const LABELS = [
+  ["pedestrian", "Pedestrian", "Real person: walking, standing, sitting; a rider on a bike or scooter counts"],
+  ["vehicle", "Vehicle", "Real car, van, truck or bus"],
+  ["depiction", "Depiction", "Poster, ad, mural, sign, statue, mannequin"],
+  ["in_vehicle", "Person in vehicle", "Driver or passenger inside a vehicle"],
+  ["reflection", "Reflection", "Of a person or vehicle in glass, a window or a car body"],
+  ["other", "Other object", "Pole, sign post, tree, hedge, bike with no rider, bin, wall"],
+  ["unclear", "Wrong box / can't tell", "Empty space, too dark, too far, or no identifiable thing"],
+];
+const CONF = [["high", "High", "q"], ["medium", "Medium", "w"], ["low", "Low", "e"]];
+const $ = id => document.getElementById(id);
+const KEY = "detv1_second_" + CONFIG.batch + "_" + CONFIG.version;
+let state = {}, cur = 0, pick = { label: null, confidence: null }, storeOk = true;
+
+$("pageTitle").textContent = CONFIG.title; $("pageSub").textContent = CONFIG.sub; $("pageVer").textContent = "batch " + CONFIG.batch + " · " + CONFIG.version;
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { storeOk = false; }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { storeOk = false; } counts(); }
+function notice(msg) { $("notice").textContent = msg; $("notice").hidden = !msg; }
+if (!storeOk) notice("This browser does not keep your answers between visits. Download the JSON before you close the tab.");
+
+LABELS.forEach(([k, t, d], i) => {
+  const b = document.createElement("button"); b.className = "lab"; b.type = "button"; b.id = "lab-" + k; b.setAttribute("aria-pressed", "false");
+  b.innerHTML = '<span class="k"></span><span class="t"></span><span class="d"></span>';
+  b.querySelector(".k").textContent = i + 1; b.querySelector(".t").textContent = t; b.querySelector(".d").textContent = d;
+  b.addEventListener("click", () => setLabel(k)); $("labels").appendChild(b);
+});
+CONF.forEach(([k, t, key]) => {
+  const b = document.createElement("button"); b.className = "lab"; b.type = "button"; b.id = "conf-" + k; b.setAttribute("aria-pressed", "false");
+  b.innerHTML = '<span class="k"></span><span class="t"></span>'; b.querySelector(".k").textContent = key.toUpperCase(); b.querySelector(".t").textContent = t;
+  b.addEventListener("click", () => setConf(k)); $("conf").appendChild(b);
+});
+ITEMS.forEach((it, i) => {
+  const d = document.createElement("button"); d.className = "dot"; d.id = "dot-" + it.id; d.type = "button"; d.textContent = i + 1;
+  d.setAttribute("aria-label", "Item " + (i + 1)); d.addEventListener("click", () => go(i)); $("dots").appendChild(d);
+});
+
+const shardCache = {};
+function imgs(it) {
+  const k = it.shard;
+  if (!shardCache[k]) shardCache[k] = fetch(CONFIG.shardPath.replace("{k}", k)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(e => { delete shardCache[k]; throw e; });
+  return shardCache[k].then(s => s[it.id]);
+}
+function setLabel(k) { pick.label = k; if (k !== "pedestrian") $("rider").checked = false; refresh(); }
+function setConf(k) { pick.confidence = k; refresh(); }
+function refresh() {
+  for (const [k] of LABELS) $("lab-" + k).setAttribute("aria-pressed", String(k === pick.label));
+  for (const [k] of CONF) $("conf-" + k).setAttribute("aria-pressed", String(k === pick.confidence));
+  $("rider").disabled = pick.label !== "pedestrian";
+  $("save").disabled = !(pick.label && pick.confidence);
+}
+function render() {
+  const it = ITEMS[cur]; if (!it) return;
+  const s = state[it.id];
+  $("itemN").textContent = `Item ${cur + 1} of ${ITEMS.length}`; $("itemId").textContent = it.id;
+  $("boxNote").textContent = it.boxNote || "";
+  pick = s ? { label: s.label, confidence: s.confidence } : { label: null, confidence: null };
+  $("rider").checked = !!(s && s.rider);
+  refresh();
+  $("status").innerHTML = ""; if (s) { const t = document.createElement("span"); t.className = "saved-tag"; t.textContent = "saved"; $("status").append(t); }
+  $("prev").disabled = cur === 0;
+  imgs(it).then(u => { if (ITEMS[cur] !== it) return; $("imgClose").src = u.close; $("imgWide").src = u.wide; $("imgBev").src = u.bev; })
+    .catch(() => { $("status").textContent = "Images did not load. Reload the page; your saved answers stay."; });
+  const nx = ITEMS[cur + 1]; if (nx) imgs(nx).catch(() => {});
+  document.querySelectorAll(".dot.here").forEach(d => d.classList.remove("here")); $("dot-" + it.id).classList.add("here");
+}
+function counts() {
+  let n = 0;
+  for (const it of ITEMS) { const done = !!state[it.id]; $("dot-" + it.id).classList.toggle("done", done); if (done) n++; }
+  $("cDone").textContent = n; $("cLeft").textContent = ITEMS.length - n;
+  $("barDone").style.width = (100 * n / (ITEMS.length || 1)) + "%";
+  $("cStore").textContent = storeOk ? "answers are kept in this browser" : "answers are NOT kept: download before closing";
+}
+function go(i) { if (i < 0 || i >= ITEMS.length) return; cur = i; render(); window.scrollTo({ top: 0 }); }
+function nextOpen() { const j = ITEMS.findIndex((x, k) => k > cur && !state[x.id]); return j < 0 ? Math.min(cur + 1, ITEMS.length - 1) : j; }
+$("save").addEventListener("click", () => {
+  const it = ITEMS[cur]; if (!pick.label || !pick.confidence) return;
+  state[it.id] = { label: pick.label, confidence: pick.confidence, rider: pick.label === "pedestrian" && $("rider").checked, ts: new Date().toISOString() };
+  persist(); go(nextOpen());
+});
+$("next").addEventListener("click", () => go(cur + 1));
+$("prev").addEventListener("click", () => go(cur - 1));
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= LABELS.length) { setLabel(LABELS[n - 1][0]); e.preventDefault(); return; }
+  const c = CONF.find(x => x[2] === e.key.toLowerCase()); if (c) { setConf(c[0]); e.preventDefault(); return; }
+  if (e.key === "r" || e.key === "R") { if (!$("rider").disabled) { $("rider").checked = !$("rider").checked; } e.preventDefault(); }
+  else if (e.key === "Enter") { if (!$("save").disabled) $("save").click(); e.preventDefault(); }
+  else if (e.key === "ArrowRight") go(cur + 1);
+  else if (e.key === "ArrowLeft") go(cur - 1);
+});
+
+function exportText() {
+  const items = ITEMS.filter(it => state[it.id]).map(it => ({ id: it.id, ...state[it.id] }));
+  return JSON.stringify({ rater: CONFIG.rater, batch: CONFIG.batch, page_version: CONFIG.version, exported: new Date().toISOString(),
+                          n_items: ITEMS.length, n_answered: items.length, items }, null, 1);
+}
+function fname() { return "yihao_batch" + CONFIG.batch + ".json"; }
+function showJson() { $("jsonOut").value = exportText(); $("jsonOut").hidden = false; $("jsonOut").focus(); $("jsonOut").select(); }
+$("show").addEventListener("click", showJson);
+$("copy").addEventListener("click", () => {
+  const t = exportText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(() => { $("exportStatus").textContent = "Copied. Paste it into a file named " + fname() + " and send it to Po-Lin."; })
+      .catch(() => { showJson(); $("exportStatus").textContent = "Copy is blocked here. The JSON is selected below: copy it by hand."; });
+  } else { showJson(); $("exportStatus").textContent = "Copy is blocked here. The JSON is selected below: copy it by hand."; }
+});
+let downloads = null;
+$("dl").addEventListener("click", async () => {
+  if (!downloads) { showJson(); $("exportStatus").textContent = "Downloading is not available in this view. Use Copy JSON, or copy the text below, into " + fname() + "."; return; }
+  try { await downloads.save({ filename: fname(), data: exportText() }); $("exportStatus").textContent = "Saved " + fname() + ". Send it to Po-Lin."; }
+  catch (e) { showJson(); $("exportStatus").textContent = "The download did not happen. Use Copy JSON, or copy the text below."; }
+});
+
+render(); counts();
+(async () => { try { downloads = await claude.use("downloads"); } catch (e) { downloads = null; } })();
+</script>

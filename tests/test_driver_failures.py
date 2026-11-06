@@ -19,7 +19,9 @@ if [ -n "${STUB_FAIL:-}" ] && [[ "$*" =~ $STUB_FAIL ]]; then echo "stub failing:
 if [ "$1" = "-c" ]; then echo "bike/a bike/b"; exit 0; fi
 echo "${STUB_OUTPUT:-warn: only noise}"
 """
-STUB_NVIDIA_SMI = '#!/bin/bash\n[ -n "${STUB_NO_GPU:-}" ] && exit 9\necho "0, 10, 0"\necho "1, 10, 0"\n'
+STUB_NVIDIA_SMI = ('#!/bin/bash\n[ -n "${STUB_NO_GPU:-}" ] && exit 9\n'
+                   'if [[ "$*" == *compute_cap* ]]; then echo "0, 8.6, 10, 0"; echo "2, 12.0, 10, 0"; exit 0; fi\n'
+                   'echo "0, 10, 0"\necho "1, 10, 0"\n')
 
 # driver -> (arguments, done line, a step to fail)
 DRIVERS = {
@@ -41,6 +43,7 @@ DRIVERS = {
     "run_cosmos_q3": (["refs"], "refs: DONE", "self_calibrate.py"),
     "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
+    "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
 }
 
@@ -315,3 +318,24 @@ class ChainTest(DriverCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetV1VxnTest(DriverCase):
+    def test_nms_error_lines_fail_the_run(self):
+        """run_det_v1_vxn.sh: a VoxelNeXt run whose log has OpenPCDet's NMS "Error!" fails, with no done line."""
+        out = self.run_driver("run_det_v1_vxn", STUB_OUTPUT="Error!")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("DETV1 VXN DONE", out.stdout)
+        self.assertIn("NMS errors", out.stdout)
+
+    def test_only_the_pcdet_compute_capability_is_used(self):
+        out = self.run_driver("run_det_v1_vxn", ["bike/a"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("--gpu 0", self.called())
+        out = self.run_driver("run_det_v1_vxn", ["bike/a"], PCDET_CC="7.5")
+        self.assertNotEqual(out.returncode, 0)
+
+    def test_final_fold_trace_is_refused(self):
+        out = self.run_driver("run_det_v1_vxn", ["outdoor/shadyside.west"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("run_lidar_detector", self.called())
