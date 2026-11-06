@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -425,6 +426,16 @@ class CheckShardsTest(unittest.TestCase):
             self.assertEqual(V.check_shards(want, p, problems), {"shards": 2})
         self.assertEqual(problems, [])
 
+
+    def test_after_gates_sees_a_change(self):
+        """A plan older than this branch's recipes: the unhashed files differ, so v31_check reports it; now, nothing differs but comments."""
+        from scoreboard import v31_check as V
+        old = []
+        V.check_after_gates({"time": "2026-11-01 00:00:00"}, old)
+        self.assertTrue(old and "changed since the gates" in old[0])
+        now = []
+        V.check_after_gates({"time": time.strftime("%Y-%m-%d %H:%M:%S")}, now)
+        self.assertEqual(now, [])
 
 if __name__ == "__main__":
     unittest.main()

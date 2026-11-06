@@ -4,10 +4,11 @@
   python -m scoreboard.v31_check --scope all --seeds 0 1
 
 Expected = method x mode x row's key x fold x seed x trace, minus reports/cuts.json entries ({"method": ..., "seed": ..., optional "mode", "row", "reason"}).
-Also: frame counts, the weights behind each shard, the parent of each CAPRA (R+C+L), each record's threshold against opoints.json, no final-trace path, floor sanity.
+Also: frame counts, the weights behind each shard, the parent of each CAPRA (R+C+L), each record's threshold against opoints.json, no final-trace path, floor sanity, the recipe each head trained on, no change since the gates to the files that decide frames but are not hashed (AFTER_GATES).
 """
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ import numpy as np
 from fusion.dev_split import FINAL_TRACES
 from scoreboard import store
 from scoreboard.defs import DATA, FOLDS, FOVM, PROFILE, ROOT, SCEN, V31_MODES, input_key, run_dir, threshold_level, to_full, unpack
-from scoreboard.forward import Out, plan, test_stride
+from scoreboard.forward import Out, plan, recipe_of, test_stride
 from scoreboard.load import logit_folder, manifest, record_path
 from scoreboard.store import LogitReader
 from scoreboard.v31 import FLOOR_R1, FLOORS, FloorSource, floor_score, score_levels
@@ -41,6 +42,8 @@ def check_run(method: str, fold: str, seed: int, problems: list) -> None:
     c = json.load(open(f))
     if c.get("protocol") != "v3.1" or not c.get("final_free") or FINAL_TRACES & set(c["traces"]):
         problems.append(f"{d}: not a clean v3.1 run: {c.get('protocol')}, final_free {c.get('final_free')}")
+    if not method.startswith("raa") and c.get("recipe_sha256") != store.sha256_file(recipe_of(method)):
+        problems.append(f"{d}: trained on recipe sha256 {c.get('recipe_sha256')}, {recipe_of(method).name} is now {store.sha256_file(recipe_of(method))}")
     if method == "raa_rcl":
         p = run_dir("raa_rc", fold, seed) / "adapter.pt"
         if c.get("parent") != str(p) or c.get("parent_sha256") != store.sha256_file(p):
@@ -73,8 +76,24 @@ def expected(scope: str, seeds: list, c: list) -> list:
     return out
 
 
+# Files that decide frames, inputs or floor logits but are not in store.CODE_FILES: checked against git since the gates instead (comments may change)
+AFTER_GATES = ["scripts/t2_scale_assign.py", "eval/availability.py", "augment/lidar_corrupt.py", "bev/entropy.py", "bev/lidar_observability.py", "configs/fusion/*.yaml", "scoreboard/v31.py"]
+
+
+def check_after_gates(p: dict, problems: list) -> None:
+    """No change other than comment lines to AFTER_GATES since plan.json was written, committed or not."""
+    repo = str(Path(__file__).resolve().parents[1])
+    base = subprocess.run(["git", "-C", repo, "rev-list", "-1", f"--before={p['time']}", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    if not base:
+        problems.append(f"no commit before the gates' time {p['time']}")
+        return
+    diff = subprocess.run(["git", "-C", repo, "diff", "--stat", "-I", r"^\s*#", base, "--", *AFTER_GATES], capture_output=True, text=True, check=True).stdout.strip()
+    if diff:
+        problems.append(f"changed since the gates ({p['time']}, {base[:7]}), not covered by plan.json: {diff}")
+
+
 def check_shards(want: list, p: dict, problems: list) -> dict:
-    hashes, n = {}, 0
+    hashes, n, gts = {}, 0, {}
     for m, mode, k, row, fold, seed, t in want:
         stride = test_stride(p, None if m in FLOORS else seed)
         f = Out(ROOT / "logits", "test", fold, []).folder(m, mode, seed, k, t)
@@ -82,7 +101,7 @@ def check_shards(want: list, p: dict, problems: list) -> dict:
             problems.append(f"missing shard {f}")
             continue
         meta = json.load(open(f / "meta.json"))
-        gt = len(np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy"))
+        gt = gts.get(t) or gts.setdefault(t, len(np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")))
         if meta["frames"] != len(range(0, gt, stride)):
             problems.append(f"{f}: {meta['frames']} frames, expected {len(range(0, gt, stride))}")
         if m not in FLOORS:
@@ -138,6 +157,7 @@ def main() -> None:
     c = cuts()
     want = expected(a.scope, a.seeds, c)
     done = check_shards(want, plan(), problems)
+    check_after_gates(plan(), problems)
     for m in {x[0] for x in want if x[0] not in FLOORS}:
         for fold in FOLDS:
             for s in a.seeds:

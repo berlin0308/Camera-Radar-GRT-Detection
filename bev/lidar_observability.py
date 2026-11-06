@@ -1,3 +1,4 @@
+# NOT FOR THE OSHKOSH DELIVERABLE: uses CC BY-NC 4.0 code (third_party/LiDAR_fog_sim)
 """Filtered LiDAR BEV + observability maps for the availability-aware fusion (plan 2026-10-03).
 
 For every GT row of a trace and every requested variant, from the *same* degraded range image:
