@@ -202,7 +202,15 @@ function pick(key) {
   $("save").disabled = !canWrite;
 }
 
-function preload(i) { const it = ITEMS[i]; if (!it) return; for (const k of ["close", "wide", "bev"]) { const im = new Image(); im.src = it.img[k]; } }
+const shardCache = {};
+function imgs(it) {   // item images: inline URLs, or base64 images in a JSON shard published next to the page (large sets)
+  if (it.img) return Promise.resolve(it.img);
+  const k = it.shard;
+  if (!shardCache[k]) shardCache[k] = fetch(CONFIG.shardPath.replace("{k}", k)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(e => { delete shardCache[k]; throw e; });
+  return shardCache[k].then(s => s[it.id]);
+}
+function preload(i) { const it = ITEMS[i]; if (!it) return; imgs(it).then(u => { for (const k of ["close", "wide", "bev"]) { const im = new Image(); im.src = u[k]; } }).catch(() => {}); }
 
 function render() {
   const it = ITEMS[cur];
@@ -211,7 +219,8 @@ function render() {
   $("itemN").textContent = `Item ${cur + 1} of ${ITEMS.length}`;
   $("itemId").textContent = it.id;
   $("boxNote").textContent = it.boxNote || "";
-  $("imgClose").src = it.img.close; $("imgWide").src = it.img.wide; $("imgBev").src = it.img.bev;
+  imgs(it).then(u => { if (ITEMS[cur] !== it) return; $("imgClose").src = u.close; $("imgWide").src = u.wide; $("imgBev").src = u.bev; })
+    .catch(() => { $("status").textContent = "Images did not load. Reload the page to try again."; });
   preload(cur + 1);
   const locked = !!s.label;
   if (locked) picked = s.label;

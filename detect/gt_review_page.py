@@ -2,6 +2,7 @@
 (`detect/gt_review_page.html`, ported from explore/claude-label-check) filled with one item set.
 
   pilot   the 40 VoxelNeXt-only pilot candidates (§1.4), step A2's check of Claude on the candidate population
+  queue   Po-Lin's review queue (§3.4), images in JSON shards
 
 Images are published next to the page as img/<id>_{close,wide,bev}.jpg; labels go to the page's `labels` collection
 (Editors and up), read back with ArtifactData.
@@ -20,6 +21,7 @@ sys.path.insert(0, str(REPO))
 from iq1m_paths import DATA  # noqa: E402
 
 LABEL_OF = {"pedestrian": "pedestrian", "bicycle": "pedestrian", "car": "vehicle", "truck": "vehicle"}
+NO_ANSWER = {"label": "unclear", "confidence": "low", "reason": "Claude gave no usable answer (counted as low)"}
 BOX_NOTE = {"openbox": "Box height is the visible LiDAR extent, so it can be much shorter than the object.",
             "voxelnext": "The box is a full-size detector box placed on the ground."}
 
@@ -59,12 +61,48 @@ def cmd_pilot(a) -> None:
     print(build(items, cfg, out), len(items), "items")
 
 
+def src_of(k: dict) -> dict:
+    if k["source"] == "openbox":
+        return {"label": LABEL_OF.get(k["src_cls"], k["src_cls"]), "text": f"OpenBox (camera teacher) {k['src_cls']}, {k['range']:.1f} m"}
+    return {"label": LABEL_OF[k["src_cls"]], "text": f"VoxelNeXt (LiDAR only) {k['src_cls']}, score {k['score']:.2f}, {k['range']:.1f} m; no OpenBox box of this class nearby"}
+
+
+def cmd_queue(a) -> None:
+    """Po-Lin's review queue (§3.4): the queued items in queue order, images as base64 in ~12 MB JSON shards (a version holds at most
+    511 files, the queue has about 1,600 images)."""
+    import base64
+    work = DATA / "labels/det_gt/work"
+    key = json.load(open(work / "key.json"))["items"]
+    claude = json.load(open(work / "claude/claude.json"))
+    q = json.load(open(work / "queue.json"))["items"]
+    out = Path(a.out)
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    items, shard, size, k = [], {}, 0, 0
+    for i in q:
+        imgs = {v: "data:image/jpeg;base64," + base64.b64encode((work / "images" / f"{i}_{v}.jpg").read_bytes()).decode() for v in ("close", "wide", "bev")}
+        n = sum(len(x) for x in imgs.values())
+        if size + n > a.shard_mb * 2**20 and shard:
+            (out / "data" / f"shard_{k:02d}.json").write_text(json.dumps(shard))
+            shard, size, k = {}, 0, k + 1
+        shard[i], size = imgs, size + n
+        kk = key[i]
+        items.append({"id": i, "shard": f"{k:02d}", "claude": {x: claude.get(i, NO_ANSWER)[x] for x in ("label", "confidence", "reason")}, "src": src_of(kk),
+                      "boxNote": BOX_NOTE[kk["source"]]})
+    if shard:
+        (out / "data" / f"shard_{k:02d}.json").write_text(json.dumps(shard))
+    cfg = {"title": "Near-VRU Review Queue", "collection": "labels", "shardPath": "data/shard_{k}.json",
+           "sub": f"{len(items)} pedestrian boxes within 10 m that Claude was not sure about (fifth, shadyside.central, ptbreeze). "
+                  "Label first; Claude's answer and the source appear after you save."}
+    print(build(items, cfg, out), len(items), "items,", k + 1, "shards")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["pilot"])
+    ap.add_argument("cmd", choices=["pilot", "queue"])
     ap.add_argument("--out", required=True)
+    ap.add_argument("--shard-mb", type=float, default=12.0)
     a = ap.parse_args()
-    {"pilot": cmd_pilot}[a.cmd](a)
+    {"pilot": cmd_pilot, "queue": cmd_queue}[a.cmd](a)
 
 
 if __name__ == "__main__":

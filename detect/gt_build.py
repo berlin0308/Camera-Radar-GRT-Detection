@@ -45,11 +45,14 @@ def primary(b: dict) -> bool:
     return b["group"] == p["group"] and b["range"] < p["range_max_m"] and not b["in_vehicle"] and b["e"] >= p["min_extent_m"]
 
 
-def route(b: dict, ans: dict | None, high_only_candidates: bool = False) -> str:
-    """§3.3 -> "accepted", "queue" or "unresolved". A missing answer after the re-ask counts as low. high_only_candidates: the A2
-    pilot-check fallback (candidates routed like near VRU, `high` included)."""
+def route(b: dict, ans: dict | None, high_only_candidates: bool = False, second: dict | None = None) -> str:
+    """§3.3 -> "accepted", "agreed", "queue" or "unresolved". A missing answer after the re-ask counts as low. high_only_candidates: the A2
+    pilot-check fallback (candidates routed like near VRU, `high` included). second: Amendment 1's routing entry for a primary-bucket
+    item in a valid second-rater batch (agree -> "agreed", whatever Claude's confidence; else the queue)."""
     if b["source"] == "openbox" and b["group"] == "vru" and b["in_vehicle"]:
         return "geometry"                                    # §2.3: ignored by geometry, never labelled
+    if second is not None and primary(b):
+        return "agreed" if second["route"] == "accepted" else "queue"
     conf = ans["confidence"] if ans else "low"
     if high_only_candidates and b["source"] == "voxelnext":
         return "queue"
@@ -66,6 +69,8 @@ def final_label(b: dict, ans: dict | None, human: dict | None, routing: str) -> 
         return human["label"]
     if routing == "accepted":
         return ans["label"]
+    if routing == "agreed":
+        return ans["label"]                                  # Claude and the second rater gave this same label
     return None
 
 
@@ -116,9 +121,15 @@ def load_work() -> tuple:
     return recs, claude
 
 
+def second_routing() -> dict:
+    f = WORK / "second/routing.json"
+    return json.load(open(f)) if f.exists() else {}
+
+
 def cmd_queue(a) -> None:
     recs, claude = load_work()
-    q = [b["id"] for b in recs if b["id"] and route(b, claude.get(b["id"]), a.candidates_high) == "queue"]
+    sec = second_routing()
+    q = [b["id"] for b in recs if b["id"] and route(b, claude.get(b["id"]), a.candidates_high, sec.get(b["id"])) == "queue"]
     rng = np.random.default_rng(CFG["routing"]["queue_seed"])
     q = [q[i] for i in rng.permutation(len(q))]
     cap = CFG["routing"]["queue_cap"]
@@ -138,8 +149,9 @@ def cmd_freeze(a) -> None:
     human = json.load(open(a.human)) if a.human else {}
     queue = json.load(open(WORK / "queue.json"))
     inq = set(queue["items"])
+    sec = second_routing()
     for b in recs:
-        r = route(b, claude.get(b["id"]), a.candidates_high)
+        r = route(b, claude.get(b["id"]), a.candidates_high, sec.get(b["id"]))
         if r == "queue" and b["id"] not in inq:
             r = "unresolved"                                 # overflow beyond the cap
         b["claude"] = claude.get(b["id"])
@@ -152,12 +164,13 @@ def cmd_freeze(a) -> None:
         (out / f).write_text((WORK / "claude" / f).read_text())
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     inputs = sorted({str(p) for p in (WORK.glob("candidates__*.json"))} | {str(WORK / "key.json"), str(WORK / "claude/claude.json"), str(WORK / "queue.json")}
+                    | ({str(WORK / "second/routing.json"), str(WORK / "second/plan.json")} if sec else set())
                     | ({str(Path(a.human))} if a.human else set()) | ({str(Path(a.audit))} if a.audit else set()))
     man = {"version": a.version, "protocol": CFG["version"], "commit": commit, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "model": "claude-opus-5-5 (Claude Code agents)", "config_sha256": sha(REPO / "configs/det_protocol.yaml"),
            "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
            "audit": json.load(open(a.audit)) if a.audit else None, "candidates_high_fallback": a.candidates_high,
-           "counts": {r: sum(b["routing"] == r for b in recs) for r in ("accepted", "queue", "unresolved", "geometry")}}
+           "second_rater": bool(sec), "counts": {r: sum(b["routing"] == r for b in recs) for r in ("accepted", "agreed", "queue", "unresolved", "geometry")}}
     (out / "MANIFEST.json").write_text(json.dumps(man, indent=1))
     print(json.dumps(man["counts"]), "->", out)
 
