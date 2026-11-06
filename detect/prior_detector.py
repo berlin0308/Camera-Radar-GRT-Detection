@@ -23,10 +23,22 @@ from iq1m_paths import DATA  # noqa: E402
 FOLD_TRACES = {"fifth": ["outdoor/fifth"], "central": ["outdoor/shadyside.central"], "ptbreeze": ["bike/ptbreeze.back", "bike/ptbreeze.out"]}
 
 
-def val_rows(fold: str) -> dict:
-    """trace -> the fold's validation rows (v3.1 val_clean shards; other locations' last 15 %)."""
+def val_shard_rows(fold: str) -> dict:
+    """trace -> the fold's validation rows as v3.1 stored them (val_clean shards; other locations' last 15 %). Only ptbreeze.out's
+    fall on the det-v1 label-row grid (11/06), so these rows are mostly unlabelled."""
     d = DATA / "scoreboard_v31/logits/val_clean" / fold / "s0/raa_rc_CR/clean"
     return {p.name.replace("_", "/", 1): set(np.load(p / "rows.npy").tolist()) for p in sorted(d.iterdir())}
+
+
+def val_rows(fold: str) -> dict:
+    """trace -> the label rows inside the fold's validation window (first to last v3.1 validation row of that trace): the same
+    15 % of each trace, on the label-row grid, so every one of them has labels."""
+    from detect.gt_candidates import label_rows_with_teacher
+    out = {}
+    for t, rs in val_shard_rows(fold).items():
+        lo, hi = min(rs), max(rs)
+        out[t] = {int(r) for r in label_rows_with_teacher(t)[0] if lo <= r <= hi}
+    return out
 
 
 def counts(fold: str) -> np.ndarray:

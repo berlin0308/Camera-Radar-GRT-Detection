@@ -87,6 +87,8 @@ def state(b: dict, label: str | None, scoring: str = "S0") -> list:
         return [T(g, "counted", S.group_cap(b["l"], b["w"]) if g == "vehicle" else 0, "counted")]
     if label == "in_vehicle":
         return [T("vru", "ignore", cap, "in_vehicle")]
+    if label == "pending":                                   # provisional scoring only: a queue item before review, ignore in any source
+        return [T(b["group"], "ignore", cap, "pending")]
     if label in REMOVED:
         return [T(b["group"], "ignore", cap, "removed")] if sc.get("removed") == "ignore" else []
     # unclear or unresolved
@@ -183,6 +185,34 @@ def verify(version: str) -> list:
     if sha(REPO / "configs/det_protocol.yaml") != man["config_sha256"]:
         bad.append("configs/det_protocol.yaml changed since the freeze")
     return bad
+
+
+def provisional_records(queue_as: str = "ignore") -> list:
+    """PROVISIONAL (pre-review, pre-audit, not a label set): the working records with final labels from Claude's answers and the
+    frozen routing, without the second rater. Queue items are "pending" (ignore regions, any source) or, with queue_as="accept",
+    take Claude's label. Never written as a version."""
+    assert queue_as in ("ignore", "accept"), queue_as
+    recs, claude = load_work()
+    for b in recs:
+        ans = claude.get(b["id"])
+        r = route(b, ans)
+        b["routing"] = r
+        b["final"] = final_label(b, ans, None, r)
+        if r == "queue":
+            b["final"] = "pending" if queue_as == "ignore" else ans["label"]
+    return recs
+
+
+def truth_from_records(recs: list, scoring: str, rows: dict) -> dict:
+    """{(trace, row): [Truth]} for every (trace, row) in rows (trace -> label rows), deduplicated."""
+    out = {(t, int(r)): ([], []) for t, rs in rows.items() for r in rs}
+    for b in recs:
+        if (b["trace"], b["row"]) not in out:
+            continue
+        for tr in state(b, b["final"], scoring):
+            out[(b["trace"], b["row"])][0].append(tr)
+            out[(b["trace"], b["row"])][1].append(b)
+    return {k: dedup(ts, rs) for k, (ts, rs) in out.items()}
 
 
 def truth(version: str, scoring: str = "S0") -> dict:

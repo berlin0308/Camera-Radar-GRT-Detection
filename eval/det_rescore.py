@@ -197,23 +197,27 @@ def subset_recall(frames: list, truth: dict, thr: dict, keep, group: str = "vru"
 
 
 def interim_fold(args) -> dict:
-    fold, version = args
+    fold, version, light = args
     os.nice(10)
-    from detect.gt_build import truth as load_truth
     from detect.gt_candidates import label_rows_with_teacher
     from augment.lidar_corrupt import sector_mask
     traces = guard(FOLD_TRACES[fold])
-    from detect.gt_build import ROOT, dedup, state
-    recs = [b for b in json.load(open(ROOT / version / "boxes.json")) if b["trace"] in traces]
-    t_s0_all = load_truth(version, "S0")                    # verifies the label set once; every scoring is derived from the same records
+    from detect.gt_build import ROOT, provisional_records, truth_from_records
+    from detect.prior_detector import FOLD_TRACES as ALL_TRACES
+    all_traces = sorted({t for ts in ALL_TRACES.values() for t in ts})
+    all_rows = {t: [int(r) for r in label_rows_with_teacher(t)[0]] for t in all_traces}
+    if version.startswith("provisional:"):
+        all_recs = provisional_records(version.split(":", 1)[1])        # PROVISIONAL: working labels, not a frozen label set
+    else:
+        from detect.gt_build import verify
+        bad = verify(version)
+        assert not bad, bad
+        all_recs = json.load(open(ROOT / version / "boxes.json"))
+    recs = [b for b in all_recs if b["trace"] in traces]
+    t_s0_all = truth_from_records(all_recs, "S0", all_rows)
     T, occluded = {}, defaultdict(list)
     for sc in SCORINGS:
-        per = {k: ([], []) for k in t_s0_all if k[0] in traces}
-        for b in recs:
-            for tr in state(b, b["final"], sc):
-                per[(b["trace"], b["row"])][0].append(tr)
-                per[(b["trace"], b["row"])][1].append(b)
-        T[sc] = {k: dedup(ts, rs) for k, (ts, rs) in per.items()}
+        T[sc] = truth_from_records(recs, sc, {t: all_rows[t] for t in traces})
     near_lo, near_hi = S.CFG["buckets"]["near"]
     for b in recs:                                          # occluded pedestrians, by record (not by matching truth coordinates)
         if b["final"] == "pedestrian" and b["e"] < S.CFG["occluded_extent_m"] and near_lo <= b["range"] < near_hi:
@@ -252,6 +256,8 @@ def interim_fold(args) -> dict:
                             s2 = series_of(frames, T[sc], blocks, nb, bk)
                             for g in S.GROUPS:
                                 v[f"{sc}/{bk}/{g}/ap"] = s2[g].value()
+                                if sc == "S0" and bk == "near" and row == "clean" and not light:
+                                    v[f"{sc}/{bk}/{g}/ci"] = S.ci(np.array([s2[g].value(w) for w in W]))
                                 v[f"{sc}/{bk}/{g}/n"] = float(s2[g].nt.sum())
                                 sers[(run, row, sc, bk, g)] = s2[g]
                     occ = {k: v_ for k, v_ in occluded.items()}       # occluded pedestrians as the only counted boxes: their recall
@@ -291,11 +297,11 @@ def interim_fold(args) -> dict:
             prior_ser[(bk, g)] = ps[g]
     res["skill"] = {}
     for (run, row, sc, bk, g), s_ in sers.items():
-        if sc == "S0" and (bk, g) in prior_ser:
+        if sc == "S0" and (bk, g) in prior_ser and not light:
             res["skill"][f"{run}|{row}|{bk}|{g}"] = S.skill(s_, prior_ser[(bk, g)], W)
     # paired dAP to R (same seed), every scoring, near bucket
     res["vs_r"] = {}
-    for (run, row, sc, bk, g), s_ in sers.items():
+    for (run, row, sc, bk, g), s_ in ([] if light else sers.items()):
         m_, seed = res["runs"][run]["method"], res["runs"][run]["seed"]
         if bk != "near" or m_ == "r":
             continue
@@ -315,15 +321,14 @@ def interim_fold(args) -> dict:
 
 
 def cmd_interim(a) -> None:
-    from detect.gt_build import verify
-    bad = verify(a.version)
-    assert not bad, bad
     OUT.mkdir(parents=True, exist_ok=True)
     with Pool(min(a.jobs, 3)) as p:
-        res = p.map(interim_fold, [(f, a.version) for f in FOLD_TRACES])
-    json.dump({"version": a.version, "what": "A6: interim Table 5, legacy OpenBox-trained heads (not independent) on the det-v1 label set",
-               "folds": res}, open(OUT / f"interim_{a.version}.json", "w"), indent=1)
-    print("->", OUT / f"interim_{a.version}.json")
+        res = p.map(interim_fold, [(f, a.version, a.light) for f in FOLD_TRACES])
+    tag = a.version.replace(":", "_")
+    what = ("PROVISIONAL (pre-review, pre-audit): legacy OpenBox-trained heads (not independent) on the working det-v1 labels"
+            if a.version.startswith("provisional:") else "A6: interim Table 5, legacy OpenBox-trained heads (not independent) on the det-v1 label set")
+    json.dump({"version": a.version, "what": what, "folds": res}, open(OUT / f"interim_{tag}.json", "w"), indent=1)
+    print("->", OUT / f"interim_{tag}.json")
 
 
 def main() -> None:
@@ -331,6 +336,7 @@ def main() -> None:
     ap.add_argument("cmd", choices=["a0", "interim"])
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--version", default="det-gt-v1-dev")
+    ap.add_argument("--light", action="store_true", help="no bootstrap (AP point values only)")
     a = ap.parse_args()
     {"a0": cmd_a0, "interim": cmd_interim}[a.cmd](a)
 
