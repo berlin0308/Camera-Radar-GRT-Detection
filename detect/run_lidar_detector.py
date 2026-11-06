@@ -125,6 +125,7 @@ def main() -> None:
     p.add_argument("--gpu", type=int, default=0)
     p.add_argument("--rows-every", type=int, default=0,
                    help="run only the LiDAR frames within 1 ms of every k-th GT row of the data root (det-v1 label rows: 4); overrides --stride / --start / --n")
+    p.add_argument("--rows-file", default=None, help="JSON {trace: [GT rows]}: run only the LiDAR frames within 1 ms of these rows (overrides the others)")
     p.add_argument("--chunk", type=int, default=500)
     p.add_argument("--out", default=str(DATA / "cache/det"))
     args = p.parse_args()
@@ -137,14 +138,15 @@ def main() -> None:
     idx = np.arange(args.start, len(lf), args.stride)
     if args.n:
         idx = idx[:args.n]
-    if args.rows_every:
-        gt_ts = np.load(DATA / "cache/lidar_bev/clean" / args.trace / "lidar_ts.npy")[::args.rows_every]
+    if args.rows_every or args.rows_file:
+        gt_ts = np.load(DATA / "cache/lidar_bev/clean" / args.trace / "lidar_ts.npy")
+        gt_ts = gt_ts[np.array(json.load(open(args.rows_file))[args.trace], int)] if args.rows_file else gt_ts[::args.rows_every]
         near = np.searchsorted(lf.ts, gt_ts).clip(1, len(lf.ts) - 1)
         near = np.where(np.abs(lf.ts[near] - gt_ts) < np.abs(lf.ts[near - 1] - gt_ts), near, near - 1)
         idx = np.unique(near[(np.abs(lf.ts[near] - gt_ts) < 1e-3) & (near < len(lf))])
     out = Path(args.out) / args.name / args.trace
     (out / "chunks").mkdir(parents=True, exist_ok=True)
-    tag = f"r{args.rows_every}_n{len(idx)}" if args.rows_every else f"s{args.stride}_f{args.start}_n{len(idx)}"
+    tag = (f"rf_n{len(idx)}" if args.rows_file else f"r{args.rows_every}_n{len(idx)}") if (args.rows_every or args.rows_file) else f"s{args.stride}_f{args.start}_n{len(idx)}"
 
     h = lf.ground_height()
     # Our ground is at z = -h; nuScenes' is at -1.84. Add to points before inference, subtract from boxes after.

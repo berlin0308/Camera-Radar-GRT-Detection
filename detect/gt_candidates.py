@@ -60,6 +60,23 @@ def label_rows_with_teacher(trace: str) -> tuple:
     return keep, int(len(rows) - len(keep))
 
 
+def val_label_rows(trace: str) -> tuple:
+    """Decision (a), 11/06: the v3.1 validation shard rows of this trace (every fold that validates on it) that have an OpenBox frame,
+    minus the rows already in the test label set -> (rows, dropped for no teacher frame)."""
+    d = DATA / "scoreboard_v31/logits/val_clean"
+    want = set()
+    for fold_dir in sorted(d.iterdir()):
+        f = fold_dir / "s0/raa_rc_CR/clean" / trace.replace("/", "_") / "rows.npy"
+        if f.exists():
+            want |= set(int(r) for r in np.load(f))
+    td = np.load(DATA / "cache/det" / OPENBOX[trace] / trace / "det.npz")
+    tr = rows_of_frames(td["frame_ts"], np.load(DATA / "cache/lidar_bev/clean" / trace / "lidar_ts.npy"), CFG["candidates"]["frame_tolerance_s"])
+    have = set(int(r) for r in tr if r >= 0)
+    test = set(int(r) for r in label_rows(trace))
+    keep = sorted(r for r in want if r in have and r not in test)
+    return np.array(keep, int), len([r for r in want if r not in have])
+
+
 def rows_of_frames(frame_ts: np.ndarray, lts: np.ndarray, tol: float) -> np.ndarray:
     """Detector frame -> GT row, -1 unless within tol seconds (§3.1)."""
     i = np.searchsorted(lts, frame_ts).clip(1, len(lts) - 1)
@@ -90,15 +107,19 @@ def openbox(trace: str, rows: set) -> dict:
     return out
 
 
-def vxn_path(trace: str) -> Path:
-    return DATA / "cache/det" / VXN.get(trace, "voxelnext_detv1") / trace / "det.npz"
+def vxn_path(trace: str, rowset: str = "test") -> Path:
+    name = VXN.get(trace) or ("voxelnext_detv1_val" if rowset == "val" else "voxelnext_detv1")
+    return DATA / "cache/det" / name / trace / "det.npz"
 
 
-def voxelnext(trace: str, rows: set) -> dict:
+def voxelnext(trace: str, rows: set, rowset: str = "test") -> dict:
     from detect.run_lidar_detector import CLASSES
     c = CFG["candidates"]
     group = {k: g for g, ks in c["vxn_groups"].items() for k in ks}
-    d = dict(np.load(vxn_path(trace)))
+    p = vxn_path(trace, rowset)
+    if not p.exists():
+        return None                                       # no VoxelNeXt run on these rows yet
+    d = dict(np.load(p))
     lts = np.load(DATA / "cache/lidar_bev/clean" / trace / "lidar_ts.npy")
     frow = dict(zip(d["frames"].tolist(), rows_of_frames(d["frame_ts"], lts, c["frame_tolerance_s"]).tolist()))
     cls = np.array(CLASSES)[d["labels"] - 1]
@@ -175,16 +196,19 @@ def extent(pts: np.ndarray, b: dict, lidar_h: float) -> tuple:
     return float(max(hi - lo, e["floor_m"])), int(m.sum())
 
 
-def run_trace(trace: str) -> dict:
+def run_trace(trace: str, rowset: str = "test") -> dict:
     os.nice(10)
     trace = guard(trace)
-    rows, dropped = label_rows_with_teacher(trace)
+    rows, dropped = label_rows_with_teacher(trace) if rowset == "test" else val_label_rows(trace)
     lidar_h = json.load(open(DATA / "cache/det" / OPENBOX[trace] / trace / "meta.json"))["lidar_height_m"]
     rs = set(int(r) for r in rows)
-    ob, vx = openbox(trace, rs), voxelnext(trace, rs)
+    ob, vx = openbox(trace, rs), voxelnext(trace, rs, rowset)
+    vxn_ran = vx is not None
+    if not vxn_ran:
+        vx = {r: [] for r in rs}
     ts = twin_share(vx)
     assert ts <= MAX_TWIN_SHARE, f"{trace}: VoxelNeXt same-class twin share {ts:.3f} > {MAX_TWIN_SHARE}: its NMS failed (see run_det_v1_vxn.sh)"
-    recs, counts = [], {"rows": len(rows), "vxn_twin_share": ts, "openbox": 0, "voxelnext_raw": 0, "voxelnext_candidates": 0}
+    recs, counts = [], {"rowset": rowset, "rows": len(rows), "vxn_ran": vxn_ran, "vxn_twin_share": ts, "openbox": 0, "voxelnext_raw": 0, "voxelnext_candidates": 0}
     for r in sorted(rs):
         f = STAGE / trace / f"{r:05d}.npz"
         pts = np.load(f)["pts"] if f.exists() else np.zeros((0, 3), np.float32)
@@ -199,14 +223,15 @@ def run_trace(trace: str) -> dict:
             v["in_vehicle"] = False                       # the geometric rule applies to teacher VRU boxes only (§2.3)
         for b in obs + cands:
             b["e"], b["n_pts"] = extent(pts, b, lidar_h)
-            b.update(trace=trace, row=int(r), range=math.hypot(b["x"], b["y"]), az=S.az_deg(b["x"], b["y"]), staged=f.exists())
+            b.update(trace=trace, row=int(r), range=math.hypot(b["x"], b["y"]), az=S.az_deg(b["x"], b["y"]), staged=f.exists(), rowset=rowset)
             recs.append(b)
         counts["openbox"] += len(obs)
         counts["voxelnext_candidates"] += len(cands)
     counts["label_rows_without_teacher_frame"] = dropped
     counts["staged_missing"] = int(sum(not b["staged"] for b in recs))
     WORK.mkdir(parents=True, exist_ok=True)
-    json.dump({"trace": trace, "counts": counts, "boxes": recs}, open(WORK / f"candidates__{trace.replace('/', '_')}.json", "w"))
+    name = f"candidates__{trace.replace('/', '_')}.json" if rowset == "test" else f"candidates_val__{trace.replace('/', '_')}.json"
+    json.dump({"trace": trace, "counts": counts, "boxes": recs}, open(WORK / name, "w"))
     return {"trace": trace, **counts}
 
 
@@ -214,9 +239,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--traces", nargs="*", default=list(TRACES))
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--rowset", choices=["test", "val"], default="test")
+    ap.add_argument("--rows-out", default=None, help="write the row set per trace as JSON (for run_lidar_detector --rows-file) and exit")
     a = ap.parse_args()
+    if a.rows_out:
+        out = {t: [int(r) for r in (label_rows_with_teacher(t) if a.rowset == "test" else val_label_rows(t))[0]] for t in a.traces}
+        json.dump(out, open(a.rows_out, "w"))
+        print({t: len(v) for t, v in out.items()})
+        return
+    from functools import partial
     with Pool(min(a.jobs, len(a.traces))) as p:
-        for r in p.imap_unordered(run_trace, a.traces):
+        for r in p.imap_unordered(partial(run_trace, rowset=a.rowset), a.traces):
             print(json.dumps(r), flush=True)
 
 

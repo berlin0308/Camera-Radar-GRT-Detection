@@ -63,6 +63,8 @@ def prompt_for(batch: dict) -> str:
 
 
 def cmd_batches(a) -> None:
+    if a.append:
+        return batches_append()
     key = json.load(open(WORK / "key.json"))["items"]
     missing = set(json.load(open(WORK / "render_missing.json")))
     n = CFG["routing"]["items_per_call"]
@@ -79,6 +81,28 @@ def cmd_batches(a) -> None:
     (CL / "prompt_openbox.txt").write_text(prompt_for({"source": "openbox", "ids": ["<ids>"]}))
     (CL / "prompt_voxelnext.txt").write_text(prompt_for({"source": "voxelnext", "ids": ["<ids>"]}))
     print(k, "batches ->", CL / "batches")
+
+
+def batches_append() -> None:
+    """Items in no batch yet -> new batches numbered after the last one, one source per batch, shuffled (decision (a))."""
+    key = json.load(open(WORK / "key.json"))["items"]
+    missing = set(json.load(open(WORK / "render_missing.json")))
+    done = set()
+    last = -1
+    for f in (CL / "batches").glob("batch_*.json"):
+        b = json.load(open(f))
+        done |= set(b["ids"])
+        last = max(last, b["batch"])
+    n = CFG["routing"]["items_per_call"]
+    rng = np.random.default_rng(BATCH_SEED + 1)
+    k = last + 1
+    for src in ("openbox", "voxelnext"):
+        ids = sorted(i for i, b in key.items() if b["source"] == src and i not in done and i not in missing)
+        ids = [ids[j] for j in rng.permutation(len(ids))]
+        for s in range(0, len(ids), n):
+            json.dump({"batch": k, "source": src, "ids": ids[s:s + n]}, open(CL / "batches" / f"batch_{k:04d}.json", "w"))
+            k += 1
+    print(k - last - 1, "batches appended, numbers", last + 1, "to", k - 1)
 
 
 def _objects(text: str):
@@ -142,6 +166,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("cmd", choices=["batches", "prompt", "parse", "status"])
     ap.add_argument("--batch", type=int, default=0)
+    ap.add_argument("--append", action="store_true", help="batches: add batches for items in no batch yet")
     a = ap.parse_args()
     {"batches": cmd_batches, "prompt": cmd_prompt, "parse": cmd_parse, "status": cmd_status}[a.cmd](a)
 

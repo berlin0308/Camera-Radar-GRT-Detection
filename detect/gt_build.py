@@ -113,7 +113,7 @@ def dedup(truths: list, recs: list) -> list:
 
 def load_work() -> tuple:
     recs = []
-    for f in sorted(WORK.glob("candidates__*.json")):
+    for f in sorted(WORK.glob("candidates__*.json")) + sorted(WORK.glob("candidates_val__*.json")):   # test rows, then the val row set
         recs += json.load(open(f))["boxes"]
     key = json.load(open(WORK / "key.json"))["items"]
     idx = {(b["trace"], b["row"], b["source"], b["src_idx"]): i for i, b in key.items()}

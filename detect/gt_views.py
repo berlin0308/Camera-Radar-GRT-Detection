@@ -135,6 +135,8 @@ def needs_label(b: dict) -> bool:
 
 
 def cmd_items(a) -> None:
+    if a.append:
+        return items_append()
     boxes = []
     for f in sorted(WORK.glob("candidates__*.json")):
         boxes += [b for b in json.load(open(f))["boxes"] if needs_label(b)]
@@ -145,6 +147,31 @@ def cmd_items(a) -> None:
     json.dump([{"id": i, "trace": b["trace"], "row": b["row"]} for i, b in key.items()], open(WORK / "items.json", "w"))
     json.dump({"seed": ID_SEED, "items": key}, open(WORK / "key.json", "w"))
     print(len(key), "items ->", WORK)
+
+
+def items_append() -> None:
+    """New boxes only (decision (a): the val row set): fresh ids that collide with no existing one, appended to items.json and key.json.
+    Existing ids never change."""
+    key = json.load(open(WORK / "key.json"))
+    items = json.load(open(WORK / "items.json"))
+    have = {(b["trace"], b["row"], b["source"], b["src_idx"]) for b in key["items"].values()}
+    new = []
+    for f in sorted(WORK.glob("candidates_val__*.json")):
+        new += [b for b in json.load(open(f))["boxes"] if needs_label(b) and (b["trace"], b["row"], b["source"], b["src_idx"]) not in have]
+    rng = np.random.default_rng(ID_SEED + 1)
+    used = set(key["items"])
+    order = rng.permutation(len(new))
+    for j in order:
+        while True:
+            i = f"{int(rng.integers(16 ** 6)):06x}"
+            if i not in used:
+                break
+        used.add(i)
+        key["items"][i] = new[j]
+        items.append({"id": i, "trace": new[j]["trace"], "row": new[j]["row"]})
+    json.dump(items, open(WORK / "items.json", "w"))
+    json.dump(key, open(WORK / "key.json", "w"))
+    print(len(new), "items appended ->", WORK)
 
 
 def render_trace(args) -> int:
@@ -221,6 +248,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("cmd", choices=["items", "render"])
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--append", action="store_true", help="items: add the val row set's new boxes; keep every existing id")
     a = ap.parse_args()
     {"items": cmd_items, "render": cmd_render}[a.cmd](a)
 

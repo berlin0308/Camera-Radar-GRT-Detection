@@ -478,6 +478,13 @@ Changes to this design made while implementing, each before any det-v1 label or 
 - **Validation rows (correction to §5.1).** The v3.1 validation shards are not on the label-row grid. Only ptbreeze.out's fall on it; central's and ptbreeze.back's start at an offset, so none of them is labelled, and fold ptbreeze has no labelled validation shard row at all. §5.1's statement that every fold's validation rows are label rows is wrong; it was checked on ptbreeze.out only. Phase A selection (the prior's K) uses the label rows inside each trace's validation window instead (the same last 15 %, every 4th row; 868–1,103 frames per fold), with those windows excluded from the prior's counts. Phase B's threshold and NMS selection reads the fold models' outputs on the shard rows, so those rows need labels first: 1,190 rows (central 465, ptbreeze.back 316, fifth 409), about 1,800 items, about USD 6 on the Batches API.
 - **A0 result.** `data_s4/results/det_v1/a0_legacy_footprint.{md,json}`. The legacy rule reproduces every stored AP exactly. With det-v1 matching, vehicle AP rises for every head, by different amounts: fifth R 0.443 → 0.606 (all ranges), C 0.349 → 0.560, CAPRA (R+C) 0.433 → 0.588.
 
+### Decisions after the provisional Table 5 (2026-11-06)
+
+Po-Lin, relayed by main: "Yes, both", in answer to "Go with (a) yes, and keep (b) as ignore regions?".
+
+- **(a) The validation shard rows are labelled.** §5.1 was corrected: the v3.1 validation shards are not on the label grid, and only ptbreeze.out's were labelled. The 1,190 shard rows (central 465, ptbreeze.back 316, fifth 409) get the same pipeline: candidates, three views, Claude through the Batches API (same model, prompt and parser, `via: batch_api`). They are an appended label-row set, `val`: existing item ids and batches are unchanged. Estimate about USD 6. Development folds only.
+- **(b) The 2,168 uncertain near OpenBox vehicles stay ignore regions** (§2.3), and vehicle AP in [0, 10) m carries the low-coverage flag. A later option, not scheduled: a blind audit of about 100 of them by Yihao or Po-Lin, to measure what these boxes are.
+
 ## 9. Not verified
 
 - The pilot's 40 labels are Claude only; step A2 checks them. Each stratum has 10 items (Wilson intervals about ±0.3), and some of the 12 fifth items may come from a LiDAR frame 0.1 s off the row.
