@@ -43,6 +43,7 @@ case "$chain" in
       gpu_stage "train_$run" 12 -m sbev.train --column "$col" --fold "$fold" --seed "$seed" --run-root "$V4/runs" --workers "${SBEV_WORKERS:-10}"
     fi
     gpu_stage "forward_${run}_val" 1 -m sbev.forward --column "$col" --fold "$fold" --seed "$seed" --split val --run-root "$V4/runs"
+    until $PY -m sbev.ready --stage test --column "$col" --fold "$fold" </dev/null > "$V4/logs/ready_${run}.txt" 2>&1; do say "waiting for the test inputs of $run: $(cat "$V4/logs/ready_${run}.txt")"; sleep 300; done
     gpu_stage "forward_${run}_test" 1 -m sbev.forward --column "$col" --fold "$fold" --seed "$seed" --split test --run-root "$V4/runs"
     say "V4 run $run DONE"
     ;;

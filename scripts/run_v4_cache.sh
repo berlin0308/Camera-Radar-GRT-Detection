@@ -47,7 +47,7 @@ case "$chain" in
       for f in "$V4"/cache/rows/clean_all/*/*.npy "$V4"/cache/rows/clean_all/*/*/*.npy; do
         [ -e "$f" ] || continue
         t=${f#"$V4/cache/rows/clean_all/"}; t=${t%.npy}
-        $CFAR bev/cfar_to_bev.py --meta --rows "$f" --sweeps 5 --az-sign -1 --jobs "${CFAR_JOBS:-40}" --degrade clean --out "$V4/cache/cfar_meta/clean" --traces "$t" </dev/null
+        $CFAR bev/cfar_to_bev.py --meta --rows "$f" --sweeps 5 --az-sign -1 --batch 4 --jobs "${CFAR_JOBS:-12}" --degrade clean --out "$V4/cache/cfar_meta/clean" --traces "$t" </dev/null
       done
     else
       shift
@@ -55,7 +55,7 @@ case "$chain" in
         for v in rain snow smoke mud; do
           for lvl in 1 2 3 4; do
             for t in $(fold_traces "$fold"); do
-              $CFAR bev/cfar_to_bev.py --meta --rows "$V4/cache/rows/test/$t.npy" --sweeps 5 --az-sign -1 --jobs "${CFAR_JOBS:-40}" --degrade "${v}_s$lvl" --out "$V4/cache/cfar_meta/${v}_s$lvl" --traces "$t" </dev/null
+              $CFAR bev/cfar_to_bev.py --meta --rows "$V4/cache/rows/test/$t.npy" --sweeps 5 --az-sign -1 --batch 4 --jobs "${CFAR_JOBS:-12}" --degrade "${v}_s$lvl" --out "$V4/cache/cfar_meta/${v}_s$lvl" --traces "$t" </dev/null
             done
           done
         done

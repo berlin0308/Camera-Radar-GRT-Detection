@@ -45,7 +45,8 @@ DRIVERS = {
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
-    "run_simple_bev": (["run", "sbev_grt"], "SBEV run sbev_grt DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
+    "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
+    "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
 }
 
 
@@ -158,7 +159,7 @@ class EveryDriverTest(DriverCase):
                 self.assertNotIn(done, out.stdout + self._driver_log(name))
 
     def test_a_missing_gpu_query_stops_drivers_that_pick_a_gpu(self):
-        for name in ("run_g1r_v1", "run_fill_clean", "run_heads_v3", "run_raa_v3", "run_t2lu_scale", "run_l2u_after_export", "run_scoreboard_tier2", "run_simple_bev"):
+        for name in ("run_g1r_v1", "run_fill_clean", "run_heads_v3", "run_raa_v3", "run_t2lu_scale", "run_l2u_after_export", "run_scoreboard_tier2"):
             with self.subTest(driver=name):
                 self.reset_state()
                 args, done, _ = DRIVERS[name]
