@@ -2,19 +2,27 @@
 # det-v1 step A1 (docs/designs/detection-protocol.md): VoxelNeXt on the det-v1 label rows (every 4th GT row) of the development
 # traces that have no clean VoxelNeXt run (central, ptbreeze back / out; fifth's formal cache covers every row). The Explore
 # cache for these traces is not used: its NMS failed ("Error!" from OpenPCDet's iou3d_nms on every call, half the boxes have a
-# same-class twin). A run that prints "Error!" fails here. Args: [trace ...] (default: the three traces).
+# same-class twin). Cause: OpenPCDet's CUDA ops are built for sm_86 (the A6000s, GPUs 0 / 1); on the Blackwell GPUs
+# (compute capability 12.0, GPUs 2 / 3) the NMS kernel never launches. So this driver uses only GPUs whose compute capability
+# is PCDET_CC (default 8.6), and a run that prints "Error!" still fails. Args: [trace ...] (default: the three traces).
 #   tmux new -d -s detv1_vxn "bash scripts/run_det_v1_vxn.sh >> data_s4/logs/det_v1/vxn.log 2>&1"
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
-source "$REPO/scripts/gpu_pick.sh"
 export IQ1M_DATA=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4} IQ1M_STRIDE=4 CUDA_DEVICE_ORDER=PCI_BUS_ID
 require_dir "$IQ1M_DATA"
 OUT=$IQ1M_DATA/cache/det/voxelnext_detv1
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
+pcdet_gpu() {  # an idle GPU of compute capability PCDET_CC, else the one of them with the most free memory
+    local g
+    g=$(nvidia-smi --query-gpu=index,compute_cap,memory.used,utilization.gpu --format=csv,noheader,nounits | \
+        awk -F', ' -v cc="${PCDET_CC:-8.6}" '$2 == cc {idle = ($3 < 500 && $4 < 5) ? 0 : 1; print idle, $3, $1}' | sort -n -k1,1 -k2,2 | head -1 | awk '{print $3}') || g=
+    if [ -z "$g" ]; then echo "no GPU of compute capability ${PCDET_CC:-8.6}" >&2; return 1; fi
+    echo "$g"
+}
 TRACES=${*:-outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out}
 for t in $TRACES; do
     case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
-    G=$(gpu)
+    G=$(pcdet_gpu)
     L=$IQ1M_DATA/logs/det_v1/vxn_${t//\//_}.log
     mkdir -p "$(dirname "$L")"
     say "vxn $t on GPU $G"

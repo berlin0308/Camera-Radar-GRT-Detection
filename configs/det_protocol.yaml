@@ -24,9 +24,9 @@ group_region:                 # vehicle boxes this long: first match counts, the
 ignore_capacity: 1            # detections one ignore region may absorb
 
 occluded_extent_m: 0.5        # visible extent e below this: a pedestrian is "occluded" (ignored in AP, own recall)
-extent:                       # e = max(z range of above-ground clean LiDAR points inside the footprint, floor)
+extent:                       # OpenBox: its own h (mask points). VoxelNeXt: p5-p95 z range of above-ground points in the footprint, <= max_height_m
   floor_m: 0.2
-  footprint_pad_m: 0.1
+  max_height_m: 2.2
 
 candidates:                   # §3.1
   frame_tolerance_s: 0.001

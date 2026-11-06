@@ -432,6 +432,18 @@ If a final audit stratum fails, it follows §3.6's rule (one fresh draw, then un
 
 Flow: Phase A on `eng/detection-protocol`; PR #10 stays the PR and is marked ready when Phase A is done. Step A2 and the queue stop for Po-Lin's labels on a page built like the label check's. The final folds stay untouched.
 
+### Implementation record (Phase A, 2026-11-06)
+
+Changes to this design made while implementing, each before any det-v1 label or score existed:
+
+- **VoxelNeXt cache.** The Explore cache for central and ptbreeze (`explore/detection-semantics/cache/det/voxelnext`) is not used. Its NMS failed on every call ("Error!"), and 51 % of its boxes have a same-class twin within 0.3 m, against 0 of 778 in a clean rerun. The cause: GPUs 2 and 3 are RTX PRO 6000 Blackwell (compute 12.0), and OpenPCDet's CUDA ops are built for sm_86 (the A6000s, GPUs 0 and 1). VoxelNeXt runs again on the label rows of central and ptbreeze (`run_lidar_detector.py --rows-every 4`, cache `voxelnext_detv1`). The driver `scripts/run_det_v1_vxn.sh` uses only compute-8.6 GPUs and fails on any "Error!". `gt_candidates` also refuses a cache whose twin share exceeds 2 %. Fifth's formal cache (`voxelnext_nusc_full`) is clean (twin share 0.000 on the label rows).
+- **Visible extent `e`.** A uniform rule (padded footprint, full z range) correlated only 0.22 with OpenBox's own mask extent, and for short boxes it added walls and trees (e − h at the 90th percentile: +2.2 m). OpenBox boxes keep `e = h` (the z range of the instance's mask points, which also defined the label check's short strata). VoxelNeXt candidates, which have no mask, use the 5th–95th percentile z range of the above-ground points inside the unpadded footprint and at most 2.2 m above the ground. The two sources still differ in method; the difference is stated rather than hidden.
+- **Label rows** = the v3.1 rows that also have an OpenBox teacher frame within 1 ms. Fifth drops 2 of 2,727.
+- **Prompt.** The label check's prompt, plus one sentence and one JSON field for the `rider` flag (§2.1). OpenBox and VoxelNeXt items go in separate batches, so each batch carries one box sentence.
+- **Claude calls (D4).** Labelling agents are launched by coordinator agents, about 30 batches each. Each labelling agent receives exactly its batch prompt; the coordinator writes the reply verbatim to `work/claude/raw/` and returns one line, so the replies stay out of the main session. Agent-call counts are reported per coordinator.
+- **Manifest.** The label set has its own manifest (`MANIFEST.json`, sha256 of inputs and outputs, config hash) with a `verify()`, in the scoreboard's line format. `scoreboard.store` writes only under the scoreboard root.
+- **A0 result.** `data_s4/results/det_v1/a0_legacy_footprint.{md,json}`. The legacy rule reproduces every stored AP exactly. With det-v1 matching, vehicle AP rises for every head, by different amounts: fifth R 0.443 → 0.606 (all ranges), C 0.349 → 0.560, CAPRA (R+C) 0.433 → 0.588.
+
 ## 9. Not verified
 
 - The pilot's 40 labels are Claude only; step A2 checks them. Each stratum has 10 items (Wilson intervals about ±0.3), and some of the 12 fifth items may come from a LiDAR frame 0.1 s off the row.

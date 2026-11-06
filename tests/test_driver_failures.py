@@ -19,7 +19,9 @@ if [ -n "${STUB_FAIL:-}" ] && [[ "$*" =~ $STUB_FAIL ]]; then echo "stub failing:
 if [ "$1" = "-c" ]; then echo "bike/a bike/b"; exit 0; fi
 echo "${STUB_OUTPUT:-warn: only noise}"
 """
-STUB_NVIDIA_SMI = '#!/bin/bash\n[ -n "${STUB_NO_GPU:-}" ] && exit 9\necho "0, 10, 0"\necho "1, 10, 0"\n'
+STUB_NVIDIA_SMI = ('#!/bin/bash\n[ -n "${STUB_NO_GPU:-}" ] && exit 9\n'
+                   'if [[ "$*" == *compute_cap* ]]; then echo "0, 8.6, 10, 0"; echo "2, 12.0, 10, 0"; exit 0; fi\n'
+                   'echo "0, 10, 0"\necho "1, 10, 0"\n')
 
 # driver -> (arguments, done line, a step to fail)
 DRIVERS = {
@@ -324,6 +326,13 @@ class DetV1VxnTest(DriverCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("DETV1 VXN DONE", out.stdout)
         self.assertIn("NMS errors", out.stdout)
+
+    def test_only_the_pcdet_compute_capability_is_used(self):
+        out = self.run_driver("run_det_v1_vxn", ["bike/a"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("--gpu 0", self.called())
+        out = self.run_driver("run_det_v1_vxn", ["bike/a"], PCDET_CC="7.5")
+        self.assertNotEqual(out.returncode, 0)
 
     def test_final_fold_trace_is_refused(self):
         out = self.run_driver("run_det_v1_vxn", ["outdoor/shadyside.west"])

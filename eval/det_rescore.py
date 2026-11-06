@@ -4,10 +4,15 @@
       teacher: once with the legacy rule (centre radii 1 / 2 m, no region filter: must reproduce the stored AP) and once
       with det-v1 matching (vehicle footprint 2.5 m, region and edge band), per bucket. No label set needed.
 
+  interim  A6: the same stored heads on the frozen det-v1 label set (label rows only): AP per class and bucket under S0-S3, paired
+           dAP to R, occluded-VRU and in-sector recall at each head's stored threshold, swap control, the D7 pair check.
+
   python eval/det_rescore.py a0 --jobs 8
+  python eval/det_rescore.py interim --version det-gt-v1-dev
 """
 import argparse
 import json
+import math
 import os
 import sys
 from multiprocessing import Pool
@@ -124,12 +129,175 @@ def cmd_a0(a) -> None:
     print("\n".join(lines))
 
 
+# ------------------------------------------------------------------ A6: interim Table 5 (legacy heads on det-v1)
+
+SECTOR_S3_DEG = 120.0                           # lsector_s3 = LiDAR mud S3 = 120 deg persistent sector (configs/degradation.yaml)
+SCORINGS = ("S0", "S1", "S2", "S3")
+
+
+def frame_blocks(trace_rows: list, traces: list) -> dict:
+    """(trace, row) -> block index, 10 s blocks per trace, pooled across a fold's traces (§4.8)."""
+    out, off = {}, 0
+    for t in traces:
+        lts = np.load(DATA / "cache/lidar_bev/clean" / t / "lidar_ts.npy")
+        rs = [r for tt, r in trace_rows if tt == t]
+        b = S.blocks_of(lts[rs], float(lts[0]))
+        u = {v: i for i, v in enumerate(np.unique(b))}
+        for r, v in zip(rs, b):
+            out[(t, r)] = off + u[v]
+        off += len(u)
+    return out
+
+
+def swap_partner(trace: str, rows: list) -> dict:
+    """§4.6: row -> the nearest label row (in time) whose ego position is >= 22.4 m away; poses from _lidar/pose.npz, else >= 30 s later."""
+    lts = np.load(DATA / "cache/lidar_bev/clean" / trace / "lidar_ts.npy")
+    ts = lts[rows]
+    sw = S.CFG["swap"]
+    try:
+        p = np.load(DATA / "iq1m" / trace / "_lidar/pose.npz")
+        pos = p["pos"][np.clip(np.searchsorted(p["t"], ts), 0, len(p["t"]) - 1)][:, :2]
+    except (FileNotFoundError, KeyError):
+        pos = None
+    out = {}
+    for i, r in enumerate(rows):
+        if pos is not None:
+            ok = np.flatnonzero(np.hypot(*(pos - pos[i]).T) >= sw["min_ego_displacement_m"])
+        else:
+            ok = np.flatnonzero(ts >= ts[i] + sw["fallback_gap_s"])
+        if len(ok):
+            out[r] = int(rows[ok[np.argmin(np.abs(ts[ok] - ts[i]))]])
+    return out
+
+
+def series_of(frames: list, truth: dict, blocks: dict, nb: int, bucket: str, thr: dict | None = None) -> dict:
+    """frames: [(trace, row, dets)] -> {g: Series}; thr: keep only detections at or above the class threshold (for recall)."""
+    ser = {g: S.Series(nb) for g in S.GROUPS}
+    for t, r, d in frames:
+        dd = d if thr is None else [p for p in d if p[1] >= thr[p[0]]]
+        m = S.match_frame(dd, truth[(t, r)], bucket)
+        for g in S.GROUPS:
+            ser[g].add(m[g], m["n"][g], blocks[(t, r)], (t, r))
+    return {g: v.freeze() for g, v in ser.items()}
+
+
+def subset_recall(frames: list, truth: dict, thr: dict, keep, group: str = "vru") -> tuple:
+    """Recall at the class threshold over the GT boxes for which keep(trace, row, truth) is true: (matched, n)."""
+    hit = n = 0
+    for t, r, d in frames:
+        tr = truth[(t, r)]
+        sel = [i for i, x in enumerate(tr) if x.group == group and x.kind == "counted" and keep(t, r, x)]
+        if not sel:
+            continue
+        m = S.match_frame([p for p in d if p[1] >= thr[p[0]]], tr, "all")
+        n += len(sel)
+        hit += sum(i in m["matched"] for i in sel)
+    return hit, n
+
+
+def interim_fold(args) -> dict:
+    fold, version = args
+    os.nice(10)
+    from detect.gt_build import truth as load_truth
+    from detect.gt_candidates import label_rows_with_teacher
+    from augment.lidar_corrupt import sector_mask
+    traces = guard(FOLD_TRACES[fold])
+    T = {sc: {k: v for k, v in load_truth(version, sc).items() if k[0] in traces} for sc in SCORINGS}
+    rows = {t: [int(r) for r in label_rows_with_teacher(t)[0]] for t in traces}
+    keys = [(t, r) for t in traces for r in rows[t]]
+    blocks = frame_blocks(keys, traces)
+    nb = max(blocks.values()) + 1
+    W = S.boot_weights(nb)
+    swap = {t: swap_partner(t, rows[t]) for t in traces}
+    lts = {t: np.load(DATA / "cache/lidar_bev/clean" / t / "lidar_ts.npy") for t in traces}
+    res = {"fold": fold, "frames": len(keys), "blocks": nb, "runs": {}}
+    sers = {}
+    for m in METHODS:
+        for seed in (0, 1):
+            run = f"head_{m}_{fold}_s{seed}"
+            if not (DATA / "results/det3d" / f"{run}.json").exists():
+                continue
+            sel = json.load(open(DATA / "results/det3d" / f"{run}.json"))["selection"]["head"]
+            nms_r, thr = {g: sel[g]["nms"] for g in S.GROUPS}, {g: sel[g]["thr"] for g in S.GROUPS}
+            out = {}
+            for row in ROWS:
+                frames = []
+                for t in traces:
+                    p = DATA / "results/det3d" / run / "raw" / f"{row}__{t.replace('/', '_')}.npz"
+                    if not p.exists():
+                        break
+                    rr, bx = load_raw(run, row, t)
+                    have = dict(zip(rr, bx))
+                    frames += [(t, r, S.nms(have[r], nms_r)) for r in rows[t] if r in have]
+                else:
+                    v = {"frames": len(frames)}
+                    for sc in SCORINGS:
+                        buckets = ("near", "far", "all") if sc == "S0" else ("near",)
+                        for bk in buckets:
+                            s2 = series_of(frames, T[sc], blocks, nb, bk)
+                            for g in S.GROUPS:
+                                v[f"{sc}/{bk}/{g}/ap"] = s2[g].value()
+                                v[f"{sc}/{bk}/{g}/n"] = float(s2[g].nt.sum())
+                                sers[(run, row, sc, bk, g)] = s2[g]
+                    T1 = T["S1"]                                    # occluded pedestrians counted: their recall at the head's threshold
+                    h, n = subset_recall(frames, T1, thr, lambda t, r, x: math.hypot(x.x, x.y) < 10.0 and
+                                         any(o.tag == "occluded" and o.x == x.x and o.y == x.y for o in T["S0"][(t, r)]))
+                    v["occluded_vru_near_recall"], v["occluded_vru_near_n"] = (h / n if n else None), n
+                    if row == "lsector_s3":
+                        def in_sector(t, r, x):
+                            cols = sector_mask(float(lts[t][r]), SECTOR_S3_DEG)
+                            az = S.az_deg(x.x, x.y)
+                            return bool(cols[int(np.clip(round((az + 90) / 180 * (len(cols) - 1)), 0, len(cols) - 1))])
+                        for g in S.GROUPS:
+                            h, n = subset_recall(frames, T["S0"], thr, in_sector, g)
+                            v[f"in_sector_{g}_recall"], v[f"in_sector_{g}_n"] = (h / n if n else None), n
+                    if row == "clean":
+                        sw = [(t, swap[t][r], d) for t, r, d in frames if r in swap[t]]
+                        s3 = series_of(sw, T["S0"], blocks, nb, "near")
+                        for g in S.GROUPS:
+                            v[f"swap/near/{g}/ap"] = s3[g].value()
+                    out[row] = v
+            res["runs"][run] = {"method": m, "seed": seed, "reference_rows": sorted(ORACLE_REF) if m in ("l", "raa_rcl", "ralf_rcl") else [], "rows": out}
+    # paired dAP to R (same seed), every scoring, near bucket
+    res["vs_r"] = {}
+    for (run, row, sc, bk, g), s_ in sers.items():
+        m_, seed = res["runs"][run]["method"], res["runs"][run]["seed"]
+        if bk != "near" or m_ == "r":
+            continue
+        r_key = (f"head_r_{fold}_s{seed}", row, sc, bk, g)
+        if r_key in sers:
+            res["vs_r"][f"{run}|{row}|{sc}|{g}"] = S.paired(s_, sers[r_key], W)
+    # pair check (D7): GRLF (R+C) and GRLF (R+C+L) heads read the same map when LiDAR is absent
+    res["pair_check"] = {}
+    for seed in (0, 1):
+        a_, b_ = f"head_ralf_rc_{fold}_s{seed}", f"head_ralf_rcl_{fold}_s{seed}"
+        for g in S.GROUPS:
+            k1, k2 = (a_, "lidar_dropout", "S0", "near", g), (b_, "lidar_dropout", "S0", "near", g)
+            if k1 in sers and k2 in sers:
+                d = abs(sers[k1].value() - sers[k2].value())
+                res["pair_check"][f"s{seed}/{g}"] = {"abs_dap": d, "pass": d <= S.CFG["pair_check_max_abs_ap"]}
+    return res
+
+
+def cmd_interim(a) -> None:
+    from detect.gt_build import verify
+    bad = verify(a.version)
+    assert not bad, bad
+    OUT.mkdir(parents=True, exist_ok=True)
+    with Pool(min(a.jobs, 3)) as p:
+        res = p.map(interim_fold, [(f, a.version) for f in FOLD_TRACES])
+    json.dump({"version": a.version, "what": "A6: interim Table 5, legacy OpenBox-trained heads (not independent) on the det-v1 label set",
+               "folds": res}, open(OUT / f"interim_{a.version}.json", "w"), indent=1)
+    print("->", OUT / f"interim_{a.version}.json")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["a0"])
+    ap.add_argument("cmd", choices=["a0", "interim"])
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--version", default="det-gt-v1-dev")
     a = ap.parse_args()
-    {"a0": cmd_a0}[a.cmd](a)
+    {"a0": cmd_a0, "interim": cmd_interim}[a.cmd](a)
 
 
 if __name__ == "__main__":
