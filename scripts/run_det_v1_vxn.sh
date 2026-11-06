@@ -24,7 +24,7 @@ TRACES=${*:-outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out}
 # final-fold guard (CLAUDE.md, protocol v3.1): fusion.dev_split.refuse_final, plus the shell check below
 $CAPSTONE_ROOT/envs/grt/bin/python -c "import sys; sys.path.insert(0, '$REPO'); from fusion.dev_split import refuse_final; refuse_final(sys.argv[1:])" $TRACES || exit 1
 for t in $TRACES; do
-    case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
+    case $t in outdoor/shadyside.west|bike/edgewood.back|bike/edgewood.out) echo "final-fold trace refused: $t" >&2; exit 1;; esac
     G=$(pcdet_gpu)
     L=$IQ1M_DATA/logs/det_v1/vxn_${VXN_NAME:-voxelnext_detv1}_${t//\//_}.log
     mkdir -p "$(dirname "$L")"

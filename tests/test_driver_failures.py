@@ -340,3 +340,9 @@ class DetV1VxnTest(DriverCase):
         out = self.run_driver("run_det_v1_vxn", ["outdoor/shadyside.west"])
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("run_lidar_detector", self.called())
+
+    def test_development_trace_with_a_final_like_name_runs(self):
+        """outdoor/cmu.west is a development (training) trace: only the three final-fold traces are refused."""
+        out = self.run_driver("run_det_v1_vxn", ["outdoor/cmu.west"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("run_lidar_detector", self.called())
