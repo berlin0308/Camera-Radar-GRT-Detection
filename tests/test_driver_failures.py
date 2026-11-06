@@ -41,6 +41,7 @@ DRIVERS = {
     "run_cosmos_q3": (["refs"], "refs: DONE", "self_calibrate.py"),
     "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
+    "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
 }
 
 
@@ -62,7 +63,7 @@ class DriverCase(unittest.TestCase):
             shutil.copy(f, self.repo / "scripts")
         self.calls = self.tmp / "calls.txt"
         self.calls.touch()
-        for env in ("grt", "pcdet", "openbox", "depth"):
+        for env in ("grt", "pcdet", "openbox", "depth", "cfar"):
             self._stub(self.root / "envs" / env / "bin/python", STUB_PYTHON)
         self._stub(self.tmp / "bin/nvidia-smi", STUB_NVIDIA_SMI)
         self._upstream_finished()
@@ -106,7 +107,7 @@ class DriverCase(unittest.TestCase):
     def run_driver(self, name, args=(), fail="", timeout=60, **env):
         full = {k: v for k, v in os.environ.items() if k not in ("IQ1M_DATA", "IQ1M_CACHE", "CAPSTONE_ROOT")} | {
             "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "STUB_CALLS": str(self.calls), "STUB_FAIL": fail,
-            "CHAIN_POLL_S": "0.05", "CGROUP_MEMSTAT": str(self.memstat), **env}
+            "CHAIN_POLL_S": "0.05", "QUIET_S": "0", "CGROUP_MEMSTAT": str(self.memstat), **env}
         driver = self.repo / "scripts" / f"{name}.sh"
         out = subprocess.run(["bash", str(driver), *[str(self.repo / a) if a == "LIST" else a for a in args]],
                              cwd=self.tmp, env=full, capture_output=True, text=True, timeout=timeout)

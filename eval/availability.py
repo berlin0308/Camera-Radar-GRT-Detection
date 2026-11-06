@@ -35,8 +35,7 @@ FAR0 = 0.063                                 # clean validation p10 of the far-r
 FAR0_ADJ = 0.067                             # same, far-reach fraction over the *observed* columns (D*-v2, 10/12)
 TAU_C, TAU_L = 0.62, 0.36                   # clean validation p10 of the frame-level u (--stats, 10/09)
 FOV = slice(48, 208)                        # +-56 deg of the 256 coarse columns
-TRAIN = ["outdoor/shadyside.central", "outdoor/shadyside.west", "bike/edgewood.back", "bike/edgewood.out",
-         "bike/ptbreeze.back", "bike/ptbreeze.out"]
+TRAIN = ["outdoor/shadyside.central", "bike/ptbreeze.back", "bike/ptbreeze.out"]   # protocol v3.1: no final-fold trace (fusion/dev_split.py)
 
 
 def u_camera(quality: np.ndarray, scale: str = "median") -> np.ndarray:

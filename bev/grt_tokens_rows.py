@@ -30,6 +30,7 @@ from abstract_dataloader.generic import DatasetMeta  # noqa: E402
 from nrdk.framework import Result  # noqa: E402
 from torch.utils.data import Subset  # noqa: E402
 
+from fusion.dev_split import refuse_final  # noqa: E402
 from iq1m_paths import DATA, STRIDE  # noqa: E402
 
 RES = 0.08737720774357578
@@ -61,6 +62,7 @@ def load_grt(variant: str, device: str, batch: int, workers: int):
 
 def rows_loader(cfg, trace: str, rows: np.ndarray):
     """GRT's test loader over the given GT rows of `trace` (rows index the STRIDE-subsampled dataset)."""
+    refuse_final(trace)
     transforms = hydra.utils.instantiate(cfg["transforms"])
     datamodule = hydra.utils.instantiate(cfg["datamodule"], transforms=transforms)
     ds = hydra.utils.instantiate(cfg["datamodule"]["dataset"])(paths=[os.path.join(cfg["meta"]["dataset"], trace)])

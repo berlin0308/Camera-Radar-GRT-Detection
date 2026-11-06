@@ -29,6 +29,7 @@ from fusion.dataset import (  # noqa: E402
     FusionEvalSet, Item, TraceCache, available_scenarios, fov_columns, split_train_val)
 from fusion.model import GatedFusion, build  # noqa: E402
 from fusion.train import gpu_input, mode_name  # noqa: E402
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from iq1m_paths import CACHE, DATA  # noqa: E402
 
 
@@ -55,7 +56,7 @@ def main() -> None:
     device = torch.device(args.device)
     cache_root = Path(cfg["cache"]) if cfg.get("cache") else CACHE
 
-    train_traces = [t for loc, ts in folds["locations"].items() if loc != args.fold for t in ts]
+    train_traces = dev_train_traces(folds["locations"], args.fold)   # protocol v3.1: no final-fold trace
     caches = {t: TraceCache(cache_root, t) for t in train_traces}
     inputs = cfg.get("inputs", "base")
     scenarios = available_scenarios(caches, cfg["scenarios"], inputs)

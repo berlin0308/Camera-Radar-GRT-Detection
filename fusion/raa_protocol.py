@@ -19,6 +19,7 @@ results/chamfer/<run>_<scenario>_<mode>/<trace>/metrics.npz; run = raa_rc_<fold>
 import argparse
 import json
 import multiprocessing as mp
+import os
 import sys
 from collections import deque
 from contextlib import nullcontext
@@ -36,6 +37,7 @@ import yaml  # noqa: E402
 from torch.utils.data import DataLoader  # noqa: E402
 
 import fusion.token_adapter_lidar as TL  # noqa: E402
+from fusion.dev_split import atomic_json, write_run_config  # noqa: E402
 import fusion.token_adapter_scale as TS  # noqa: E402
 from augment.lidar_corrupt import sector_mask  # noqa: E402
 from bev.grt_tokens_rows import load_grt, rows_loader  # noqa: E402
@@ -142,7 +144,9 @@ def train(kind, model, srcs, train_items, steps, seed, out, dev):
             print({"step": step, "loss": round(float(loss), 4)}, flush=True)
         if step >= steps:
             break
-    torch.save({k: v for k, v in model.state_dict().items() if not k.startswith("unpatch.")}, out / "adapter.pt")
+    tmp = out / f".adapter.{os.getpid()}.tmp"
+    torch.save({k: v for k, v in model.state_dict().items() if not k.startswith("unpatch.")}, tmp)
+    os.replace(tmp, out / "adapter.pt")
 
 
 @torch.no_grad()
@@ -294,6 +298,14 @@ def score(kind, model, srcs, test, thr, run, dev, smoke=False, head=None, rec=No
     return res
 
 
+def parent_of(runs: Path, fold: str, seed: int, smoke: bool = False) -> Path:
+    """The RAA (R+C) a RAA (R+C+L) fine-tunes from: under this run root only. A missing parent raises: never an older run's weights."""
+    p = Path(runs) / (run_name("rc", fold, seed) + ("_smoke" if smoke else "")) / "adapter.pt"
+    if not p.exists():
+        raise FileNotFoundError(f"no parent {p}: train RAA (R+C) of this fold and seed under this run root first")
+    return p
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--kind", required=True, choices=["rc", "rcl"])
@@ -301,9 +313,12 @@ def main() -> None:
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--run-root", required=True, help="where runs live; RAA (R+C+L) fine-tunes from the RAA (R+C) under this root and nowhere else (protocol v3.1)")
+    ap.add_argument("--train-only", action="store_true", help="train and anchor, then stop: no Table 5 head, no scoring pass")
     args = ap.parse_args()
     run = run_name(args.kind, args.fold, args.seed) + ("_smoke" if args.smoke else "")
-    out = DATA / "results/fusion" / run
+    runs = Path(args.run_root)
+    out = runs / run
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -316,12 +331,14 @@ def main() -> None:
         from scripts.t2_scale_assign import HELD
         train_items, val = [x for x in train_items if x[0] in HELD][:3000], val[:200]
     srcs = {t: V2Src(t) for t in {x[0] for x in train_items + val} | set(test)}
+    src = None
     if args.kind == "rc":
         model = TokenAdapter(load_unpatch(dev)).to(dev)
     else:
         model = TL.TokenAdapterL(load_unpatch(dev)).to(dev)
-        src = DATA / "results/fusion" / (run_name("rc", args.fold, args.seed) + ("_smoke" if args.smoke else "")) / "adapter.pt"
+        src = parent_of(runs, args.fold, args.seed, args.smoke)
         model.load_state_dict(torch.load(src, map_location=dev), strict=False)
+    write_run_config(out, train_items, val, test, parent=src, kind=args.kind, fold=args.fold, seed=args.seed, steps=steps)
     print(f"{run}: protocol v3, train {len(train_items)}, val {len(val)}, test {test}, steps {steps}", flush=True)
     if (out / "adapter.pt").exists():
         model.load_state_dict(torch.load(out / "adapter.pt", map_location=dev), strict=False)
@@ -332,9 +349,12 @@ def main() -> None:
     thr_f = out / "threshold.json"
     if not thr_f.exists():
         thr, info = anchor(args.kind, model, srcs, val, dev)
-        json.dump({"chosen": thr, "rule": "R1 anchor (camera and LiDAR absent)", "protocol": "v3", **info}, open(thr_f, "w"), indent=1)
+        atomic_json(thr_f, {"chosen": thr, "rule": "R1 anchor (camera and LiDAR absent)", "protocol": "v3", **info})
     thr = json.load(open(thr_f))["chosen"]
     print(f"threshold (R1 anchor) {thr}", flush=True)
+    if args.train_only:
+        print("DONE", run, flush=True)
+        return
     with mp.get_context("spawn").Pool(6) as pool_:
         _, val_all, _ = TS.fold_items(args.fold)
         head, sel = head_stage(args.kind, model, srcs, train_items, val_all, run, args.seed, thr, dev, pool_, args.smoke)

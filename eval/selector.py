@@ -59,8 +59,7 @@ def select(run: str, scen: str, spec: dict, with_lidar: bool):
 
 
 # --- D-v2 (10/14): radar health added, rule fixed before any test number was seen -------------------------------
-ALL7 = ["outdoor/fifth", "outdoor/shadyside.central", "outdoor/shadyside.west", "bike/edgewood.back",
-        "bike/edgewood.out", "bike/ptbreeze.back", "bike/ptbreeze.out"]
+ALL7 = ["outdoor/fifth", "outdoor/shadyside.central", "bike/ptbreeze.back", "bike/ptbreeze.out"]   # protocol v3.1: development traces only (fusion/dev_split.py)
 V_OK = 0.2   # radar keeps its Doppler-angle cue above 20 % of v_max (eval/ego_speed_curve.py: the penalty sits below)
 H_Q = 99     # radar healthy while the frame-mean Doppler entropy <= clean p99 over the fold's training traces
 

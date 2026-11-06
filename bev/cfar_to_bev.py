@@ -15,6 +15,8 @@ Runs in its own env (CPU jax; not in the GRT env), split over --jobs worker proc
 write their own slice of the same output file (~6.6 frames/s per worker):
   $CAPSTONE_ROOT/envs/cfar/bin/python bev/cfar_to_bev.py --check-sign 400 --traces outdoor/fifth
   $CAPSTONE_ROOT/envs/cfar/bin/python bev/cfar_to_bev.py --az-sign -1 --jobs 12 --traces outdoor/fifth
+Protocol v3.1 (docs/designs/baselines-clean-split.md): --degrade <variant> applies augment.radar_degrade to the raw I/Q first, as bev/radar_degraded.py does for GRT; the
+detector is unchanged. --every N keeps every Nth GT row. Either needs --out, outside $IQ1M_DATA/cache, and a finished ts.npy is skipped.
 Output (same layout as the other caches): data/cache/radar_bev/cfar/<trace>/{occ,ts}.npy, meta.json
 """
 
@@ -35,6 +37,8 @@ from xwr.rsp import jax as rsp
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+from augment.radar_degrade import degrade_frame, degradation_of  # noqa: E402
+from fusion.dev_split import refuse_final  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402  (IQ1M_DATA selects the data root)
 N_AZ, N_RNG = 1024, 256
 EL_SIZE, AZ_SIZE = 8, 128
@@ -56,8 +60,11 @@ def make_detector(range_res: float, doppler_res: float):
     return detect
 
 
-def read_iq(radar, idx) -> np.ndarray:
-    return np.stack([np.asarray(iq_from_iiqq(radar[int(i)].iq[0, 0])) for i in idx])
+def read_iq(radar, idx, degrade=None, res=None, ts=None) -> np.ndarray:
+    iq = [np.asarray(iq_from_iiqq(radar[int(i)].iq[0, 0])) for i in idx]
+    if degrade is not None:
+        iq = [degrade_frame(degrade, x, res, t) for x, t in zip(iq, ts)]
+    return np.stack(iq)
 
 
 def to_bev(mask: np.ndarray, xyzv: np.ndarray, res: float, az_sign: float) -> np.ndarray:
@@ -74,13 +81,15 @@ def to_bev(mask: np.ndarray, xyzv: np.ndarray, res: float, az_sign: float) -> np
     return occ
 
 
-def radar_frames(trace: str):
+def radar_frames(trace: str, every: int = 1):
+    refuse_final(trace)
     radar = XWRRadar(str(DATA / "iq1m" / trace / "radar"))
     gt_ts = np.load(DATA / "cache/lidar_bev/clean" / trace / "ts.npy")
     idx = np.searchsorted(radar.metadata.timestamps, gt_ts)
     if not np.array_equal(radar.metadata.timestamps[np.clip(idx, 0, None)], gt_ts):
         raise ValueError(f"{trace}: GT timestamps not found among radar frames")
     info = json.load(open(DATA / "iq1m" / trace / "radar/radar.json"))
+    idx, gt_ts = idx[::every], gt_ts[::every]
     return radar, idx, gt_ts, info["range_resolution"], info["doppler_resolution"]
 
 
@@ -117,7 +126,13 @@ def main() -> None:
     p.add_argument("--batch", type=int, default=8, help="frames per jit call (vmap)")
     p.add_argument("--jobs", type=int, default=1, help="worker processes per trace")
     p.add_argument("--shard", type=int, help=argparse.SUPPRESS)  # internal: worker index
+    p.add_argument("--degrade", help="radar variant, e.g. rain_s2; `clean` means none")
+    p.add_argument("--every", type=int, default=1, help="keep every Nth GT row")
     args = p.parse_args()
+    guarded = args.degrade is not None or args.every != 1
+    if guarded:
+        if args.out == str(DATA / "cache/radar_bev/cfar") or Path(args.out).resolve().is_relative_to((DATA / "cache").resolve()):
+            p.error("--degrade / --every need --out outside the formal caches")
     if args.check_sign:
         for t in args.traces:
             check_sign(t, args.check_sign)
@@ -127,10 +142,13 @@ def main() -> None:
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
     for t in args.traces:
-        radar, idx, ts, res, dres = radar_frames(t)
+        radar, idx, ts, res, dres = radar_frames(t, args.every)
         out = Path(args.out) / t
         if args.shard is not None:  # worker: fill one contiguous slice of the shared file
-            run_shard(args, radar, idx, res, dres, out)
+            run_shard(args, radar, idx, ts, res, dres, out)
+            continue
+        if guarded and (out / "ts.npy").exists():
+            print(f"{out}: finished, skipping")
             continue
         out.mkdir(parents=True, exist_ok=True)
         (out / "ts.npy").unlink(missing_ok=True)  # ts.npy marks a finished cache
@@ -147,6 +165,7 @@ def main() -> None:
         workers = [subprocess.Popen(
             [sys.executable, __file__, "--traces", t, "--az-sign", str(args.az_sign),
              "--out", args.out, "--batch", str(args.batch), "--jobs", str(args.jobs),
+             "--every", str(args.every), *(["--degrade", args.degrade] if args.degrade else []),
              "--shard", str(k)], env=env, preexec_fn=lambda: os.nice(10))
             for k in range(args.jobs)]
         if any(w.wait() for w in workers):
@@ -158,14 +177,15 @@ def main() -> None:
         json.dump({"trace": t, "frames": int(len(idx)), "az_sign": args.az_sign,
                    "detector": "xwr.rsp.jax CFARCASO() defaults + PointCloud argmax AoA",
                    "fft_size": {"elevation": EL_SIZE, "azimuth": AZ_SIZE}, "window": "hann",
-                   "height_filter": None, "jobs": args.jobs, "commit": commit},
+                   "height_filter": None, "jobs": args.jobs, "commit": commit, "degrade": args.degrade, "every": args.every},
                   open(out / "meta.json", "w"), indent=2)
         np.save(out / "ts.npy", ts)
         print(f"{t}: {len(idx)} frames in {time.perf_counter() - start:.0f}s with {args.jobs} "
               f"workers, median {int(np.median(npts))} detections/frame -> {out}")
 
 
-def run_shard(args, radar, idx, res, dres, out: Path) -> None:
+def run_shard(args, radar, idx, ts, res, dres, out: Path) -> None:
+    degrade = degradation_of(args.degrade)
     bounds = np.linspace(0, len(idx), args.jobs + 1).astype(int)
     lo, hi = bounds[args.shard], bounds[args.shard + 1]
     detect = make_detector(res, dres)
@@ -174,7 +194,7 @@ def run_shard(args, radar, idx, res, dres, out: Path) -> None:
     start = time.perf_counter()
     for s0 in range(lo, hi, args.batch):
         chunk = idx[s0:min(s0 + args.batch, hi)]
-        iq = read_iq(radar, chunk)
+        iq = read_iq(radar, chunk, degrade, res, ts[s0:min(s0 + args.batch, hi)])
         if len(chunk) < args.batch:  # pad the last batch: one compiled shape only
             iq = np.concatenate([iq, np.zeros((args.batch - len(chunk),) + iq.shape[1:],
                                               iq.dtype)])

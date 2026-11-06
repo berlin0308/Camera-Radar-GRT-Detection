@@ -30,6 +30,7 @@ from eval.availability import CACHE, FAR0, FOV, OBS0, TAU_L  # noqa: E402
 from eval.chamfer_eval import fov_mask  # noqa: E402
 from eval.polar_chamfer import PolarChamfer2D  # noqa: E402
 from eval.selector import LROWS, ROWS16  # noqa: E402
+from fusion.dev_split import dev_train_traces  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 _FOV = yaml.safe_load(open(REPO / "configs/fov.yaml"))
@@ -207,7 +208,7 @@ def cmd_prior(args, scorer, res) -> None:
     trace = args.trace
     folds = yaml.safe_load(open(REPO / "configs/fusion/folds.yaml"))["locations"]
     loc = next(k for k, v in folds.items() if trace in v)
-    train = [t for k, v in folds.items() if k != loc for t in v]
+    train = dev_train_traces(folds, loc)   # protocol v3.1: no final-fold trace
     acc, cnt, cells = np.zeros((1024, 256)), 0, []
     for t in train:
         mm = packed(DATA / "cache/lidar_bev/clean" / t / "occ.npy")

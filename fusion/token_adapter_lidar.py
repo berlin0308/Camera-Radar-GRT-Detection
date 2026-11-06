@@ -28,6 +28,7 @@ from torch.utils.data import DataLoader, Dataset  # noqa: E402
 
 from bev.grt_tokens_rows import load_grt, rows_loader  # noqa: E402
 from eval.polar_chamfer import PolarChamfer2D  # noqa: E402
+from fusion.dev_split import FINAL_TRACES  # noqa: E402
 from fusion.token_adapter import FOVM, N_RNG, P, RES, TokenAdapter, load_unpatch, patches  # noqa: E402
 from fusion.token_adapter_scale import NO_CAM, Src  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
@@ -35,7 +36,7 @@ from scripts.t2_scale_assign import HELD, radar_variant  # noqa: E402
 
 TEST = "outdoor/fifth"
 PREFIX = "g_"  # LiDAR cache prefix: g_ = filter v2 (validation stage), u_ = formal (no filter, 0.6 m cut)
-TRAIN = [t for t in HELD if t != TEST]
+TRAIN = [t for t in HELD if t != TEST and t not in FINAL_TRACES]   # protocol v3.1
 NL = P * P + 16 + 1
 NO_LID = np.zeros((1024, NL), np.float32)
 GRID = np.arange(-7.0, -1.99, 0.5)
