@@ -76,3 +76,15 @@ scorings:                     # §4.8; a claim must hold under all four
   S1: {occluded: counted}
   S2: {removed: ignore}
   S3: {unresolved_candidate: ignore}
+
+second_rater:                 # amendment 2026-11-06 (Po-Lin, option C, via Outreach and main): primary bucket only
+  bucket: {group: vru, range_max_m: 10.0, not_in_vehicle: true, min_extent_m: 0.5}
+  rater: yihao                # Po-Lin's teammate; blind (never sees Claude, the source or the bucket)
+  agree: accepted             # same label as Claude -> accepted, whatever Claude's confidence
+  disagree: queue             # different label, or either says unclear -> Po-Lin's queue
+  batch_size: 450             # items per page, gold included
+  seed: 59
+  gold_first: 10              # batch 1: 10 gold items from the claude-label-check set (Po-Lin's labels)
+  gold_first_min_correct: 9   # fewer than 9 of 10 -> stop; original routing, his labels unused
+  gold_later: 5               # every later batch: 5 more gold items
+  gold_later_min_acc: 0.85    # below this the batch is void (with 5 gold: 5 of 5 needed)

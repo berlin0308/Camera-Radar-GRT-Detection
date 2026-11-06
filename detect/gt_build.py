@@ -34,8 +34,15 @@ CLASS_OF = {"pedestrian": "vru", "vehicle": "vehicle"}
 
 
 def near_vru(b: dict) -> bool:
+    """Queue-eligible: VRU in the queue bucket and not occluded (§3.3: occluded pedestrians are labelled but never queued)."""
     lo, hi = CFG["buckets"][CFG["routing"]["queue_bucket"]]
-    return b["group"] == "vru" and lo <= b["range"] < hi
+    return b["group"] == "vru" and lo <= b["range"] < hi and b["e"] >= CFG["occluded_extent_m"]
+
+
+def primary(b: dict) -> bool:
+    """Amendment 1's primary bucket: VRU, range < 10 m, not in a vehicle, e >= 0.5 m."""
+    p = CFG["second_rater"]["bucket"]
+    return b["group"] == p["group"] and b["range"] < p["range_max_m"] and not b["in_vehicle"] and b["e"] >= p["min_extent_m"]
 
 
 def route(b: dict, ans: dict | None, high_only_candidates: bool = False) -> str:

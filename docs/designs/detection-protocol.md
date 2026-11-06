@@ -432,6 +432,25 @@ If a final audit stratum fails, it follows §3.6's rule (one fresh draw, then un
 
 Flow: Phase A on `eng/detection-protocol`; PR #10 stays the PR and is marked ready when Phase A is done. Step A2 and the queue stop for Po-Lin's labels on a page built like the label check's. The final folds stay untouched.
 
+### Amendment 1: second rater for the primary bucket (2026-11-06, before the queue is frozen)
+
+Po-Lin, in the Outreach session, relayed by main: "好 C, 幫我產生一個html給他標？有辦法讓他存下某種json回來給我嗎 他不用access 所有資料". It applies to the primary bucket only: VRU, range < 10 m, not in a vehicle, `e` ≥ 0.5 m (2,659 items: 2,299 OpenBox, 360 VoxelNeXt).
+
+- Yihao, Po-Lin's teammate, labels every primary-bucket item blind on a static page. He sees the three views, the box note and the seven labels, plus confidence and the rider flag. He never sees Claude's answer, the source or the bucket. The box note differs by source (visible-height box vs full-size box), so it reveals the source indirectly; it was kept because it describes what is drawn.
+- **Routing for these items:**
+  - Same label as Claude: accepted, whatever Claude's confidence.
+  - Different labels, or either answers `unclear`: Po-Lin's queue.
+  - The cap of 800 and the seeded draw still apply.
+- **Gold gate.**
+  - Batch 1 carries 10 gold items from the claude-label-check set, scored against Po-Lin's labels. Fewer than 9 of 10 correct stops the second rater: the original routing applies and none of his labels are used.
+  - Every later batch carries 5 more gold items; accuracy below 0.85 voids that batch, and its items fall back to the original routing. With 5 items this means 5 of 5.
+  - Gold items are mixed in unmarked, under opaque ids.
+- **Saving.** Answers save in the browser. A download (or copy) of `yihao_batch<k>.json` is the record he sends Po-Lin. He needs no repository, server or data access.
+- **Audits.** The A5 audits stay Po-Lin's. A second-rater audit page for κ comes later and is not part of this amendment.
+- **Also fixed with this amendment:** `route()` had queued occluded near VRU (`e` < 0.5 m). §3.3 says they are never queued, and now they are not.
+
+Constants: `configs/det_protocol.yaml` `second_rater`. Code: `detect/gt_second.py`, `detect/gt_second_page.html`.
+
 ### Implementation record (Phase A, 2026-11-06)
 
 Changes to this design made while implementing, each before any det-v1 label or score existed:
