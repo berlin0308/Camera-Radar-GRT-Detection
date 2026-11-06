@@ -1290,3 +1290,13 @@ Po-Lin approved the design and decisions D1–D7 on 11/06 ("都照建議 go", vi
   - Labelling: 2,333 items in 235 API requests, all succeeded; 3 skipped items answered on re-ask. Cost USD 7.45 including the re-ask; API total USD 30.38.
   - Routing on these rows: accepted 1,548, unresolved 704, queue 81, geometry 83. Yihao's batches cover only test-row primary items, so the 81 go to Po-Lin's queue under the original rule.
   - Item ids from before the append are unchanged (checked).
+- **B2 coupling check (11/07; PROVISIONAL labels: pre-review, pre-audit; `results/det_v1/b2/b2_report.{md,json}`, `detect/b2_coupling.py`, `scripts/run_det_v1_b2.sh`, log `logs/det_v1/b2.log`).** Fold fifth, seed 0. The R and CAPRA (R+C) heads were retrained on VoxelNeXt boxes of GRT's 35 traces (every 2nd training row, uniform draws; VoxelNeXt on GPUs 0–1, 0 NMS errors) and scored next to the legacy OpenBox-trained heads on identical maps. AP in [0, 10) m, clean, 95 % 10 s block bootstrap:
+
+  | method | class | legacy (OpenBox) | new (VoxelNeXt) | new − legacy |
+  |---|---|---|---|---|
+  | R | VRU | 0.416 [0.28, 0.55] | 0.521 [0.37, 0.67] | +0.105 [+0.05, +0.15] |
+  | R | vehicle | 0.846 [0.80, 0.89] | 0.765 [0.71, 0.81] | −0.081 [−0.12, −0.05] |
+  | CAPRA (R+C) | VRU | 0.549 [0.40, 0.68] | 0.608 [0.47, 0.74] | +0.059 [+0.02, +0.10] |
+  | CAPRA (R+C) | vehicle | 0.804 [0.74, 0.85] | 0.671 [0.61, 0.72] | −0.134 [−0.17, −0.09] |
+
+  CAPRA − R: VRU +0.133 [+0.07, +0.19] (legacy) vs +0.087 [+0.04, +0.14] (new); vehicle −0.042 [−0.07, −0.01] vs −0.094 [−0.12, −0.06]. **The sign and the ranking hold for both classes; the size does not:** every head moves by 0.06–0.13 AP (VRU up, vehicles down), and the two methods move unequally, so the CAPRA − R gap changes by about 0.05 in each class. The training target is therefore coupled to the scores. By the design's rule (§7.3, D2), (c) "keep the legacy heads" needs ΔAP to R and the ranking to agree within CI; the ranking agrees, while the VRU gap differs by 0.046 with overlapping CIs and the vehicle gap differs by 0.052 with barely overlapping CIs. D2 goes back to Po-Lin. GPU: 2.03 GPU-h for this run (VoxelNeXt 0.73, train R 0.63, train CAPRA 0.65, score 0.02) plus ≈ 0.15 GPU-h in two stopped attempts (a sparse frame VoxelNeXt cannot decode, now recorded as no detections; a final-fold name check that also refused `outdoor/cmu.west`, now exact), ≈ 2.2 GPU-h in all, against the 5 approved.
