@@ -86,11 +86,11 @@ def check_shards(want: list, p: dict, problems: list) -> dict:
         if meta["frames"] != len(range(0, gt, stride)):
             problems.append(f"{f}: {meta['frames']} frames, expected {len(range(0, gt, stride))}")
         if m not in FLOORS:
-            p = meta.get("weights_path")
-            if not p or not Path(p).is_relative_to(ROOT / "runs"):
-                problems.append(f"{f}: weights {p} are outside this store's runs/")
-            elif hashes.setdefault(p, store.sha256_file(p)) != meta.get("weights_sha256"):
-                problems.append(f"{f}: weights hash differs from {p}")
+            w = meta.get("weights_path")
+            if not w or not Path(w).is_relative_to(ROOT / "runs"):
+                problems.append(f"{f}: weights {w} are outside this store's runs/")
+            elif hashes.setdefault(w, store.sha256_file(w)) != meta.get("weights_sha256"):
+                problems.append(f"{f}: weights hash differs from {w}")
         n += 1
     return {"shards": n}
 

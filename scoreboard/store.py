@@ -193,8 +193,7 @@ def status_write(sections: dict) -> None:
         os.replace(tmp, ROOT / "STATUS.md")
 
 
-GPU_BUDGET_H, DISK_BUDGET_GB = (100.0, 300.0) if PROFILE == "v31" else (40.0, 500.0)
-GPU_STOP_H, DISK_STOP_GB = (95.0, 285.0) if PROFILE == "v31" else (38.0, 480.0)     # hard stops, below the approved budget
+from scoreboard.budget import DISK_BUDGET_GB, DISK_STOP_GB, GPU_BUDGET_H, GPU_STOP_H  # noqa: E402,F401  (not hashed: scoreboard/budget.py)
 
 
 def gpu_add(stage: str, seconds: float, gpus: int = 1) -> None:

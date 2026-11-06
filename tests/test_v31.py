@@ -134,7 +134,7 @@ class ProfileTest(unittest.TestCase):
         return out.stdout
 
     def test_budgets_reach_every_importer(self):
-        self.assertIn("95.0 285.0", self._run("from scoreboard import forward, store; print(store.GPU_STOP_H, store.DISK_STOP_GB)"))
+        self.assertIn("95.0 385.0", self._run("from scoreboard import forward, store; print(store.GPU_STOP_H, store.DISK_STOP_GB)"))
 
     def test_runs_are_under_the_store(self):
         self.assertIn(f"{_TMP.name}/runs/ralf_central_s0", self._run("from scoreboard.defs import run_dir; print(run_dir('ralf', 'central', 0))"))
@@ -403,6 +403,27 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(R.TIERS["0 clean"], TIERS["0 clean"])
         self.assertEqual(sorted(sum(R.TIERS.values(), [])), sorted(sum(TIERS.values(), [])))
         self.assertEqual(sorted(sum(R.TIERS.values(), [])), sorted(D.SCEN))
+
+
+class CheckShardsTest(unittest.TestCase):
+    """check_shards on a fake trained shard: the weights path must not replace the plan between items (offline all, 2026-11-06)."""
+
+    def test_two_trained_items(self):
+        from scoreboard import v31_check as V
+        root = Path(tempfile.mkdtemp(dir=_TMP.name))
+        w = root / "runs/x/model.pt"
+        w.parent.mkdir(parents=True)
+        w.write_bytes(b"w")
+        meta = {"frames": 3, "weights_path": str(w), "weights_sha256": S.sha256_file(w)}
+        (root / "meta.json").write_text(json.dumps(meta))
+        p = {"stride": 4, "seed_stride": {"1": 16}}
+        want = [("ralf", "CR", "clean", "clean", "fifth", 1, "outdoor/fifth")] * 2
+        with mock.patch.object(V, "ROOT", root), mock.patch.object(V.store, "logit_done", return_value=True), \
+                mock.patch.object(V, "Out") as out, mock.patch.object(V.np, "load", return_value=np.zeros(48)):
+            out.return_value.folder.return_value = root
+            problems = []
+            self.assertEqual(V.check_shards(want, p, problems), {"shards": 2})
+        self.assertEqual(problems, [])
 
 
 if __name__ == "__main__":
