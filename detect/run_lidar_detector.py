@@ -156,6 +156,7 @@ def main() -> None:
 
     model, ds, cfg = build_model(args.cfg, args.ckpt)
     start = time.perf_counter()
+    sparse = []   # frames too sparse for the decoder: recorded, no detections
     from pcdet.models import load_data_to_gpu
     with torch.no_grad():
         for c0 in range(0, len(idx), args.chunk):
@@ -170,14 +171,21 @@ def main() -> None:
                 pts = np.c_[pts, np.zeros((len(pts), 1), np.float32)]  # timestamp column
                 batch = ds.one(pts)
                 load_data_to_gpu(batch)
-                pred = model.forward(batch)[0][0]
+                try:
+                    pred = model.forward(batch)[0][0]
+                except RuntimeError as e:   # VoxelNeXt's top-K decode (K = 500) cannot reshape a frame with fewer voxels: no detections
+                    if "is invalid for input of size" not in str(e):
+                        raise
+                    sparse.append(int(i))
+                    continue
                 b = pred["pred_boxes"].cpu().numpy().astype(np.float32)
                 b[:, 2] -= z_shift
                 rec["boxes"].append(b)
                 rec["scores"].append(pred["pred_scores"].cpu().numpy().astype(np.float32))
                 rec["labels"].append(pred["pred_labels"].cpu().numpy().astype(np.int16))
                 rec["frame"].append(np.full(len(b), i, np.int32))
-            np.savez(f, **{k: np.concatenate(v) for k, v in rec.items()})
+            empty = {"boxes": np.zeros((0, 9), np.float32), "scores": np.zeros(0, np.float32), "labels": np.zeros(0, np.int16), "frame": np.zeros(0, np.int32)}
+            np.savez(f, **{k: (np.concatenate(v) if v else empty[k]) for k, v in rec.items()})
     elapsed = time.perf_counter() - start
 
     parts = [np.load(f) for f in sorted((out / "chunks").glob(f"{tag}_*.npz"))]
@@ -192,7 +200,7 @@ def main() -> None:
                "ckpt": args.ckpt, "classes": CLASSES,
                "score_thresh_model": next(pp.SCORE_THRESH for pp in (cfg.MODEL.DENSE_HEAD.get("POST_PROCESSING"),
                                                                      cfg.MODEL.get("POST_PROCESSING")) if pp and "SCORE_THRESH" in pp),
-               "detections": int(len(det["scores"])), "seconds": elapsed, "commit": commit},
+               "detections": int(len(det["scores"])), "sparse_frames_no_detections": sparse, "seconds": elapsed, "commit": commit},
               open(out / "meta.json", "w"), indent=2)
     print(f"done: {len(det['scores'])} detections on {len(idx)} frames in {elapsed:.0f}s "
           f"({len(idx) / max(elapsed, 1e-9):.1f} fps) -> {out}")
