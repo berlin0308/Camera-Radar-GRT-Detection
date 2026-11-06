@@ -3,7 +3,8 @@
 The only geometric change is the projection: `CylVox.unproject_image_to_mem` stands in for Simple-BEV's `Vox_util.unproject_image_to_mem`, with
 the same call, the same `grid_sample`, validity mask and zero fill, but a voxel centre samples camnet's cylindrical image at its azimuth and
 elevation instead of through a pinhole matrix. Extrinsics are ASSUMED identity (camera at the LiDAR origin, axes aligned). Radar enters
-through Segnet's non-metaradar path as one [0, 1] map; output logits are resampled to the polar FOV columns.
+through Segnet's own paths (protocol v4): GRT as one [0, 1] map (non-metaradar), CFAR as 16 meta channels (metaradar; 4 filled, see sbev/radar_meta.py), or no radar
+(camera only); output logits are resampled to the polar FOV columns.
 """
 import sys
 import types
@@ -109,6 +110,7 @@ class CylVox:
         self.img_hw = img_hw
         self.xyz = voxel_centres()
         self._, self.basic = _import_segnet()
+        self.keep = None    # [B] 0 / 1 per sample: 0 = this sample's camera is absent (its lifted features are zero, as a camera that sees nothing)
 
     def unproject_image_to_mem(self, rgb_camB, pixB_T_camA, camB_T_camA, Z_, Y_, X_, assert_cube=False, xyz_camA=None):
         """Same as utils/vox.py:291 after the projection: pixel coordinates scaled to the feature map as Segnet's scale_intrinsics does,
@@ -125,7 +127,10 @@ class CylVox:
         gy, gx = self.basic.normalize_grid2d(y, x, H, W)
         grid = torch.stack([gx, gy, torch.zeros_like(gx)], -1).reshape(1, Z, Y, X, 3).expand(B, -1, -1, -1, -1)
         values = F.grid_sample(rgb_camB.unsqueeze(2), grid.to(rgb_camB.dtype), align_corners=False)
-        return values.reshape(B, C, Z, Y, X) * valid.reshape(1, 1, Z, Y, X).to(values.dtype)
+        out = values.reshape(B, C, Z, Y, X) * valid.reshape(1, 1, Z, Y, X).to(values.dtype)
+        if self.keep is not None:
+            out = out * self.keep.to(out.device, out.dtype).reshape(B, 1, 1, 1, 1)
+        return out
 
 
 def _polar_centres(cols: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -164,39 +169,39 @@ def polar_to_cart_index() -> torch.Tensor:
 
 
 class RadarToCart(torch.nn.Module):
-    """[B, N_AZ, N_RNG] polar radar map -> [B, 1, Z, X]. 'prob' (GRT): bilinear resampling of the probability field.
-    'points' (CFAR): every occupied polar cell is a point at its centre, voxelised into its Cartesian cell (Simple-BEV's radar voxelisation)."""
+    """GRT's [B, N_AZ, N_RNG] probability map in [0, 1] -> [B, 1, Z, X], bilinear from polar to the Cartesian grid."""
 
-    def __init__(self, kind: str) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        assert kind in ("prob", "points")
-        self.kind = kind
         self.register_buffer("grid", polar_grid_for_cart(), persistent=False)
-        self.register_buffer("index", polar_to_cart_index(), persistent=False)
 
     def forward(self, polar: torch.Tensor) -> torch.Tensor:
-        B = polar.shape[0]
-        if self.kind == "prob":
-            return F.grid_sample(polar[:, None].float(), self.grid.expand(B, -1, -1, -1), align_corners=True)
-        out = torch.zeros(B, Z * X + 1, device=polar.device)
-        out.scatter_reduce_(1, self.index.expand(B, -1), polar.reshape(B, -1).float(), "amax")
-        return out[:, :-1].reshape(B, 1, Z, X)
+        return F.grid_sample(polar[:, None].float(), self.grid.expand(polar.shape[0], -1, -1, -1), align_corners=True)
+
+
+META_CH, META_Y = 16, 4      # Segnet's metaradar path has 16 feature channels; our CFAR meta fills the first 4. Points sit in height bin 4 (just below the sensor plane)
 
 
 class SimpleBEVOcc(torch.nn.Module):
-    """uint8 cylindrical image [B, 3, 240, 448] + polar radar map [B, 1024, 256] -> logits on the polar FOV columns [B, 638, 256]."""
+    """Simple-BEV's Segnet on uint8 cylindrical images [B, 3, 240, 448] -> logits on the polar FOV columns [B, 638, 256].
+
+    radar = "none": camera only (use_radar=False). "grt": `radar` is GRT's probability map [B, 1024, 256] in [0, 1] (non-meta path). "cfar": `radar` is the
+    voxelised meta input [B, 4, Z, X] of sbev/radar_meta.py (metaradar path). keep_cam / keep_rad [B] (0 / 1) mark an absent modality per sample (zero features / empty radar)."""
 
     def __init__(self, radar: str) -> None:
         super().__init__()
+        assert radar in ("none", "grt", "cfar")
         Segnet, _ = _import_segnet()
-        self.net = Segnet(Z, Y, X, vox_util=None, use_radar=True, use_metaradar=False, do_rgbcompress=True,
+        self.kind = radar
+        self.net = Segnet(Z, Y, X, vox_util=None, use_radar=radar != "none", use_metaradar=radar == "cfar", do_rgbcompress=True,
                           rand_flip=True, latent_dim=128, encoder_type="res101")
         self.img_hw = (IMG[0] * UPSAMPLE, IMG[1] * UPSAMPLE)
         self.vox = CylVox(self.img_hw)
-        self.radar = RadarToCart({"grt": "prob", "cfar": "points"}[radar])
+        self.grt = RadarToCart() if radar == "grt" else None
         self.register_buffer("out_grid", cart_grid_for_polar(), persistent=False)
 
-    def forward(self, img: torch.Tensor, radar_polar: torch.Tensor, flip_rng: np.random.Generator | None = None) -> torch.Tensor:
+    def forward(self, img: torch.Tensor, radar: torch.Tensor | None = None, flip_rng: np.random.Generator | None = None,
+                keep_cam: torch.Tensor | None = None, keep_rad: torch.Tensor | None = None) -> torch.Tensor:
         """flip_rng: in training, the seeded generator of this batch's flips (image and BEV left-right; never front-back)."""
         B = img.shape[0]
         self.net.rand_flip = self.training           # Simple-BEV trains with rand_flip and evaluates without
@@ -206,8 +211,16 @@ class SimpleBEVOcc(torch.nn.Module):
         rgb = img.float() / 255.0 - 0.5              # train_nuscenes.run_model: images in -0.5..0.5
         rgb = F.interpolate(rgb, size=self.img_hw, mode="bilinear", align_corners=False)
         eye = torch.eye(4, device=img.device).expand(B, 1, 4, 4)
-        rad = torch.zeros(B, 1, Z, Y, X, device=img.device)
-        rad[:, :, :, 0] = self.radar(radar_polar)    # Segnet sums over Y and clamps to [0, 1]: the map passes unchanged
+        self.vox.keep = keep_cam
+        rad = None
+        if self.kind == "grt":
+            rad = torch.zeros(B, 1, Z, Y, X, device=img.device)
+            rad[:, :, :, 0] = self.grt(radar)        # Segnet sums over Y and clamps to [0, 1]: the map passes unchanged
+        elif self.kind == "cfar":
+            rad = torch.zeros(B, META_CH, Z, Y, X, device=img.device)
+            rad[:, :radar.shape[1], :, META_Y] = radar.float()
+        if rad is not None and keep_rad is not None:
+            rad = rad * keep_rad.to(rad.device, rad.dtype).reshape(B, 1, 1, 1, 1)
         _, _, seg, _, _ = self.net(rgb[:, None], eye, eye, self.vox, rad)
         out = F.grid_sample(seg.float(), self.out_grid.expand(B, -1, -1, -1), align_corners=True, padding_mode="border")
         return out[:, 0]

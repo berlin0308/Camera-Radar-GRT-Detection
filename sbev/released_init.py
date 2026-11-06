@@ -1,40 +1,37 @@
-# NOT FOR THE OSHKOSH DELIVERABLE: loads Simple-BEV weights trained on nuScenes (CC BY-NC-SA 4.0 data)
-"""Init from Simple-BEV's released camera + radar checkpoint (docs/designs/simple-bev-baseline.md, "Init"). Runs that use it are marked
-nc_derived: nuScenes' terms are non-commercial, so, as rule 11 does for CC BY-NC code, they stay out of the Oshkosh deliverable.
+# NOT FOR THE OSHKOSH DELIVERABLE: loads Simple-BEV weights trained on nuScenes (CC BY-NC-SA 4.0 terms)
+"""Init from Simple-BEV's released camera-only nuScenes checkpoint (protocol v4, docs/experiments.md "Checkpoint rule", the same for every column).
 
-Every tensor of the same shape is loaded; bev_compressor's camera input channels (the first 128 * Y of its input, same Y = 8 as theirs) come
-from it, its radar channel keeps PyTorch's init (theirs had 16 * Y metaradar channels).
+Loaded: every tensor of the image encoder and of the BEV decoder and its heads, and the three loss weights, from the camera-only release
+(`rgb12_model-000025000.pth`, sha256 below; trained on nuScenes). Re-initialised: the radar branch (none exists in the camera-only release) and `bev_compressor`,
+the one layer whose input channels differ between columns. READING of the protocol line "load the camera encoder, re-initialise the radar and LiDAR branches and the
+compressor": the decoder only reads the compressor's 128-channel output, so its shapes never differ and it is loaded (every column alike). A run that uses this is
+nc_derived: nuScenes' terms are non-commercial, so, as rule 11 does for CC BY-NC code, it stays out of the Oshkosh deliverable.
 """
 from pathlib import Path
 
 import torch
 
-from sbev.model import Y, SimpleBEVOcc
+from sbev.model import SimpleBEVOcc
 
-CHECKPOINT_SHA256 = "a08475daf65f50e8df84a69a8372c626191bba4437133413b069f5aed4f03bad"   # 8x5_5e-4_rad25_18:55:34/model-000025000.pth
+CHECKPOINT = "checkpoints/simple_bev/rgb12_model-000025000.pth"      # under $IQ1M_DATA
+CHECKPOINT_SHA256 = "ccaaf31b7590b73c55d67de0e70c1b99f705bedc2f773cb7124fd0344892749e"   # 8x5_5e-4_rgb12_22:43:46/model-000025000.pth
+REINIT_PREFIX = ("bev_compressor",)
 
 
-def load_released(model: SimpleBEVOcc, ckpt: Path) -> dict:
+def load_checkpoint(model: SimpleBEVOcc, ckpt: Path) -> dict:
     from scoreboard.store import sha256_file
     if sha256_file(ckpt) != CHECKPOINT_SHA256:
-        raise SystemExit(f"{ckpt}: not the released rad25 checkpoint")
+        raise SystemExit(f"{ckpt}: not the released camera-only checkpoint")
     sd = torch.load(ckpt, map_location="cpu", weights_only=True)["model_state_dict"]
     own = model.net.state_dict()
-    loaded, partial, skipped = [], [], []
+    loaded, reinit = [], []
     for k, v in own.items():
-        if k not in sd:
-            skipped.append(k)
-        elif sd[k].shape == v.shape:
+        if k.startswith(REINIT_PREFIX) or k not in sd or sd[k].shape != v.shape:
+            reinit.append(k)
+        else:
             own[k] = sd[k]
             loaded.append(k)
-        elif k == "bev_compressor.0.weight":
-            n = 128 * Y
-            assert v.shape[1] == n + 1 and sd[k].shape[1] == n + 16 * Y, (v.shape, sd[k].shape)
-            w = v.clone()
-            w[:, :n] = sd[k][:, :n]
-            own[k] = w
-            partial.append(k)
-        else:
-            skipped.append(k)
     model.net.load_state_dict(own)
-    return {"checkpoint": str(ckpt), "sha256": CHECKPOINT_SHA256, "loaded": len(loaded), "partial": partial, "skipped": skipped, "unused": sorted(set(sd) - set(own))}
+    unused = sorted(set(sd) - set(own))
+    assert not unused and all(k.startswith(REINIT_PREFIX) for k in reinit), (unused, reinit)
+    return {"checkpoint": str(ckpt), "sha256": CHECKPOINT_SHA256, "loaded_tensors": len(loaded), "reinitialised": reinit}

@@ -16,11 +16,11 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from sbev import model as M  # noqa: E402
-from sbev.common import degrade_arg, sb_root, variants  # noqa: E402
+from sbev.common import COLUMNS, ROWS21, code_hashes, degrade_arg, sb_root_v4  # noqa: E402
 
 DATA = Path(os.environ.get("IQ1M_DATA", REPO.parent / "data_s4"))
 HAS_DATA = (DATA / "cache/lidar_bev/clean/outdoor/fifth/ts.npy").exists()
-CFAR_PY = REPO.parent / "envs/cfar/bin/python"
+CKPT = DATA / "checkpoints/simple_bev/rgb12_model-000025000.pth"
 
 
 class Geometry(unittest.TestCase):
@@ -62,20 +62,8 @@ class Geometry(unittest.TestCase):
 
 
 class Radar(unittest.TestCase):
-    def test_one_cfar_cell_is_one_point(self):
-        r = M.RadarToCart("points")
-        polar = torch.zeros(1, M.N_AZ, M.N_RNG)
-        ia, ir = 400, 100                          # left of centre, 8.8 m
-        polar[0, ia, ir] = 1
-        out = r(polar)[0, 0]
-        self.assertEqual(int(out.sum()), 1)
-        iz, ix = map(int, torch.nonzero(out)[0])
-        a, rr = np.radians(M.AZ_DEG[ia]), (ir + 0.5) * M.RES
-        self.assertEqual(ix, int(np.floor((rr * np.sin(a) - M.XB[0]) / 0.1)))
-        self.assertEqual(iz, int(np.floor((rr * np.cos(a) - M.ZB[0]) / 0.1)))
-
     def test_grt_prob_resampling_keeps_a_smooth_field(self):
-        r = M.RadarToCart("prob")
+        r = M.RadarToCart()
         az = np.radians(M.AZ_DEG)[:, None]
         rng = ((np.arange(M.N_RNG) + 0.5) * M.RES)[None]
         field = (0.5 + 0.02 * rng * np.cos(az)) * np.ones_like(az * rng)          # 0.5 + 0.02 z, smooth
@@ -120,37 +108,57 @@ class Flips(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
-    def test_variants(self):
-        self.assertEqual(variants("night_s3"), ("night_s3", "clean"))
-        self.assertEqual(variants("mud_s2"), ("mud_s2", "mud_s2"))
-        self.assertEqual(variants("clean"), ("clean", "clean"))
+    def test_rows_and_specs(self):
+        from sbev.data import row_spec, shard_key
+        self.assertEqual(len(ROWS21), 21)
+        self.assertEqual(row_spec("night_s3"), {"camera": "night_s3", "radar": "clean", "keep_cam": 1.0, "keep_rad": 1.0})     # night radar = clean by construction
+        self.assertEqual(row_spec("mud_s2")["radar"], "mud_s2")
+        self.assertEqual(row_spec("camera_absent")["keep_cam"], 0.0)
+        self.assertEqual(row_spec("radar_absent")["keep_rad"], 0.0)
+        keys = {r: shard_key(row_spec(r), "grt") for r in ROWS21}
+        self.assertEqual(len(set(keys.values())), 21)                                         # 21 distinct inputs
+        self.assertEqual(len({shard_key(row_spec(r), "none") for r in ROWS21}), 21)           # camera only: still 21 images
+        self.assertEqual(len({shard_key(row_spec(r), "radar") for r in ROWS21}), 17)          # radar only: night rows share the clean radar
+        self.assertEqual(shard_key(row_spec("radar_absent"), "none"), shard_key(row_spec("clean"), "none"))
         self.assertEqual(degrade_arg("smoke_s4"), "smoke:4")
         self.assertIsNone(degrade_arg("clean"))
 
-    def test_pilot_root_refuses_the_formal_stores(self):
+    def test_v4_root_refuses_the_v3_stores(self):
         from iq1m_paths import DATA as D
-        for formal in ("scoreboard", "scoreboard_v31"):
-            os.environ["SBEV_ROOT"] = str(D / formal)
+        for formal in ("scoreboard", "scoreboard_v31", "scoreboard_v31_sbev"):
+            os.environ["V4_ROOT"] = str(D / formal)
             try:
                 with self.assertRaises(SystemExit):
-                    sb_root()
+                    sb_root_v4()
             finally:
-                del os.environ["SBEV_ROOT"]
+                del os.environ["V4_ROOT"]
 
-    def test_tiers_equal_the_v31_report(self):
-        from sbev.report import TIERS
-        src = (REPO / "scoreboard/v31_report.py").read_text()
-        import ast
-        tree = ast.parse(src)
-        node = next(n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TIERS")
-        ns = {}
-        exec(compile(ast.Module([node], []), "tiers", "exec"), ns)
-        self.assertEqual(ns["TIERS"], TIERS)
+    def test_the_21_rows_are_the_scoreboard_rows_with_the_right_inputs(self):
+        from scoreboard.defs import SCEN
+        for r in ROWS21:
+            self.assertIn(r, SCEN)
+            cond = r.rsplit("_s", 1)[0]
+            self.assertEqual(SCEN[r]["radar"], "clean" if cond in ("clean", "night") else r)
+            self.assertEqual(SCEN[r]["camera"], "tc_" + r)
 
-    def test_logit_files_are_hashed(self):
-        from sbev.plan import LOGIT_FILES
-        own = {p.stem for p in (REPO / "sbev").glob("*.py")} - {"__init__", "plan", "report"}
-        self.assertEqual(set(LOGIT_FILES), own)
+    def test_code_hashes_cover_the_adapter_and_vendored_code(self):
+        h = code_hashes()
+        for f in ("sbev/model.py", "sbev/data.py", "sbev/train.py", "bev/cfar_sweeps.py", "bev/cfar_to_bev.py", "third_party/simple_bev/nets/segnet.py", "augment/radar_degrade.py"):
+            self.assertIn(f, h)
+
+    def test_columns(self):
+        self.assertEqual({c: k for c, (_, k) in COLUMNS.items()}, {"sbev_c": "none", "sbev_cfar": "cfar", "sbev_grt": "grt", "sbev_grt_md": "grt", "rgrt": "grt"})
+
+    def test_official_loss_matches_simple_bevs_simpleloss(self):
+        """sbev.train.official_ce = 10 * SimpleLoss(2.13) / exp(w) + w / 2 with all cells valid (train_nuscenes.py)."""
+        sys.path.insert(0, str(REPO / "third_party/simple_bev"))
+        import importlib.util
+        from sbev.train import official_ce
+        torch.manual_seed(0)
+        lg, gt, w = torch.randn(3, 20, 30), torch.rand(3, 20, 30) > 0.8, torch.tensor(-0.5)
+        ref = torch.nn.BCEWithLogitsLoss(pos_weight=torch.tensor([2.13]), reduction="none")(lg, gt.float()).mean()
+        self.assertAlmostEqual(float(official_ce(lg, gt, w)), float(10 * ref / torch.exp(w) + 0.5 * w), places=6)
+        del importlib
 
 
 @unittest.skipUnless(torch.cuda.is_available(), "needs a GPU")
@@ -178,49 +186,62 @@ class OnGpu(unittest.TestCase):
         self.assertAlmostEqual(float(r[:, :, :, :, -16:].min()), -0.5, places=5)
         self.assertEqual(tuple(a.shape), (2, len(M.FOV_COLS), M.N_RNG))
 
+    def test_absent_modalities(self):
+        """A camera marked absent gives zero lifted features; a radar marked absent gives an empty radar input; both per sample."""
+        m = M.SimpleBEVOcc("cfar").cuda().eval()
+        feats = {}
+        orig = m.vox.unproject_image_to_mem
+
+        def spy(rgb, *a, **k):
+            feats["f"] = orig(rgb, *a, **k)
+            return feats["f"]
+        m.vox.unproject_image_to_mem = spy
+        radar_in = {}
+        orig_net = m.net.forward
+
+        def spy_net(rgb, p, c, v, rad):
+            radar_in["r"] = rad
+            return orig_net(rgb, p, c, v, rad)
+        m.net.forward = spy_net
+        img = torch.randint(0, 256, (2, 3, *M.IMG), dtype=torch.uint8, device="cuda")
+        radar = (torch.rand(2, 4, M.Z, M.X, device="cuda") > 0.99).float()
+        with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
+            m(img, radar, None, torch.tensor([1.0, 0.0], device="cuda"), torch.tensor([0.0, 1.0], device="cuda"))
+        self.assertGreater(float(feats["f"][0].abs().sum()), 0)
+        self.assertEqual(float(feats["f"][1].abs().sum()), 0.0)
+        self.assertEqual(float(radar_in["r"][0].abs().sum()), 0.0)
+        self.assertGreater(float(radar_in["r"][1].abs().sum()), 0)
+        self.assertEqual(radar_in["r"].shape[1], 16)                                  # the official metaradar layout, 4 channels filled
+        self.assertEqual(float(radar_in["r"][1, 4:].abs().sum()), 0.0)
+
+    @unittest.skipUnless(CKPT.exists(), "needs the released checkpoint")
+    def test_checkpoint_rule_is_the_same_for_every_column(self):
+        """Every column loads the same encoder and decoder tensors and re-initialises only the compressor."""
+        from sbev.released_init import load_checkpoint
+        infos = {k: load_checkpoint(M.SimpleBEVOcc(k), CKPT) for k in ("none", "grt", "cfar")}
+        self.assertEqual({tuple(i["reinitialised"]) for i in infos.values()}, {("bev_compressor.0.weight",)})
+        self.assertEqual({i["loaded_tensors"] for i in infos.values()}, {676})
+        m = M.SimpleBEVOcc("grt")
+        sd = torch.load(CKPT, map_location="cpu", weights_only=True)["model_state_dict"]
+        load_checkpoint(m, CKPT)
+        for k in ("encoder.depth_layer.weight", "decoder.segmentation_head.3.weight", "ce_weight"):
+            torch.testing.assert_close(m.net.state_dict()[k].cpu(), sd[k])
+        self.assertFalse(torch.equal(m.net.state_dict()["bev_compressor.0.weight"].cpu()[:, :1024], sd["bev_compressor.0.weight"]))   # re-initialised
+
 
 @unittest.skipUnless(HAS_DATA, "needs the data root")
 class OnData(unittest.TestCase):
-    def test_precomputed_image_equals_the_on_the_fly_one(self):
-        """A degraded validation frame written by sbev.frames equals camnet's CamBevSet made on the fly (the test path). Night and mud only:
-        rain, snow and smoke use bev/camera_to_bev.Projector.ground_height, whose RANSAC draws from one generator per instance, so their
-        images depend on how many frames that instance processed before (finding in docs/simple-bev-pilot-results.md)."""
-        from camnet.data import CamBevSet, TraceFrames
-        from sbev.data import RowStore, _cambev_row
-        t = "outdoor/shadyside.central"
-        for cam, deg in (("night_s2", "night:2"), ("mud_s3", "mud:3")):
-            d = sb_root() / "cache/frames" / cam / t
-            if not (d / "rows.npy").exists():
-                self.skipTest("frames not precomputed yet")
-            st, row = RowStore(d, "rgb"), int(np.load(d / "rows.npy")[5])
-            x, _ = _cambev_row(CamBevSet({t: TraceFrames(t, need_gt=False)}, [], degrade=deg), t, row)
-            np.testing.assert_array_equal(x.permute(1, 2, 0).numpy(), st[row])
-
-    def test_image_mix_columns_follow_the_bev_sector(self):
-        from augment.lidar_corrupt import sector_mask
-        from sbev.data import image_mix_columns
-        lts = np.load(DATA / "cache/lidar_bev/clean/outdoor/fifth/lidar_ts.npy", mmap_mode="r")
-        cols = image_mix_columns("outdoor/fifth", 4000, 60.0)
-        bev = sector_mask(float(lts[4000]), 60.0)
-        az = np.linspace(*M.FOV_DEG, M.IMG[1])
-        self.assertTrue(cols.any())
-        centre = np.mean(np.linspace(-90, 90, 1024)[bev])
-        self.assertTrue((np.abs(az[cols] - centre) <= 30.3).all())
-
-    @unittest.skipUnless(CFAR_PY.exists(), "needs envs/cfar")
-    def test_cfar_rows_equal_the_v31_rcfar_cache(self):
-        """sbev/cfar_rows.py imports bev/cfar_to_bev.py's detector: on shared rows it equals protocol v3.1's cache/rcfar bit for bit."""
-        ref = DATA / "scoreboard_v31/cache/rcfar"
-        if not (ref / "rain_s2/outdoor/fifth/occ.npy").exists():
-            self.skipTest("no v3.1 rcfar cache")
-        with tempfile.TemporaryDirectory() as tmp:
-            for v in ("clean", "rain_s2"):
-                subprocess.run([str(CFAR_PY), "-m", "sbev.cfar_rows", "--only", v, "outdoor/fifth", "--rows", "0", "4", "4000", "--jobs", "1", "--out", tmp],
-                               cwd=REPO, check=True, capture_output=True, env=os.environ | {"IQ1M_DATA": str(DATA)})
-                a = np.load(Path(tmp) / v / "outdoor/fifth/occ.npy")
-                b = np.load(ref / v / "outdoor/fifth/occ.npy", mmap_mode="r")
-                for i, r in enumerate((0, 4, 4000)):
-                    np.testing.assert_array_equal(a[i], b[r // 4])
+    def test_prob_levels_are_monotone_pseudo_logits_of_the_stored_level(self):
+        from sbev.forward import prob_levels
+        k = np.arange(256, dtype=np.uint8)[None, :, None] * np.ones((1, 1, 4), np.uint8)
+        full = np.zeros((1, M.N_AZ, 4), np.uint8)
+        full[:, :256] = k
+        lv = prob_levels(full, np.arange(256))[0, :, 0].astype(int)
+        self.assertTrue((np.diff(lv) >= 0).all())
+        from scoreboard.defs import threshold_level
+        # a threshold of -4.5 (level 55) keeps k >= 3, GRT's own operating point of 3/255
+        keep = lv >= threshold_level(-4.5)
+        self.assertEqual(int(np.argmax(keep)), 3)
 
 
 if __name__ == "__main__":
