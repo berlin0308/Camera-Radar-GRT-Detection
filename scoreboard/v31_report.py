@@ -346,8 +346,13 @@ def row_table(long: list, op: str, main: list, rows=None, seed=0) -> list:
     return out
 
 
+GATE_ADOPTED = "`ADOPTED at cd_min, Po-Lin 2026-11-07`"
+GATE_NOT_HERE = "`not adopted at this operating point: the gate is adopted at cd_min only (2026-11-07)`"
+
+
 def gate_counts(long: list, op: str) -> list:
-    out = [f"\n## Gate states at {op} (`PROPOSED: not adopted, Po-Lin decides`)\n", "| column | pass | below | unresolved | reference |", "|---|---|---|---|---|"]
+    label = GATE_ADOPTED if op == "cdmin" else GATE_NOT_HERE
+    out = [f"\n## Gate states at {op} ({label})\n", "| column | pass | below | unresolved | reference |", "|---|---|---|---|---|"]
     for c in sorted({(r["method"], r["mode"]) for r in long if r["op"] == op and r["method"] != "grt"}, key=str):
         v = [r["gate"] for r in long if (r["method"], r["mode"]) == c and r["op"] == op]
         out.append(f"| {COLUMNS.get(c, c[0] + ' ' + str(c[1]))} | " + " | ".join(str(v.count(x)) for x in ("pass", "below", "unresolved", "reference")) + " |")
@@ -494,7 +499,7 @@ def main() -> None:
     for name, obj in (("old_vs_new", on), ("ablation", ab), ("radar_value", rv), ("selection_gap", gaps), ("seed_gap", sg)):
         json.dump(obj, open(ROOT / f"reports/{name}.json", "w"), default=float, indent=0)
     main_cols = list(COLUMNS)
-    lines = ["# Protocol v3.1 tables (corrected split). Measurements only\n", "Development folds only. Gate: `PROPOSED: not adopted, Po-Lin decides`. Every column is scored on every "
+    lines = ["# Protocol v3.1 tables (corrected split). Measurements only\n", "Development folds only. Claim gate: adopted at `cd_min` (Po-Lin, 2026-11-07); its states at F-max and R1 are not adopted. Every column is scored on every "
              f"{st}th GT row of the same frames; seed 1 (every trained column) on every {seed1_stride()}th, a subset.\n", CAPTION + "\n"]
     lines += frame_section() + threshold_section(op)
     lines += headline(long, "cdmin", main_cols) + headline(long, "fmax", main_cols) + headline(long, "r1", main_cols)

@@ -1,6 +1,6 @@
 # Baselines on the corrected split (protocol v3.1): results
 
-Measurements only. Package `eng/baselines-clean-split`, Po-Lin's decision of 2026-11-05 (design `docs/designs/baselines-clean-split.md`, protocol revision in `docs/experiments.md`). Development folds fifth, shadyside.central, ptbreeze; no final-fold trace is read. Claim gate: `PROPOSED: not adopted, Po-Lin decides`. This file changes no claim or conclusion text.
+Measurements only. Package `eng/baselines-clean-split`, Po-Lin's decision of 2026-11-05 (design `docs/designs/baselines-clean-split.md`, protocol revision in `docs/experiments.md`). Development folds fifth, shadyside.central, ptbreeze; no final-fold trace is read. Claim gate: adopted at `cd_min` (Po-Lin, 2026-11-07; gate logic unchanged); its states at F-max and R1 are not adopted (the label was `PROPOSED: not adopted` when this file was generated). This file changes no claim or conclusion text.
 
 Generated from `$IQ1M_DATA/scoreboard_v31/reports/v31_report.md` (2026-11-06 23:04, `offline all`, seeds 0 and 1). The full report there also has the operating points, every row, old-vs-new marked cells, the ablation of every method, the selection gap, ECDFs (`ecdf_<fold>.png`) and `long.csv`.
 
@@ -239,7 +239,7 @@ Seed 0 on every 4th GT row of test (headlines). Seed 1 on every 16th GT row, a s
 | U-Net (R+C+L) | 0.035 / 0.035; 0.994 / 0.994 ref | 0.796 / 2.426; 0.784 / 0.272 | 0.999 / 3.177; 0.726 / 0.160 | 1.318 / 1.962; 0.592 / 0.355 |
 
 
-## Gate states at cdmin (`PROPOSED: not adopted, Po-Lin decides`)
+## Gate states at cdmin (`ADOPTED at cd_min, Po-Lin 2026-11-07`)
 
 | column | pass | below | unresolved | reference |
 |---|---|---|---|---|
@@ -267,7 +267,7 @@ Seed 0 on every 4th GT row of test (headlines). Seed 1 on every 16th GT row, a s
 | unet R | 167 | 16 | 3 | 0 |
 
 
-## Gate states at fmax (`PROPOSED: not adopted, Po-Lin decides`)
+## Gate states at fmax (`not adopted at this operating point: the gate is adopted at cd_min only (2026-11-07)`)
 
 | column | pass | below | unresolved | reference |
 |---|---|---|---|---|
@@ -295,7 +295,7 @@ Seed 0 on every 4th GT row of test (headlines). Seed 1 on every 16th GT row, a s
 | unet R | 164 | 19 | 3 | 0 |
 
 
-## Gate states at r1 (`PROPOSED: not adopted, Po-Lin decides`)
+## Gate states at r1 (`not adopted at this operating point: the gate is adopted at cd_min only (2026-11-07)`)
 
 | column | pass | below | unresolved | reference |
 |---|---|---|---|---|
