@@ -3,7 +3,8 @@
 # traces that have no clean VoxelNeXt run (central, ptbreeze back / out; fifth's formal cache covers every row). The Explore
 # cache for these traces is not used: its NMS failed ("Error!" from OpenPCDet's iou3d_nms on every call, half the boxes have a
 # same-class twin). Cause: OpenPCDet's CUDA ops are built for sm_86 (the A6000s, GPUs 0 / 1); on the Blackwell GPUs
-# (compute capability 12.0, GPUs 2 / 3) the NMS kernel never launches. So this driver uses only GPUs whose compute capability
+# (compute capability 12.0, GPUs 2 / 3) the NMS kernel never launches. VXN_ROWS_FILE (JSON {trace: [rows]}) and VXN_NAME select
+# other rows and cache name (decision (a): the validation rows, cache voxelnext_detv1_val). So this driver uses only GPUs whose compute capability
 # is PCDET_CC (default 8.6), and a run that prints "Error!" still fails. Args: [trace ...] (default: the three traces).
 #   tmux new -d -s detv1_vxn "bash scripts/run_det_v1_vxn.sh >> data_s4/logs/det_v1/vxn.log 2>&1"
 set -euo pipefail
@@ -23,10 +24,11 @@ TRACES=${*:-outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out}
 for t in $TRACES; do
     case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
     G=$(pcdet_gpu)
-    L=$IQ1M_DATA/logs/det_v1/vxn_${t//\//_}.log
+    L=$IQ1M_DATA/logs/det_v1/vxn_${VXN_NAME:-voxelnext_detv1}_${t//\//_}.log
     mkdir -p "$(dirname "$L")"
     say "vxn $t on GPU $G"
-    nice -n 10 $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace $t --rows-every 4 --gpu $G --name voxelnext_detv1 --out $IQ1M_DATA/cache/det </dev/null > "$L" 2>&1 || { tail -5 "$L"; exit 1; }
+    if [ -n "${VXN_ROWS_FILE:-}" ]; then SEL="--rows-file $VXN_ROWS_FILE"; else SEL="--rows-every 4"; fi
+    nice -n 10 $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace $t $SEL --gpu $G --name ${VXN_NAME:-voxelnext_detv1} --out $IQ1M_DATA/cache/det </dev/null > "$L" 2>&1 || { tail -5 "$L"; exit 1; }
     n=$(grep -c 'Error!' "$L" || true)
     if [ "$n" != 0 ]; then say "FAILED: $n NMS errors in $L"; exit 1; fi
     say "MILESTONE vxn $t done"

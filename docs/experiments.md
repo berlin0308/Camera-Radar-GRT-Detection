@@ -1244,3 +1244,9 @@ Po-Lin approved the design and decisions D1–D7 on 11/06 ("都照建議 go", vi
   - Against the legacy scorer, the VRU ranking keeps Kendall τ 0.33–0.90 and the vehicle ranking τ −0.24–0.62. Against A0: τ 0.33–0.90 (VRU) and 0.62–0.90 (vehicle).
   - Counting the queue items with Claude's label instead changes the VRU ranking little (τ ≥ 0.71).
   - The D7 pair check fails on every fold, seed and class (|ΔAP| 0.14–0.45), so no degraded row supports a claim with these heads.
+- **Decision (a) done (11/06): validation shard rows labelled.**
+  - 1,185 rows (fifth 407, central 462, ptbreeze.back 316); 9 shard rows without a teacher frame have no GT.
+  - Boxes: 2,046 OpenBox and 370 VoxelNeXt candidates, after VoxelNeXt ran on the 781 central and ptbreeze.back rows: 142 s on GPUs 1 and 0, 0 NMS errors, about 0.04 GPU-h. Phase A GPU total ≈ 0.76 GPU-h.
+  - Labelling: 2,333 items in 235 API requests, all succeeded; 3 skipped items answered on re-ask. Cost USD 7.45 including the re-ask; API total USD 30.38.
+  - Routing on these rows: accepted 1,548, unresolved 704, queue 81, geometry 83. Yihao's batches cover only test-row primary items, so the 81 go to Po-Lin's queue under the original rule.
+  - Item ids from before the append are unchanged (checked).
