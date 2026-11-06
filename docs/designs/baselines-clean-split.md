@@ -1,6 +1,6 @@
 # Baselines on the corrected split: design
 
-Status: Eng lane, package `eng/baselines-clean-split`, Po-Lin's decision of 2026-11-05. Budget for this package only: 100 GPU-hours, 300 GB of new disk. Nothing here changes a claim, and the claim gate stays `PROPOSED: not adopted`. Names: `raa_*` is CAPRA, `ralf` is GRLF. Reviewed by fresh-context `egm-design`, `egm-codebase-details` and `egm-implementation-readiness` before any new score; "Review" at the end says what changed.
+Status: Eng lane, package `eng/baselines-clean-split`, Po-Lin's decision of 2026-11-05. Budget for this package only: 100 GPU-hours, 300 GB of new disk. Nothing here changes a claim, and the claim gate stays `PROPOSED: not adopted` (as written; adopted at `cd_min` (Po-Lin, 2026-11-07; gate logic unchanged)). Names: `raa_*` is CAPRA, `ralf` is GRLF. Reviewed by fresh-context `egm-design`, `egm-codebase-details` and `egm-implementation-readiness` before any new score; "Review" at the end says what changed.
 
 ## Question
 
@@ -204,7 +204,7 @@ Same definitions as the store (`sb1`). Under profile v31:
 - **Logits:** `scoreboard/forward.py`, parameterised, not copied: `--stage raa|head --method M --split val|test --fold F`, seeds from `SCOREBOARD_SEEDS`. Weights from `runs/`. Modes by the methods table. GRLF gate maps off (`last_w4` exists only on the gated head). GRT shards never written. Test: every 4th GT row, `plan.json`'s stride. Validation: all frames, views `assigned` and `clean`.
 - **Curves, records:** `scoreboard/offline.py`'s tasks, called by `scoreboard/v31.py`. Curves on validation, every 8th GT row on test. Not run: swap, attribution, fine curves, gates, sheets; not asked for here.
 - **Operating points:** `scoreboard.v31 opoints` writes `opoints.json`. It refuses to run if a validation shard expected for a column is missing; on rerun, a value already written must not change, or it raises; a hash line goes in `reports/opoints_history.jsonl`. Test records and test curves are made only after that: the `records` stage needs the column in `opoints.json`.
-- **Skill and gate:** `scoreboard.gate.skill_arrays` and `state`, with `fixed_cd`, `fixed_f` from the old store, whose maps already exclude final traces and are carried over unchanged. `PROPOSED: not adopted`.
+- **Skill and gate:** `scoreboard.gate.skill_arrays` and `state`, with `fixed_cd`, `fixed_f` from the old store, whose maps already exclude final traces and are carried over unchanged. `PROPOSED: not adopted` as written; adopted at `cd_min` (Po-Lin, 2026-11-07; gate logic unchanged).
 - **CI:** paired block bootstrap, 10 s blocks, 2,000 resamples, as item 7.
 
 ## Gates before any new score

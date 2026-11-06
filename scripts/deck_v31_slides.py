@@ -27,7 +27,7 @@ SHORT = {"Our port of entropy-steered fusion (R+C+L)": "entropy port (R+C+L)", "
 
 
 def foot(d: dict) -> str:
-    return f"Protocol v3.1 · scoreboard_v31 (eng/baselines-clean-split @ {d['commit']}) · seed 0 · dev folds · gate PROPOSED · exploratory"
+    return f"Protocol v3.1 · scoreboard_v31 (eng/baselines-clean-split @ {d['commit']}) · seed 0 · dev folds · gate adopted at cd_min (11/07) · exploratory"
 
 
 def rowname(r: str) -> str:
@@ -108,7 +108,7 @@ def intro(d: dict) -> str:
     moved = ("同一批幀、R1、舊 split → 新 split，Chamfer 的中位數變化（CAPRA / GRLF，R+C，m）：" + "；".join(move) + "。"
              "slide 176–204 用的是舊 split 的數字。")
     missing = ("Seed 1：CAPRA 跑完，GRLF 停在 central 一半（碰到 285 GB 磁碟停止線），所以這幾頁只有 seed 0。Final fold 沒有打開。"
-               "Gate 是 PROPOSED（Po-Lin 還沒決定）。Hahner smoke 列（rule 11）不在這幾頁。")
+               "Gate 在 cd_min 已採用（Po-Lin 11/07），F-max 和 R1 的 gate 狀態未採用。Hahner smoke 列（rule 11）不在這幾頁。")
     body = (head("v3.1 · corrected split · 11/06", "新結果（v3.1）：Chamfer 和 F 都看，三個 dev fold")
             + '<div style="display:flex;gap:20px">' + card("改了什麼", what) + card("怎麼讀", read) + "</div>"
             + '<div style="display:flex;gap:20px">' + card("舊數字動了多少", moved) + card("還沒有的", missing, tone="dark") + "</div>")

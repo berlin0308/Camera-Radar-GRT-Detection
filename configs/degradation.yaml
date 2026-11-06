@@ -34,14 +34,23 @@ radar:
     alpha: 0.7125           # [same] mean of 0.7177 and 0.7073
     eta_a: 1.6e-4           # eta = pi^5 |K|^2 Z / lambda^4 with Z = 130 R^0.65 mm^6/m^3
     eta_b: 0.65             # [Bertoldo et al. 2018, Mie at 77 GHz]; |K|^2 = 0.93 ASSUMED
-    # water film on the radome, two-way. [Arage et al. 2006]: films of 0.06-0.23 mm cut the detection
-    # range to 56-22% of dry (10-26 dB two-way), but a film that thick needs standing water; automotive
-    # radomes shed rain. Calibrated (ASSUMED) so that the total two-way loss at 150 mm/h is ~10 dB, the
-    # ~45% detection-range loss reported for 77 GHz radar in 150 mm/h rain [Zang et al. 2019]. Ablation
-    # on fifth (docs/experiments.md 9/30): 26 dB alone makes GRT output nothing (5.29 m), clutter alone
-    # gives 2.98 m at 150 mm/h, path attenuation alone 1.05 m.
+    # ASSUMED (calibrated, no source for the rate -> film mapping): water film on the radome, two-way.
+    # This term, not the clutter, drives rain S2-S4: after the cover loss the clutter is nearly flat over
+    # S2-S4 (CNR +20.8 / +20.7 / +19.8 dB at 1 m; audit 2026-11-07), so report the sensitivity row
+    # rain S4 with cover 0 vs 8 dB. Equivalent uniform film: 0.5-8 dB two-way = 0.01-0.12 mm of water at
+    # about 30 dB/mm one way ([Arage 2006] eq. 4.13: ~33 dB/mm at 76.5 GHz; [Ehrnsperger et al. 2019]
+    # Table 1: 14.8 dB + 28.4 dB/mm (d - 0.4 mm) at 77 GHz). [Arage 2006]: films of 0.06-0.23 mm cut the
+    # detection range to 56-22% of dry (10-26 dB two-way), but a film that thick needs standing water;
+    # automotive radomes shed rain. Calibrated so that the total two-way loss at 150 mm/h is ~10 dB, the
+    # ~45% detection-range loss reported for 77 GHz radar in severe rain [Zang et al. 2019]; caveats: the
+    # open abstract gives no rain rate (150 mm/h is not verifiable), and its 45% already includes
+    # backscatter, so adding clutter on top can count backscatter twice. Ablation on fifth
+    # (docs/experiments.md 9/30): 26 dB alone makes GRT output nothing (5.29 m), clutter alone gives
+    # 2.98 m at 150 mm/h, path attenuation alone 1.05 m.
     cover_two_way_db: [0.5, 2.0, 4.0, 8.0]
-    phase_error_deg: [0, 5, 10, 20]           # ASSUMED (uneven film)
+    # ASSUMED, no source: uneven film. Size check only: phase through water ~ 2 pi d (n' - 1) / lambda with
+    # n' ~ 3.3, about 21 deg per 0.1 mm of thickness variation.
+    phase_error_deg: [0, 5, 10, 20]
   snow:
     rate_mm_h: [1, 2.5, 5, 10]                # liquid-water equivalent
     k: 0.6                  # [Zhang et al. survey, arXiv 2112.08936]: about 6 dB/km at 10 mm/h
@@ -49,7 +58,8 @@ radar:
     eta_a: 3.1e-5           # ASSUMED: rain's relation scaled by |K|^2 ice / water = 0.18 / 0.93
     eta_b: 0.65
     cover_two_way_db: [0.0, 1.0, 3.0, 6.0]    # ASSUMED: dry snow / ice on the radome is negligible
-    phase_error_deg: [0, 5, 10, 20]           #   [Arage 2006, Ehrnsperger 2019]; levels 2-4 = slush
+                                              #   [Arage 2006, Ehrnsperger 2019]; levels 2-4 = slush
+    phase_error_deg: [0, 5, 10, 20]           # ASSUMED, no source (uneven slush; size as for rain)
   smoke:
     # [Sensors 21(2):439, 2021, 79 GHz in fire environments]: smoke 0.09 dB/m, "did not
     # significantly absorb". Used as the level-4 value (one way); lower levels scaled, ASSUMED.
@@ -57,10 +67,23 @@ radar:
     cover_two_way_db: [0, 0, 0, 0]
     phase_error_deg: [0, 0, 0, 0]
   mud:
-    # [Kang et al. 2025, 76 GHz, one way]: dry dust <= 3 dB; mud drying 10 min 1.4-2.9 dB, 5 min
-    # 4.3-5.6 dB, wet 11.3-16.5 dB; [Ehrnsperger et al. 2019]: 0.4 mm water 14.8 dB. Two-way = 2x.
-    cover_two_way_db: [6.0, 12.0, 30.0, 60.0]
-    phase_error_deg: [5, 15, 30, 60]          # ASSUMED (uneven layer)
+    # Protocol v3.2 (2026-11-07): the 77-78 GHz columns of [Kang et al. 2025, Sensors 25(7):2192] Table 1,
+    # since the I/Q-1M chirp spans 77.0-78.7 GHz (up to v3.1 the 76 GHz column was quoted). Table 1 is a
+    # one-way VNA transmission through a 4 mm polypropylene plate with a 2 mm mud layer (3 g Arizona dust
+    # + 1.5 mL water), 77 / 78 GHz: 10 min dried -1.2..+1.0 / -0.6..+1.1 dB, 5 min dried 1.6-6.7 /
+    # 2.8-5.3 dB, wet 11.1-16.1 / 8.9-13.3 dB. Two-way = 2x the one-way loss (TX out, RX back):
+    #   S1 =  2 dB: 10 min dried, 2 x ~1 dB (was 6 dB = 2 x the 76 GHz value)
+    #   S2 = 12 dB: 5 min dried, inside 2 x 1.6-6.7 dB (unchanged)
+    #   S3 = 30 dB: wet, inside 2 x 8.9-16.1 dB (unchanged). Convention caveat: Kang's own AWR1843BOOST
+    #        measurement through the plate (Table 2, already two-way) gives only 11.4-16.5 dB for wet mud;
+    #        doubling the one-way VNA (30 dB) is the harsher reading and decides whether mud S3 is
+    #        "radar dead" or "radar degraded".
+    #   S4 = 60 dB: EXTRAPOLATED: beyond any measurement (largest sourced ≈ 33 dB two-way)
+    # [Ehrnsperger et al. 2019]: 0.4 mm water 14.8 dB one way. No effect of S4 on R: >= 26 dB already
+    # blanks GRT (docs/experiments.md 9/30).
+    cover_two_way_db: [2.0, 12.0, 30.0, 60.0]
+    phase_error_deg: [5, 15, 30, 60]          # ASSUMED, no source (uneven layer; 2 mm of wet mud is many
+                                              #   radians of phase, so +-0.2 mm unevenness is tens of deg)
 
 lidar:
   sensor:              # Ouster OS0-128 (865 nm); the rain / snow / fog models below are for 905 nm
