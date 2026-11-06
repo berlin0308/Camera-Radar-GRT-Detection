@@ -180,6 +180,8 @@ def cmd_merge(a) -> None:
         for it in d["items"]:
             answers[it["id"]] = {**it, "batch": d["batch"]}
         files.append({"file": str(f), "batch": d["batch"], "answered": len(d["items"]), "exported": d.get("exported")})
+    if 1 not in {f["batch"] for f in files}:
+        sys.exit("batch 1's file is required: its gold gate decides whether any of the second rater's labels are used")
     g = gate(plan, answers)
     batch_of = {i: b["batch"] for b in plan["batches"] for i in b["ids"]}
     routing, pairs = {}, defaultdict(list)

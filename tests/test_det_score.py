@@ -113,6 +113,12 @@ class Matching(unittest.TestCase):
         self.assertGreater(S.region_margin(5.0, 0.0), 0)
         self.assertLess(S.region_margin(23.0, 0.0), 0)
 
+    def test_long_footprint_past_the_band_still_matches(self):
+        # an 11 m bus box centred just inside the far range edge; a detection on its outer end, 3 m past the edge
+        bus = car(21.0, 0.0, l=11.0, w=2.5)
+        r = S.match_frame([det("vehicle", 0.9, 25.0, 0.0)], [bus], "all")
+        self.assertEqual(r["vehicle"], [(0.9, True)])
+
     def test_gt_outside_region_not_counted(self):
         self.assertEqual(S.match_frame([], [ped(0.0, -6.0)], "near")["n"]["vru"], 0)   # az = 90 deg
 
@@ -158,6 +164,19 @@ class Thresholds(unittest.TestCase):
         test = self._series([[(0.9, False), (0.85, False), (0.81, False)]] + [[]] * 9)
         self.assertEqual(S.fppf_report(val, test)["status"], "not transferable")
         self.assertEqual(S.fppf_report(self._series([[(0.9, False)]]), val)["status"], "n/a")
+
+    def test_fppf_matches_a_plain_loop(self):
+        import random as R
+        rng = R.Random(5)
+        s = self._series([[(round(rng.random(), 2), rng.random() < 0.3) for _ in range(rng.randint(0, 6))] for _ in range(80)])
+        for target in (0.0, 0.05, 0.1, 0.5, 2.0):
+            best = None
+            for t in sorted(set(s.sc), reverse=True):
+                if s.fp_per_frame(t) <= target:
+                    best = t
+                else:
+                    break
+            self.assertEqual(S.threshold_at_fppf(s, target), best, target)
 
 
 class Bootstrap(unittest.TestCase):

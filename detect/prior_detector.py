@@ -53,15 +53,16 @@ def detections(c: np.ndarray, k: dict) -> list:
     xy = cell_xy()
     rad = S.radii()
     out = []
+    flat_xy = xy.reshape(-1, 2)
     for gi, g in enumerate(S.GROUPS):
-        order = np.argsort(-c[gi].ravel(), kind="stable")
+        cg = c[gi].ravel()
         kept = []
-        for j in order:
-            if c[gi].ravel()[j] <= 0 or len(kept) >= k[g]:
+        for j in np.argsort(-cg, kind="stable"):
+            if cg[j] <= 0 or len(kept) >= k[g]:
                 break
-            x, y = xy.reshape(-1, 2)[j]
+            x, y = flat_xy[j]
             if all(math.hypot(x - q[2], y - q[3]) >= rad[g] for q in kept):
-                kept.append((g, float(c[gi].ravel()[j]), float(x), float(y), 0.5, 0.5, 0.0))
+                kept.append((g, float(cg[j]), float(x), float(y), 0.5, 0.5, 0.0))
         out += kept
     return out
 

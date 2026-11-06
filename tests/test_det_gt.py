@@ -112,6 +112,15 @@ class Replies(unittest.TestCase):
         self.assertTrue(got["a1"]["rider"])
         self.assertEqual(bad, ["b2", "c3"])
 
+    def test_parse_string_rider_and_braces(self):
+        txt = '{"id": "a1", "label": "pedestrian", "confidence": "high", "rider": "false", "reason": "box {partly} on a person"}\n' \
+              '{"id": "b2", "label": "pedestrian", "confidence": "low", "rider": "true", "reason": "x"}'
+        got, bad = parse_text(txt, ["a1", "b2"])
+        self.assertEqual(bad, [])
+        self.assertFalse(got["a1"]["rider"])
+        self.assertTrue(got["b2"]["rider"])
+        self.assertIn("{partly}", got["a1"]["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

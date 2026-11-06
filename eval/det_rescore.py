@@ -15,6 +15,7 @@ import json
 import math
 import os
 import sys
+from collections import defaultdict
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -202,7 +203,21 @@ def interim_fold(args) -> dict:
     from detect.gt_candidates import label_rows_with_teacher
     from augment.lidar_corrupt import sector_mask
     traces = guard(FOLD_TRACES[fold])
-    T = {sc: {k: v for k, v in load_truth(version, sc).items() if k[0] in traces} for sc in SCORINGS}
+    from detect.gt_build import ROOT, dedup, state
+    recs = [b for b in json.load(open(ROOT / version / "boxes.json")) if b["trace"] in traces]
+    t_s0_all = load_truth(version, "S0")                    # verifies the label set once; every scoring is derived from the same records
+    T, occluded = {}, defaultdict(list)
+    for sc in SCORINGS:
+        per = {k: ([], []) for k in t_s0_all if k[0] in traces}
+        for b in recs:
+            for tr in state(b, b["final"], sc):
+                per[(b["trace"], b["row"])][0].append(tr)
+                per[(b["trace"], b["row"])][1].append(b)
+        T[sc] = {k: dedup(ts, rs) for k, (ts, rs) in per.items()}
+    near_lo, near_hi = S.CFG["buckets"]["near"]
+    for b in recs:                                          # occluded pedestrians, by record (not by matching truth coordinates)
+        if b["final"] == "pedestrian" and b["e"] < S.CFG["occluded_extent_m"] and near_lo <= b["range"] < near_hi:
+            occluded[(b["trace"], b["row"])].append(S.Truth("vru", b["x"], b["y"], b["l"], b["w"], b["yaw"]))
     rows = {t: [int(r) for r in label_rows_with_teacher(t)[0]] for t in traces}
     keys = [(t, r) for t in traces for r in rows[t]]
     blocks = frame_blocks(keys, traces)
@@ -239,9 +254,8 @@ def interim_fold(args) -> dict:
                                 v[f"{sc}/{bk}/{g}/ap"] = s2[g].value()
                                 v[f"{sc}/{bk}/{g}/n"] = float(s2[g].nt.sum())
                                 sers[(run, row, sc, bk, g)] = s2[g]
-                    T1 = T["S1"]                                    # occluded pedestrians counted: their recall at the head's threshold
-                    h, n = subset_recall(frames, T1, thr, lambda t, r, x: math.hypot(x.x, x.y) < 10.0 and
-                                         any(o.tag == "occluded" and o.x == x.x and o.y == x.y for o in T["S0"][(t, r)]))
+                    occ = {k: v_ for k, v_ in occluded.items()}       # occluded pedestrians as the only counted boxes: their recall
+                    h, n = subset_recall([f for f in frames if (f[0], f[1]) in occ], occ, thr, lambda t, r, x: True)
                     v["occluded_vru_near_recall"], v["occluded_vru_near_n"] = (h / n if n else None), n
                     if row == "lsector_s3":
                         def in_sector(t, r, x):
@@ -258,6 +272,27 @@ def interim_fold(args) -> dict:
                             v[f"swap/near/{g}/ap"] = s3[g].value()
                     out[row] = v
             res["runs"][run] = {"method": m, "seed": seed, "reference_rows": sorted(ORACLE_REF) if m in ("l", "raa_rcl", "ralf_rcl") else [], "rows": out}
+    # no-sensor prior (§4.6) and skill, S0
+    from detect import prior_detector as PD
+    t_all = t_s0_all
+    val = PD.val_rows(fold)
+    vk = [(t, r) for t in sorted(val) for r in sorted(val[t]) if (t, r) in t_all]
+    vb = frame_blocks(vk, sorted(val))
+    c = PD.counts(fold)
+    k = PD.select_k(c, vk, t_all, vb, max(vb.values()) + 1)
+    PD.save(fold, c, k)
+    pdet = PD.detections(c, k)
+    res["prior"] = {"k": k, "val_frames": len(vk)}
+    prior_ser = {}
+    for bk in ("near", "all"):
+        ps = series_of([(t, r, pdet) for t, r in keys], T["S0"], blocks, nb, bk)
+        for g in S.GROUPS:
+            res["prior"][f"{bk}/{g}/ap"] = ps[g].value()
+            prior_ser[(bk, g)] = ps[g]
+    res["skill"] = {}
+    for (run, row, sc, bk, g), s_ in sers.items():
+        if sc == "S0" and (bk, g) in prior_ser:
+            res["skill"][f"{run}|{row}|{bk}|{g}"] = S.skill(s_, prior_ser[(bk, g)], W)
     # paired dAP to R (same seed), every scoring, near bucket
     res["vs_r"] = {}
     for (run, row, sc, bk, g), s_ in sers.items():

@@ -141,8 +141,8 @@ def match_frame(dets: list, truths: list, bucket: str = "near", cfg: dict = CFG,
         for p in _order([d for d in dets if d[0] == g]):
             s, px, py = p[1], p[2], p[3]
             m = region_margin(px, py, cfg) if region else math.inf
-            if m < -rad[g]:
-                continue                                    # beyond the edge band: out of scope
+            if m < -rad[g] and not any(distance(g, px, py, t, cfg, centre_only) < rad[g] for _, t in counted):
+                continue                                    # beyond the edge band and near no GT box: out of scope
             best = None
             for i, t in counted:
                 if i in used:
@@ -159,7 +159,7 @@ def match_frame(dets: list, truths: list, bucket: str = "near", cfg: dict = CFG,
                     out[g].append((s, True))
                     out["matched"].add(i)
                 continue
-            near_used = [(distance(g, px, py, t, cfg, centre_only), i) for i, t in counted if i in used and distance(g, px, py, t, cfg, centre_only) < rad[g]]
+            near_used = [(d_, i) for d_, i in ((distance(g, px, py, t, cfg, centre_only), i) for i, t in counted if i in used) if d_ < rad[g]]
             grp = [i for _, i in sorted(near_used) if spare[i] > 0]
             if grp:
                 spare[grp[0]] -= 1
@@ -169,7 +169,7 @@ def match_frame(dets: list, truths: list, bucket: str = "near", cfg: dict = CFG,
             if near_used:
                 out["dup"][g] += 1
             else:
-                cand = sorted((distance(g, px, py, t, cfg, centre_only), i) for i, t in ign if icap[i] > 0 and distance(g, px, py, t, cfg, centre_only) < rad[g])
+                cand = sorted((d_, i) for d_, i in ((distance(g, px, py, t, cfg, centre_only), i) for i, t in ign if icap[i] > 0) if d_ < rad[g])
                 if cand:
                     icap[cand[0][1]] -= 1
                     out["absorbed"][g] += 1
@@ -240,14 +240,18 @@ class Series:
 
 
 def threshold_at_fppf(val: Series, target: float):
-    """§4.3: the lowest distinct validation score t with FP per frame (all frames, empty ones included) <= target; None if never."""
-    best = None
-    for t in np.unique(val.sc)[::-1]:            # descending: FP per frame only grows as t falls
-        if val.fp_per_frame(float(t)) <= target:
-            best = float(t)
-        else:
-            break
-    return best
+    """§4.3: the lowest distinct validation score t with FP per frame (all frames, empty ones included) <= target; None if never.
+    One pass: entries are sorted by score descending, so the FP count at threshold t is a prefix sum up to t's last entry."""
+    nf = float(val.nf.sum())
+    if not len(val.sc) or nf <= 0:
+        return None
+    fp = np.cumsum(~val.tp)
+    last = np.r_[val.sc[1:] != val.sc[:-1], True]          # the last entry of each distinct score
+    ok = (fp[last] / nf) <= target
+    if not ok[0]:
+        return None
+    stop = np.argmin(ok) if not ok.all() else len(ok)      # FP per frame only grows as t falls
+    return float(val.sc[last][stop - 1])
 
 
 def fppf_report(val: Series, test: Series, cfg: dict = CFG) -> dict:

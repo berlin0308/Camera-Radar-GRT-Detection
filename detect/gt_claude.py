@@ -81,20 +81,28 @@ def cmd_batches(a) -> None:
     print(k, "batches ->", CL / "batches")
 
 
-LINE = re.compile(r"\{[^{}]*\}")
+def _objects(text: str):
+    """Every top-level {...} object in the text, braces inside JSON strings allowed."""
+    dec = json.JSONDecoder()
+    i = text.find("{")
+    while i >= 0:
+        try:
+            d, end = dec.raw_decode(text, i)
+            yield d
+            i = text.find("{", end)
+        except json.JSONDecodeError:
+            i = text.find("{", i + 1)
 
 
 def parse_text(text: str, ids: list) -> tuple:
     """-> ({id: answer}, malformed ids). An answer needs a known id, a label in the set and a confidence in high / medium / low."""
     labels, conf = set(CFG["routing"]["labels"]), {"high", "medium", "low"}
     got = {}
-    for m in LINE.finditer(text):
-        try:
-            d = json.loads(m.group(0))
-        except json.JSONDecodeError:
+    for d in _objects(text):
+        if not isinstance(d, dict):
             continue
         if d.get("id") in ids and d.get("label") in labels and d.get("confidence") in conf:
-            got[d["id"]] = {"label": d["label"], "confidence": d["confidence"], "rider": bool(d.get("rider", False)), "reason": str(d.get("reason", ""))}
+            got[d["id"]] = {"label": d["label"], "confidence": d["confidence"], "rider": d.get("rider") is True or str(d.get("rider")).lower() == "true", "reason": str(d.get("reason", ""))}
     return got, [i for i in ids if i not in got]
 
 
