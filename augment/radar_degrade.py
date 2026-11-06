@@ -7,14 +7,26 @@ GRT's own signal processing and the GRT checkpoint see a physically degraded *me
      (ITU-R P.838-3 for rain; literature values for snow).
   2. Sensor-cover loss               a constant two-way loss in dB (water film / slush / mud on the
      radome), plus a random phase error per virtual channel for an uneven layer (persistent 10 s).
-  3. Volume clutter from particles   complex Gaussian, white over slow time and channels (drops
-     move faster than the +-1.8 m/s unambiguous velocity and fill the whole beam), with power
-     set by the radar equation relative to the thermal noise floor measured in the same frame:
+  3. Volume clutter from particles   complex Gaussian, white over slow time and channels (a
+     simplification: drops fill the whole beam, and their radial speed spread, about 1 m/s from wind,
+     turbulence and fall speed times sin(elevation), is a large part of the +-1.8 m/s span; real rain
+     clutter centres on the static scene's Doppler [Sezgin et al. 2023], which white clutter makes
+     optimistic for static occupancy), with power set by the radar equation relative to the thermal
+     noise floor measured in the same frame:
         CNR(r) = Pt Gt Gr lambda^2 eta V(r) / ((4 pi)^3 r^4 k T B F),
         V(r)   = (pi / (8 ln 2)) r^2 theta_az theta_el dr,      eta = eta_a R^eta_b  [m^2 / m^3]
-     so CNR falls as 1/r^2. Thermal noise power per range bin is estimated from the quietest
-     range bins of the frame (median over the 10% quietest bins of the mean |X|^2). Receiver
-     noise is not attenuated: after scaling the echoes, the noise floor is restored.
+     so CNR falls as 1/r^2. Receiver noise is not attenuated: after scaling the echoes, the noise
+     floor is restored.
+
+Thermal noise power per range bin (`thermal_noise_floor`, protocol v3.2, 2026-11-07): Doppler FFT
+over the chirps, then the 25th percentile of |Y|^2 / n_chirps over all Doppler bins, channels and
+range bins 100-230 (8.7-20 m), divided by -ln(0.75) (the 25th percentile of an exponential
+variable is -ln(0.75) times its mean). A static or slow scene fills only a few Doppler bins, so the
+lower quartile is noise. Up to v3.1 the floor was the median of the 10% quietest bins of the mean
+range profile mean(|X|^2); by Parseval that mean still holds the scene's energy spread over
+Doppler, so it sat 1.7-3.1 dB above the thermal floor on I/Q-1M and made all clutter and the
+restored noise that much too strong (a bug against this definition, not a tuning step; Notion
+"Radar degradation audit vs sources", 2026-11-07).
 
 Parameters and their sources live in configs/degradation.yaml (and docs/experiments.md).
 Darkness does not change a radar measurement, so `night` uses the clean radar cache *by
@@ -44,6 +56,31 @@ def clutter_to_noise(r: np.ndarray, eta: float, sys: dict, range_res: float) -> 
     p_c = pt * g * g * lam**2 * eta * vol / ((4 * np.pi) ** 3 * r**4)
     p_n = K_B * 290.0 * sys["range_bin_bw_hz"] * 10 ** (sys["nf_db"] / 10)
     return p_c / p_n
+
+
+NOISE_BINS = (100, 230)   # range bins (of 256) for the noise floor: 8.7-20 m, past the near-range
+                          # leakage and before the decimation-filter roll-off at 21-22.4 m
+NOISE_Q = 0.25            # percentile of |Y|^2 / n_chirps used, as a fraction
+
+
+def thermal_noise_floor(x: np.ndarray) -> float:
+    """Mean thermal noise power per range bin and chirp, E|X|^2, from range spectra x [..., chirps, tx, rx, n].
+
+    Range bins NOISE_BINS are scaled with n (n = 256 in I/Q-1M). Deterministic: no random numbers.
+    """
+    n = x.shape[-1]
+    lo, hi = NOISE_BINS[0] * n // 256, NOISE_BINS[1] * n // 256
+    y = np.fft.fft(x[..., lo:hi], axis=-4)  # Doppler: unnormalised, so noise power grows by n_chirps
+    py = np.abs(y) ** 2 / x.shape[-4]
+    return float(np.quantile(py, NOISE_Q) / -np.log(1 - NOISE_Q))
+
+
+def mean_profile_floor(x: np.ndarray) -> float:
+    """The v3.1 estimator (median of the 10% quietest bins of the mean range profile); biased high by
+    the scene energy. Kept only to measure that bias (tests, docs/experiments.md v3.2)."""
+    n = x.shape[-1]
+    p = np.mean(np.abs(x) ** 2, axis=tuple(range(x.ndim - 1)))
+    return float(np.median(np.sort(p)[: max(4, n // 10)]))
 
 
 class RadarDegradation:
@@ -77,17 +114,14 @@ class RadarDegradation:
         n = iq.shape[-1]
         x = np.fft.fft(iq.astype(np.complex64), axis=-1)  # range bin k <-> k * range_res
         r = np.maximum(np.arange(n) * range_res, range_res)
-        # thermal noise power per bin, from the quietest range bins of this frame
-        p = np.mean(np.abs(x) ** 2, axis=tuple(range(x.ndim - 1)))
-        quiet = np.sort(p)[: max(4, n // 10)]
-        p_noise = float(np.median(quiet))
+        p_noise = thermal_noise_floor(x)  # thermal noise power per bin, from this frame's range-Doppler map
         loss_db = 2 * self.gamma_db_km * r / 1000.0 + self.cover_db
         a = 10 ** (-loss_db / 20)
         x = x * a.astype(np.float32)
         # The receiver's own noise is not attenuated by the path or the cover: put back what the
         # scaling removed, so the noise floor stays where it was and only the echoes get weaker.
         var = p_noise * (1 - a**2)
-        if self.eta > 0:  # volume clutter, seen through the cover (one way back)
+        if self.eta > 0:  # volume clutter inside the cover: the full two-way cover loss (TX out and RX back)
             var = var + p_noise * clutter_to_noise(r, self.eta, self.sys, range_res) * 10 ** (
                 -self.cover_db / 10)
         rng = np.random.default_rng((int(timestamp * 1000) % (2**31), self.level))
