@@ -1249,3 +1249,14 @@ Mud S3 at F-max: RAA (R+C) unresolved on fifth, pass on seed 0 and unresolved on
 
 Design, method recipes, gates, stage graph and stop rules: `docs/designs/baselines-clean-split.md`. Everything is written under `data_s4/scoreboard_v31/`. The claim gate stays `PROPOSED: not adopted`. No claim or conclusion text changes.
 
+
+## 2026-11-06 — Protocol v3.1 results: baselines on the corrected split (measurements only)
+
+Every method and baseline of rows 1-9 on development folds fifth, shadyside.central, ptbreeze, trained and scored on the corrected split; seed 0 on every 4th GT row of test, seed 1 on every 16th (a subset) for every trained column. Full tables: `docs/baselines-clean-split-results.md`; store `data_s4/scoreboard_v31/` (`reports/v31_report.md`, `long.csv`, ECDFs). Claim gate stays `PROPOSED: not adopted`; no claim or conclusion text changes.
+
+- Cost: 45.4 GPU-h by the driver's ledger (of 100), 335 GB (of 400). Check: `v31_check --scope all --seeds 0 1` 3784 / 3784 shards, 13130 records, 0 problems. Gates (tag `c`) pass.
+- Headline at `cd_min`, seed 0, clean-row Chamfer (m), fifth / central / ptbreeze: CAPRA (R+C) 0.470 / 0.342 / 0.715; GRLF (R+C) 0.457 / 0.294 / 0.697; U-Net (R+C) 0.539 / 0.288 / 0.720; our port of entropy-steered fusion (R+C) 0.501 / 0.306 / 0.720; our port of RAF-style reliability (R+C) 0.489 / 0.318 / 0.725; R (GRT) 0.770 / 0.503 / 0.763. Seen S2-S3 tier mean: CAPRA (R+C) 0.630 / 0.448 / 1.025; GRLF (R+C) 0.683 / 0.427 / 1.188. Every tier and column, F at F-max and R1 in the results file.
+- Seed gap (s1 − s0 at `cd_min`, pooled): mean abs Δ 0.021 (CAPRA R+C) to 0.091 m (U-Net, R mode).
+- Old split against corrected split (new − old, same seed and frames): CAPRA (R+C) +0.015 m (seed 0) / +0.005 (seed 1); CAPRA (R+C+L) +0.037 / +0.004; GRLF (R+C) −0.012 / +0.049; GRLF (R+C+L) +0.013 / +0.019. Old seed gap on the same cells 0.010-0.060 m.
+- The seed-1 stride and the restored seed-1 columns were decided after seed 0's scores were seen (item 7 amendments above).
+- Known: the sampler puts 0.495 / 0.493 / 0.485 of its mass on traces that also give validation frames (all item-3 methods); train and validation rows are disjoint (0 shared rows).
