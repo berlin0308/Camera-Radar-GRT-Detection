@@ -46,6 +46,7 @@ One **main** session orchestrates; work runs in separate sessions, one lane each
 | **Eng** | Engineering changes | `eng/*` in its own worktree | PR to `master` |
 | **Research** | Learning, research, next steps; reads the code and Notion | None; does not change the repo | Notion child page |
 | **Explore** | Small exploratory development | `explore/*` in its own worktree | Conclusion + branch; no PR by default. To adopt it, main dispatches it to Eng |
+| **Outreach** | Teammate task packages, the stakeholder log with Matt and Oshkosh, sync planning and asks | None; does not change the repo | Notion child pages and draft messages; Po-Lin sends everything himself |
 
 - **Main** does not edit code. It dispatches, verifies, asks Po-Lin for approval and syncs Notion. Main runs in `/home/nas/Personal/Andy`, which is not a git repo.
 - **Worktrees:** the app refuses to create worktrees under `/home/nas`, so main creates each one by hand with `git worktree add` next to the main checkout, runs `git submodule update --init GRT/nrdk` in it, sets `core.fileMode=false` with `git config --worktree` (plus the submodule), and starts the session with `cwd` at that folder and `use_worktree: false`. Main removes the worktree after merge.
@@ -54,7 +55,7 @@ One **main** session orchestrates; work runs in separate sessions, one lane each
 - **Report format:** start with the PR link and its status, then what changed, the verification results, and what is not done. The first 400 characters must be enough for main to judge it.
 - **One writer** per set of files at a time.
 - **Shared data:** all lanes share the same data. Explore writes under its own `IQ1M_DATA` or run-name prefix and never overwrites formal results. Rules 7 and 9 apply to every lane.
-- **Notion:** only main writes the Capstone home page, Experiments Log and Fall 26 Plan, so only verified results reach them. Research may add its own child pages.
+- **Notion:** only main writes the Capstone home page, Experiments Log and Fall 26 Plan, so only verified results reach them. Research and Outreach may add their own child pages; Outreach may also add Action Items rows.
 - **Budgeted packages:** a package with a stated budget from Po-Lin may use fresh-context `egm:*` review agents in place of the typed commands and continue without stopping; merges, spending beyond budget, and rule changes still need him.
 - **Design review:** official [elephant-goldfish](https://github.com/google/elephant-goldfish-model) plugin (`/egm:egm-*`). Eng work that needs design decisions goes through `egm-draft` → `egm-review` → `egm-resolve`, and Po-Lin approves the design before implementation; small, clear fixes skip it. EGM commands are user-invoked only: Po-Lin types them, and a session stops and tells him which one to type. Research uses `egm-brainstorm` and `egm-drift-report`; Explore uses `egm-brainstorm` when useful. The local `.claude/commands/eg-*` variant is retired once the plugin is installed. EGM reviews designs and does not replace tests, `/code-review` or Po-Lin's judgement.
 
