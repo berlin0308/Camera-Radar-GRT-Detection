@@ -22,7 +22,7 @@ from iq1m_paths import SWEEP_DATA  # noqa: E402
 FOLDS = yaml.safe_load(open(REPO / "configs/fusion/folds.yaml"))["locations"]
 DEV = ("fifth", "shadyside.central", "ptbreeze")
 REAL = (SWEEP_DATA / "cache/t2_scale/assign/outdoor/fifth.npz").exists()
-SOURCE_DIRS = ("fusion", "eval", "scoreboard", "detect", "camnet", "scripts", "bev", "calib", "augment", "realworld")
+SOURCE_DIRS = ("fusion", "eval", "scoreboard", "detect", "camnet", "scripts", "bev", "calib", "augment", "realworld", "sbev")
 # A file may name a final trace or a held-out list only if it is routed through fusion.dev_split, or is listed here with its reason.
 ALLOWED = {
     "fusion/dev_split.py": "defines the guard",
