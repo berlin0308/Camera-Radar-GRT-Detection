@@ -85,7 +85,7 @@ def tag_text(slide: str, section: str) -> tuple:
     return True, t
 
 
-CURRENT = ("latest-", "ex-", "det-")    # id prefixes of the current slides (this script, scripts/deck_examples.py, scripts/deck_detsem_slides.py)
+CURRENT = ("latest-", "ex-", "det-", "v31-")    # id prefixes of the current slides (this script, scripts/deck_examples.py, deck_detsem_slides.py, deck_detv1_slide.py, deck_v31_slides.py)
 TAG_RE = re.compile(r"<p style=\"position:absolute;left:128px;bottom:6px;[^>]*>[^<]*</p>\n")
 
 

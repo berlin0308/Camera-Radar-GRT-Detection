@@ -173,7 +173,14 @@ Asked by Po-Lin through main: one slide on the det-v1 plan change for Table 5 (d
 - **Tag:** footer `DECISION RECORD 11/06` with the doc and commit; bottom line `decision record · as of 11/06`.
 - **Wording vs main's brief:** "15 of 17 apparent misses are the same car" is §1.4's "15 of 17 have an OpenBox vehicle 2.0-3.2 m away" (9 with the centre inside the VoxelNeXt box), so the slide says "mostly the same car's surface box". "B2 ≈ 5 GPU-h" is the B1-B2 total in §7.4 (B2 alone ≈ 3).
 
-## Slides, poster, video
+## Protocol v3.1 result slides, 2026-11-06 (Notebook)
+
+Asked by Po-Lin: the new results appended at the end, Chamfer and F. Section "v31", Notebook slides 213-219: intro, one slide per development fold, the paired CAPRA − GRLF grid, claim 2 (R+C+L when LiDAR fails), takeaways. Earlier slides are unchanged; 176-204 keep the old-split numbers and the intro says so.
+
+- **Three steps.** `scripts/v31_extract.py --code <git archive of eng/baselines-clean-split @ 682b905> --commit 682b905 --out <new folder>` (with `SCOREBOARD_ROOT` = the v3.1 store, `SCOREBOARD_PROFILE=v31`) imports that code read only, copies `reports/long.csv` (seed 0) and computes CAPRA − GRLF per row, fold and metric with the report's own block bootstrap; every paired mean equals long.csv (checked, 372 of 372). `eval/deck_v31.py` draws; `scripts/deck_v31_slides.py` writes the slides, with every count and direction computed. `tests/test_deck_v31.py`.
+- **Reading rule (the v3.1 report's):** Chamfer at `cd_min`, F@0.5 at F-max; R1 is not used for comparison. The camera is a binary map with one operating point.
+- **Drawing:** per fold, Chamfer on top (log) and F below, R+C only: CAPRA thick purple, GRLF dashed hollow purple, GRT red, camera blue, U-Net grey dotted, fixed map dotted. R+C+L is a table of each method's worst row over the 23 LiDAR-degraded, non-Hahner rows (rules 1 and 11). The paired grid uses pass teal ✓, error orange × and grey ? as the gate does.
+
 
 **Notebook, oral and website slides** (Slides type, 1920 × 1080): type scale 60 title / 44 heading / 30 body / 24 caption and footer, nothing under 24 on new slides; margins 128 px, footer one 24 px row at bottom 64 px; one idea per slide. A figure is a plate: put it on its own background (white) inside the slide, `object-fit: contain`, with its sensors and GT as above. Slide chrome is neutral: no orange or red accents (they mean error or radar). "Ours" rows get a purple tint (the method's own colour) and bold; bad numbers use `#C2410C` with a × or the word. Existing slides keep their sizes until reworked: several carry 21–23 px text.
 
