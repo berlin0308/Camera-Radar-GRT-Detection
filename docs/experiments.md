@@ -1310,3 +1310,14 @@ Source: Research audit "Radar degradation audit vs sources" (Notion, https://app
 **Before the real-world radome capture.** `docs/designs/radome-validation.md` pre-registers the measurements, the estimator and the placement rule; weather parameters are never edited from the capture.
 
 **Code-hash note.** `scoreboard/store.py` hashes `augment/radar_degrade.py` (`CODE_FILES`), so v3.1 stages refuse to continue on this code: v3.2 results go to their own store. `configs/degradation.yaml` is not hashed.
+
+**Rerun estimate (rule 7; not run, waits for Po-Lin).** From the v3.1 driver ledger (`data_s4/scoreboard_v31/ledger/*.jsonl`, 45.35 GPU-h in total) and `du` on its store; cache times derived from measured `grt_to_bev` runs (about 0.25 GPU-h per variant on the four development traces). The trained methods see rain, snow and mud S2–S3 radar in 45 % of training draws (`fusion/token_adapter_scale.py` `MIX`), so a correct rerun retrains them; C+L reads no radar and is not rerun. Everything goes to a new store (`scoreboard_v32`) and a new data root or variant names, so v3.1 stays intact.
+
+| Option | Radar caches (GPU) | Training | Logits val + test | CPU (CFAR, floors, scoring) | Rain S4 cover 0 vs 8 dB | Total |
+|---|---|---|---|---|---|---|
+| A: all methods, seeds 0 and 1 | 3.4 h / 168 GB | 29.4 h | 10.1 h / 266 GB | ~4.5 h wall / ~14 GB | +0.55 h / +22 GB | ≈ 45 GPU-h / ≈ 480 GB |
+| B: all methods, seed 0 | 3.4 / 168 | 17.2 | 6.3 / 209 | ~4.3 h / ~13 GB | +0.55 / +22 | ≈ 29 / ≈ 420 |
+| C: seed 0, R (GRT) + CAPRA + GRLF (best baseline at `cd_min`) | 3.4 / 168 | 12.4 | 3.4 / 97 | ~3.8 h / ~10 GB | +0.4 / +17 | ≈ 21 / ≈ 280 |
+| D: evaluation only, v3.1 heads, changed rows | 3.1 / 155 | 0 | 3.5 / 118 (seed 1: +1.8 h / 33 GB) | ~4.3 h / ~11 GB | +0.55 / +22 | ≈ 8.5 / ≈ 300 |
+
+Every option includes 1.6 GPU-h to rerun the gates (the code hash changed). D's heads were trained on the v3.1 degradation, so its rows mix old training with new test inputs and must be labelled so. Smoke changes only through the restored noise; rebuilding it adds about 1 GPU-h and 50 GB (D: +1.3 GPU-h, 47 GB). Driver work before any option: a v3.2 budget profile in `scoreboard/budget.py` (the default stops at 38 GPU-h), gate 1 limited to clean and night rows, GRT logits written to the new store (`scoreboard/forward.py` `need_grt`), and a config entry for the cover-0 rain S4 variant.
