@@ -38,12 +38,21 @@ def main() -> None:
     ap.add_argument("--gpus", type=int, nargs="+", required=True)
     ap.add_argument("--jobs", nargs="+", required=True, help="column:fold:seed, in priority order")
     ap.add_argument("--poll", type=int, default=120)
+    ap.add_argument("--adopt", nargs="*", default=[], help="gpu:column:fold:seed of a job already running in its tmux session v4q_<column>_<fold>_s<seed> (queue restart): held as running, never started again")
     a = ap.parse_args()
     v4 = sb_root_v4()
     log = v4 / "logs"
     pending = [tuple(j.split(":")) for j in a.jobs]
     running: dict = {}      # gpu -> (session, job, log file)
     launched: dict = {}
+    for ad in a.adopt:
+        g, col, fold, seed = ad.split(":")
+        name = f"v4q_{col}_{fold}_s{seed}"
+        if not tmux_alive(name):
+            raise SystemExit(f"--adopt {ad}: no tmux session {name}")
+        running[int(g)] = (name, (col, fold, seed), str(log / f"{col}_{fold}_s{seed}.log"))
+        launched[int(g)] = time.time()
+        print(f"{time.strftime('%m-%d %H:%M')} adopted {(col, fold, seed)} on GPU {g} ({name})", flush=True)
     while pending or running:
         for g, (s, job, lf) in list(running.items()):
             if not tmux_alive(s):
