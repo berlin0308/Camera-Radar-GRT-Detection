@@ -1321,3 +1321,40 @@ Source: Research audit "Radar degradation audit vs sources" (Notion, https://app
 | D: evaluation only, v3.1 heads, changed rows | 3.1 / 155 | 0 | 3.5 / 118 (seed 1: +1.8 h / 33 GB) | ~4.3 h / ~11 GB | +0.55 / +22 | ≈ 8.5 / ≈ 300 |
 
 Every option includes 1.6 GPU-h to rerun the gates (the code hash changed). D's heads were trained on the v3.1 degradation, so its rows mix old training with new test inputs and must be labelled so. Smoke changes only through the restored noise; rebuilding it adds about 1 GPU-h and 50 GB (D: +1.3 GPU-h, 47 GB). Driver work before any option: a v3.2 budget profile in `scoreboard/budget.py` (the default stops at 38 GPU-h), gate 1 limited to clean and night rows, GRT logits written to the new store (`scoreboard/forward.py` `need_grt`), and a config entry for the cover-0 rain S4 variant.
+
+## Protocol v4 (2026-11-07, adopted by Po-Lin: revision 3 plus the 5-sweep change). Written before any v4 score
+
+Source: Notion "Protocol v4 for review: GRT vs CFAR in a standard fusion network" (https://app.notion.com/p/410503add8a681049146c527c4b21c6a), revision 3, and main's instruction of 2026-11-07. Branch `eng/simple-bev-pilot`; code `sbev/`, `third_party/simple_bev` (Harley et al., ICRA 2023, MIT, commit `be46f0e`). Approved budget 157 GPU-h (3.4 for the radar caches), up to 400 GB new disk. The Simple-BEV pilot (v3.1 sampler, range-weighted loss, 8,000 steps, CFAR without meta) is not a v4 run and was stopped before training (`docs/simple-bev-pilot-results.md`).
+
+**What it tests.** Paper target: a CVPR 2027 workshop paper. C1 (primary): in Simple-BEV, replacing CFAR radar with GRT's occupancy output improves BEV occupancy, clean and zero-shot under degradation; only the radar input changes. C2 ("C+R is best"): C+R-GRT is no worse than min(R-GRT, C) in at least 19 of the 21 rows where both sensors are present. C3 ("C+L+R is most robust"): not in this package.
+
+**Data.** Folds, training and validation frames and test rows as v3.1 (clean-split guard: fifth 43,680 / 1,113, central 43,364 / 1,057, ptbreeze 42,341 / 874; test every 4th GT row; no final-fold trace read). GT: clean single-frame LiDAR on GRT's polar grid, ±56°, ≤ 22.4 m. Radar degradation: protocol v3.2 (`e682a06`); degraded GRT and CFAR caches are rebuilt into `data_s4/scoreboard_v4`, v3.1 caches untouched; clean radar is not degraded, so its caches are reused. Camera and LiDAR degradation unchanged.
+
+**Models** (Simple-BEV `Segnet`, official code; changes listed in `docs/designs/simple-bev-baseline.md`, superseded there by the lines below):
+- **C**: camera only (`use_radar=False`), official camera-only path.
+- **C+R-GRT**: GRT occ2d probability [0, 1], bilinear from polar to the Cartesian grid, one channel, the official no-meta radar path. 1 radar frame.
+- **C+R-CFAR**: Simple-BEV's radar meta path. Each CFAR detection is a point at its position with meta channels (valid flag, power, Doppler, time lag), voxelised as `voxelize_xyz_and_feats` does. Follows the official `nsweeps=5`: the current and four previous radar frames (0.2 s at 20 Hz), ego-motion compensated with each trace's `_radar/pose.npz`. **Disclosed asymmetry: the CFAR reference gets temporal context that GRT does not (GRT stays at 1 frame); this works against C1.** ASSUMED: radar frame = LiDAR frame (as GRT treats them), planar (x, y, yaw) compensation, points at the height of the sensor plane. The meta layout is 4 channels, not nuScenes' 16 (no RCS, velocity compensation, quality flags); the compressor is re-initialised, so the width is free.
+- **R-GRT** (single sensor, for C2): frozen GRT occ2d-small probability thresholded at the `cd_min` of its clean validation frames, on a grid of the uint8 probability levels.
+- Checkpoint rule, every column: the camera encoder from the released nuScenes **camera-only** checkpoint (`rgb12_model-000025000.pth`, sha256 `ccaaf31b…`, trained on nuScenes, CC BY-NC-SA 4.0 terms: runs are `nc_derived`, not for the Oshkosh deliverable); the radar branch and the compressor re-initialised; the rest of the decoder as released where shapes match.
+
+**Recipe** (all columns, seed 0): clean frames only (the training frames of v3.1's clean-split guard, every one under its clean camera and clean radar); official BCE with pos_weight 2.13 and the official learned weight of the BCE term (`ce_weight`), centre and offset losses off; AdamW lr 5e-4, weight decay 1e-7, OneCycle linear (5 % warm-up, total steps + 100), grad-norm clip 5; batch 8 × accumulation 5 = 40, 25,000 steps, final weights; bf16 autocast (ours, for speed); no modality dropout; 0.1 m BEV grid, 384 × 224, 8 height bins (1.2 m above to 1.2 m below the LiDAR); input image 480 × 896 (camnet's cylinder × 2); left-right and image flips as official, front-back off; loss on the polar FOV grid after resampling the output. Draws are uniform over the training frames.
+
+**Operating point.** One `cd_min` threshold per model on the clean validation frames (grid −8…+3, step 0.5), fixed across rows. A model never sees a degraded frame in training or selection. (Reading of "validation": the clean view, since a degraded view would let degraded data choose the threshold.) F-max goes to the appendix.
+
+**Rows** (all zero-shot): 21 with C and R present (clean and night, rain, snow, smoke, mud × S1–S4 on v3.2 radar; night radar = clean by construction), and a separate sensor-failure table (camera absent: no image features; radar absent: empty radar input; neither seen in training). **Metrics:** Chamfer (m) and F@0.5 per row; CE per condition = Σ_s CD / Σ_s CD_ref (s = S1–S4; ref = C+R-CFAR), mCE = mean over the five conditions; RR per condition = Σ_s F_s / (4 F_clean) on F@0.5, mRR = mean; worst row.
+
+**Statistics.** One seed per column; per fold paired 10 s block bootstrap (2,000 resamples); a claim needs the CI to exclude 0 on all three development folds. Seed check: seed 1 of C+R-GRT and C+R-CFAR on fifth only. Pre-registered secondary: C+R-GRT with MetaBEV switched-modality training (camera only, radar only or both, 1/3 each), three folds, reported whether or not C2 passes.
+
+**Pass and kill** (bars set before any score).
+
+| Claim | Pass | Kill |
+|---|---|---|
+| C1, clean | C+R-GRT below C+R-CFAR, CI excluding 0 on every fold | CI includes 0 or reverses on any fold |
+| C1, degraded | mCE(C+R-GRT) < 1 on every fold, and a lower worst row | mCE ≥ 1 on any fold |
+| C2 | ≥ 19 of 21 rows on every fold | fewer on any fold |
+
+C2 is read on row means: a row passes when the mean Chamfer of C+R-GRT is not above min(R-GRT, C) on the same frames (Yu et al.'s criterion); the count with a 95 % CI tolerance is a sensitivity. Final folds: the pre-registered wording of the Notion page (same sign, CI excluding 0 on each final fold). Not in this package: C3, Track B, Table 5 heads, "C+R-RA" and "GRT multi-frame aggregate" (both listed as not run in the results).
+
+**Disclosures.** Every weather row is simulated (v3.2 radar degradation; the v3.2 rain S4 radome sensitivity row is not run here); night R = clean by construction; extrinsics ASSUMED identity (the self-calibrated values used `shadyside.west`); GT is single-frame LiDAR in a thin band; rain, snow and smoke camera degradations depend on call order (`Degrader` ground-plane RANSAC draws from one generator per instance), so test images are reproducible only in a fixed order, and every column sees the same images; the camera encoder starts from nuScenes (non-commercial terms).
+
+**Cost.** Pilot speed 0.30 s per batch of 8 on Blackwell, so ≈ 11 GPU-h per run (25,000 steps). Package: C, C+R-CFAR, C+R-GRT × 3 folds ≈ 99; seed check ≈ 22; MetaBEV variant ≈ 33; caches 3.4; total ≈ 157.

@@ -45,6 +45,8 @@ DRIVERS = {
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
+    "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
+    "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
 }
 
 
