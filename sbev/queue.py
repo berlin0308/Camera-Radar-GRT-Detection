@@ -75,7 +75,8 @@ def main() -> None:
             name = f"v4q_{col}_{fold}_s{seed}"
             lf = log / f"{col}_{fold}_s{seed}.log"
             subprocess.run(["tmux", "new", "-d", "-s", name, f"SBEV_WORKERS=8 bash scripts/run_v4_trackA.sh run {col} {fold} {seed} {g} >> {lf} 2>&1"], cwd=REPO, check=True)
-            print(f"{time.strftime('%m-%d %H:%M')} started {job} on GPU {g} ({name})", flush=True)
+            gname = subprocess.run(["nvidia-smi", "-i", str(g), "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
+            print(f"{time.strftime('%m-%d %H:%M')} started {job} on GPU {g} [{gname}] ({name})", flush=True)
             running[g] = (name, job, str(lf))
             launched[g] = time.time()
             pending.remove(job)
