@@ -91,6 +91,29 @@ class Loss(unittest.TestCase):
         self.assertEqual(R.counted_boxes([a, b, c]), [("vru", 5.0, 0.0, 0.6, 0.6, 0.0)])
 
 
+class FrozenTruth(unittest.TestCase):
+    def test_truth_covers_validation_shard_rows_too(self):
+        """Selection rows are validation shard rows (decision (a)); a frozen set has records on them, and truth() must not KeyError."""
+        import json
+        import tempfile
+        from unittest import mock
+
+        from detect import gt_build as GB
+        rec = lambda row, src: {"trace": "outdoor/fifth", "row": row, "x": 6.0, "y": 0.0, "l": 0.6, "w": 0.6, "yaw": 0.0, "e": 1.7, "group": "vru",
+                                "source": src, "score": 0.9, "final": "pedestrian"}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "v").mkdir()
+            with open(Path(d) / "v/boxes.json", "w") as f:
+                json.dump([rec(100, "openbox"), rec(101, "openbox")], f)
+            with mock.patch.object(GB, "ROOT", Path(d)), mock.patch.object(GB, "verify", return_value=[]), \
+                    mock.patch("detect.gt_candidates.label_rows_with_teacher", return_value=(np.array([100, 104]), 0)), \
+                    mock.patch("detect.gt_candidates.val_label_rows", return_value=(np.array([101]), 0)):
+                t = GB.truth("v", "S0")
+        self.assertEqual(sorted(k[1] for k in t), [100, 101, 104])
+        self.assertEqual(len(t[("outdoor/fifth", 101)]), 1)
+        self.assertEqual(t[("outdoor/fifth", 104)], [])
+
+
 class Report(unittest.TestCase):
     def test_outcome_labels_follow_the_ci_and_unresolved_is_not_no_difference(self):
         from eval.rtok_report import outcome

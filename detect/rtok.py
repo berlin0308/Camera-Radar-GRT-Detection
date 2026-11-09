@@ -267,7 +267,7 @@ def train(kind: str, items: list, truth: dict, seed: int, out: Path, dev: str, s
     torch.manual_seed(seed)
     draws = np.random.default_rng(seed).integers(len(items), size=steps * BATCH)
     loader = DataLoader(RowSet(kind, items, truth, draws), batch_size=BATCH, shuffle=False, drop_last=True, num_workers=workers,
-                        persistent_workers=True)
+                        persistent_workers=workers > 0)
     model = build(kind, dev)
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], LR, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, LR, total_steps=steps, pct_start=0.1)
