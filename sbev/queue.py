@@ -28,8 +28,8 @@ def gpu_used_mib() -> dict:
 
 
 def ready(col: str, fold: str) -> bool:
-    import os
-    py = Path(os.environ.get("CAPSTONE_ROOT", REPO.parent)) / "envs/grt/bin/python"
+    from iq1m_paths import ROOT
+    py = Path(ROOT) / "envs/grt/bin/python"
     return subprocess.run([str(py), "-m", "sbev.ready", "--stage", "train", "--column", col, "--fold", fold], cwd=REPO, capture_output=True).returncode == 0
 
 
@@ -56,7 +56,8 @@ def main() -> None:
     while pending or running:
         for g, (s, job, lf) in list(running.items()):
             if not tmux_alive(s):
-                done = f"V4 run {job[0]}_{job[1]}_s{job[2]} DONE" in Path(lf).read_text(errors="ignore")
+                marks = [x for x in Path(lf).read_text(errors="ignore").splitlines() if "V4 run" in x and ("START" in x or "FAILED" in x or f"{job[0]}_{job[1]}_s{job[2]} DONE" in x)]
+                done = bool(marks) and marks[-1].endswith("DONE")      # the last mark only: logs are appended across reruns
                 print(f"{time.strftime('%m-%d %H:%M')} {job} on GPU {g}: {'done' if done else 'FAILED'}", flush=True)
                 del running[g]
                 if not done:
