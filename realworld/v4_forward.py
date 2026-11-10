@@ -68,11 +68,14 @@ def check_run(common, run_dir: Path) -> dict:
     return cfg
 
 
-def check_store(common) -> None:
-    """Capture logits never go into the formal v4 store."""
-    from iq1m_paths import SWEEP_DATA
-    if common.sb_root_v4().resolve() == (SWEEP_DATA / "scoreboard_v4").resolve():
+def check_store(common, data_root: Path) -> None:
+    """Capture logits never go into the formal v4 store, and inputs come from the capture root that holds that store."""
+    from iq1m_paths import FULL_DATA, SWEEP_DATA
+    store = common.sb_root_v4().resolve()
+    if store == (SWEEP_DATA / "scoreboard_v4").resolve():
         raise SystemExit("SCOREBOARD_ROOT / V4_ROOT is the formal v4 store: capture logits go to the capture store (realworld/v4_prepare.py)")
+    if Path(data_root).resolve() in (SWEEP_DATA.resolve(), FULL_DATA.resolve()) or store != (Path(data_root) / "scoreboard_v4").resolve():
+        raise SystemExit(f"IQ1M_DATA={data_root} must be the capture root and V4_ROOT its scoreboard_v4 (realworld/v4_prepare.py)")
 
 
 def row_names(column: str, kind: str) -> list:
@@ -93,10 +96,10 @@ def main() -> None:
     traces = capture_traces(a.captures)
     common, data, fwd, store, Out = import_from(a.code_root)
     fwd.guard_root()
-    check_store(common)
+    from iq1m_paths import DATA
+    check_store(common, DATA)
     import numpy as np
     import torch
-    from iq1m_paths import DATA
     from scoreboard.defs import FOV_COLS, ROOT
     kind = common.COLUMNS[a.column][1]
     model_kind = getattr(common, "model_kind", lambda k: k)

@@ -51,8 +51,11 @@ def make_root(root: Path, raw: Path, names: list, checkpoints: Path) -> None:
         dst = root / "iq1m/realworld" / c
         (dst / "_radar").mkdir(parents=True, exist_ok=True)
         for n in LINKS:
-            if (src / n).exists() and not (dst / n).is_symlink():
-                (dst / n).symlink_to(src / n)
+            if not (src / n).exists() or (dst / n).is_symlink():
+                continue
+            if (dst / n).exists():
+                raise SystemExit(f"{dst / n} exists and is not a link to the raw capture: remove it")
+            (dst / n).symlink_to(src / n)
     ck = root / "iq1m-checkpoints"
     if not ck.is_symlink():
         ck.symlink_to(checkpoints)

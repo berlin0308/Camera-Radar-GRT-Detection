@@ -95,9 +95,19 @@ class TestForwardGuard(unittest.TestCase):
     def test_check_store(self):
         from iq1m_paths import SWEEP_DATA
         from realworld.v4_forward import check_store
+        cap = SWEEP_DATA / "realworld_v4"
         with self.assertRaises(SystemExit):
-            check_store(types.SimpleNamespace(sb_root_v4=lambda: SWEEP_DATA / "scoreboard_v4"))
-        check_store(types.SimpleNamespace(sb_root_v4=lambda: SWEEP_DATA / "realworld_v4/scoreboard_v4"))
+            check_store(types.SimpleNamespace(sb_root_v4=lambda: SWEEP_DATA / "scoreboard_v4"), cap)
+        with self.assertRaises(SystemExit):                        # inputs from the formal root
+            check_store(types.SimpleNamespace(sb_root_v4=lambda: cap / "scoreboard_v4"), SWEEP_DATA)
+        check_store(types.SimpleNamespace(sb_root_v4=lambda: cap / "scoreboard_v4"), cap)
+
+    def test_window_sets(self):
+        from realworld.v4_score import primary_mask
+        seg = {"t0_unix": 0.0, "window_s": 10.0, "labels": {"primary": [True, False, False], "indoor": [False, False, True]}}
+        ts = np.array([1.0, 11.0, 21.0])
+        np.testing.assert_array_equal(primary_mask(ts, seg), [True, False, False])
+        np.testing.assert_array_equal(primary_mask(ts, seg, "sensitivity"), [True, True, False])
 
     def test_rows(self):
         from realworld.v4_forward import row_names
@@ -119,6 +129,12 @@ class TestPrepare(unittest.TestCase):
             before = sorted(p.name for p in cap.iterdir())
             make_root(root, raw, ["cap1"], ck)
             make_root(root, raw, ["cap1"], ck)                     # idempotent
+            (root / "iq1m/realworld/cap1/config.yaml").unlink()
+            (root / "iq1m/realworld/cap1/config.yaml").write_text("copied")
+            with self.assertRaises(SystemExit):                    # a real file where the link goes
+                make_root(root, raw, ["cap1"], ck)
+            (root / "iq1m/realworld/cap1/config.yaml").unlink()
+            make_root(root, raw, ["cap1"], ck)
             self.assertEqual(sorted(p.name for p in cap.iterdir()), before)
             dst = root / "iq1m/realworld/cap1"
             self.assertTrue(all((dst / n).is_symlink() for n in ("radar", "lidar", "camera", "imu", "config.yaml")))
@@ -139,7 +155,7 @@ class TestReadout(unittest.TestCase):
         from realworld.v4_score import Cond, contrast, paired, verdict
         rng = np.random.default_rng(1)
         ts = {"realworld/a": np.arange(0, 600, 0.8)}
-        c = Cond(ts)
+        c = Cond(ts, 0)
         n = c.n
         base = rng.normal(1.0, 0.2, n)
         worse = paired(c, base + 0.5, base)
@@ -163,8 +179,8 @@ class TestReadout(unittest.TestCase):
         self.assertEqual(key_of("sbev_grt"), "c-clean__r-clean")
         self.assertEqual(key_of("sbev_cfar", "camera_absent"), "c-none__r-clean")
         from sbev.data import row_spec, shard_key
-        for col, kind in (("sbev_c", "none"), ("rgrt", "radar"), ("sbev_grt", "grt")):
-            self.assertEqual(key_of(col), shard_key(row_spec("camera_absent") | {"keep_cam": 1.0}, kind))
+        for col, kind in (("sbev_c", "none"), ("rgrt", "radar"), ("sbev_grt", "grt"), ("sbev_cfar", "cfar")):
+            self.assertEqual(key_of(col), shard_key(row_spec("clean"), kind))
         self.assertEqual(key_of("sbev_grt", "radar_absent"), shard_key(row_spec("radar_absent"), "grt"))
         self.assertEqual(key_of("sbev_grt", "camera_absent"), shard_key(row_spec("camera_absent"), "grt"))
 

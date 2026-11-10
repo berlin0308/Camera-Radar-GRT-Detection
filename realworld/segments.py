@@ -17,8 +17,13 @@ Labels (configs/realworld_v4.yaml): indoor (visual audit of the contact sheet, `
 
   python realworld/segments.py --traces realworld/<capture> ... [--pose-root <dir with <capture>/pose.npz>] --out <dir>      # <dir>/<capture>.json (+ .jpg contact sheet)
 """
-import argparse
-import datetime as dt
+import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):     # CPU rule: <= 8 threads, also when run directly
+    os.environ[_v] = str(min(int(os.environ.get(_v, "8")), 8))
+
+import argparse  # noqa: E402
+import datetime as dt  # noqa: E402
 import json
 import math
 import sys

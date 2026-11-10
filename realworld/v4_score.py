@@ -41,17 +41,27 @@ def key_of(col: str, row: str = "clean") -> str:
 
 # ----- pure statistics (tested in tests/test_realworld_v4.py) -----
 
-def primary_mask(ts: np.ndarray, seg: dict) -> np.ndarray:
-    """Rows whose 10 s window (from the capture's first radar frame) is labelled primary."""
+SETS = ("primary", "sensitivity")
+COND_SEED = {"day": 0, "dusk": 1, "night": 2}      # one bootstrap stream per condition: a night - day contrast resamples them independently
+
+
+def window_mask(seg: dict, which: str) -> np.ndarray:
+    """primary: not indoor, static or tilted; sensitivity: not indoor (docs/designs/v4-realworld.md section 2)."""
+    lab = seg["labels"]
+    return np.asarray(lab["primary"], bool) if which == "primary" else ~np.asarray(lab["indoor"], bool)
+
+
+def primary_mask(ts: np.ndarray, seg: dict, which: str = "primary") -> np.ndarray:
+    """Rows whose 10 s window (from the capture's first radar frame) is in the set `which`."""
     k = np.floor((np.asarray(ts) - seg["t0_unix"]) / seg["window_s"]).astype(int)
-    prim = np.asarray(seg["labels"]["primary"], bool)
+    prim = window_mask(seg, which)
     return (k >= 0) & (k < len(prim)) & prim[np.clip(k, 0, len(prim) - 1)]
 
 
 class Cond:
     """The kept frames of one condition (one or more captures), their 10 s blocks and one shared set of resampling weights."""
 
-    def __init__(self, ts_by_trace: dict, seed: int = 0) -> None:
+    def __init__(self, ts_by_trace: dict, seed: int) -> None:
         from scripts.protocol_v3_report import blocks, boot_means, resample_weights
         self.bid, nb = blocks(ts_by_trace)
         self.nblocks, self.n = nb, len(self.bid)
@@ -115,8 +125,10 @@ def phi_summary(c: Cond, e_c: np.ndarray, e_r: np.ndarray, e_f: np.ndarray, gap:
 
 # ----- stages -----
 
-def opoint(op: dict, col: str) -> float:
-    return float(op[FOLD][f"s{SEED}"][f"{col}_{MODE}"][OP])
+def opoint(op: dict, col: str) -> float | None:
+    """The column's fold-fifth seed-0 cd_min in the formal opoints, or None (a secondary column without one reads "not run")."""
+    e = op.get(FOLD, {}).get(f"s{SEED}", {}).get(f"{col}_{MODE}")
+    return None if e is None else float(e[OP])
 
 
 def stage_records(opoints: Path, jobs: int) -> None:
@@ -126,7 +138,13 @@ def stage_records(opoints: Path, jobs: int) -> None:
     for fold, seed, col, key, name, f in offline.shards("realworld"):
         if fold != FOLD or seed != SEED:
             raise SystemExit(f"unexpected shard {fold} s{seed} {col}")
-        thr = opoint(op, col[: -len(MODE) - 1])
+        base = col[: -len(MODE) - 1]
+        thr = opoint(op, base)
+        if thr is None:
+            if base in MAIN:
+                raise SystemExit(f"{base}: no fold {FOLD} s{SEED} operating point in {opoints}")
+            print(f"{base}: no operating point yet: not run", flush=True)
+            continue
         tasks.append(("realworld", fold, seed, col, key, name, str(f), OP, thr))
     offline.run(offline.record_task, tasks, jobs, "records realworld")
 
@@ -142,68 +160,82 @@ def load(col: str, trace: str, row: str = "clean"):
             "ts": z["ts"], "row": z["row"]}
 
 
+def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: float, hashes: dict) -> dict | None:
+    data, ts = {}, {}
+    for t in traces:
+        f = seg_dir / f"{t.split('/')[-1]}.json"
+        seg = json.load(open(f))
+        hashes[t] = hashlib.sha256(f.read_bytes()).hexdigest()
+        ref = load("sbev_c", t)
+        if ref is None:
+            raise SystemExit(f"{t}: no sbev_c records")
+        keep = primary_mask(ref["ts"], seg, which)
+        ts[t] = ref["ts"][keep]
+        for col in MAIN + SECONDARY:
+            for row in ("clean", "camera_absent", "radar_absent"):
+                d = load(col, t, row)
+                if d is None:
+                    continue
+                assert np.array_equal(d["row"], ref["row"]), f"{col} {row} {t}: rows differ"
+                for k in ("cd", "f", "gt_cells"):
+                    data.setdefault((col, row, k), []).append(d[k][keep])
+    data = {k: np.concatenate(v) for k, v in data.items() if len(v) == len(traces)}
+    ts = {t: v for t, v in ts.items() if len(v)}
+    if not ts:
+        return None
+    c = Cond(ts, seed)
+    cd = lambda col, row="clean": data[(col, row, "cd")]
+    s = {"frames": c.n, "blocks": c.nblocks, "gt_cells_mean": float(data[("sbev_c", "clean", "gt_cells")].mean())}
+    for col in MAIN + SECONDARY:
+        for row in ("clean", "camera_absent", "radar_absent"):
+            if (col, row, "cd") in data:
+                m = c.boot([cd(col, row), data[(col, row, "f")]])
+                s[f"{col}/{row}"] = {"cd": float(cd(col, row).mean()), "cd_ci": ci(m[:, 0]), "f05": float(data[(col, row, "f")].mean()), "f05_ci": ci(m[:, 1]),
+                                     "boot": m[:, 0]}
+    if all((col, "clean", "cd") in data for col in MAIN):
+        s["camera_minus_radar"] = paired(c, cd("sbev_c"), cd("rgrt"))
+        s["grt_minus_cfar"] = paired(c, cd("sbev_grt"), cd("sbev_cfar"))
+        s["c2_grt"] = c2_gap(c, cd("sbev_grt"), cd("sbev_c"), cd("rgrt"))
+        s["c2_cfar"] = c2_gap(c, cd("sbev_cfar"), cd("sbev_c"), cd("rgrt"))
+        s["phi_grt"] = phi_summary(c, cd("sbev_c"), cd("rgrt"), cd("sbev_grt"), gap)
+        s["phi_cfar"] = phi_summary(c, cd("sbev_c"), cd("rgrt"), cd("sbev_cfar"), gap)
+    return s
+
+
 def stage_report(seg_dir: Path, opoints: Path) -> None:
     from scoreboard.defs import ROOT
     cfg = yaml.safe_load(open(RW_CFG))
-    an = cfg["analysis"]
     by_cond = {}
     for cap, cond in cfg["captures"].items():
         by_cond.setdefault(cond, []).append(f"realworld/{cap}")
-    out, md = {"realworld_cfg_sha256": hashlib.sha256(RW_CFG.read_bytes()).hexdigest(), "opoints_sha256": hashlib.sha256(opoints.read_bytes()).hexdigest(),
-               "segments": {}}, ["# Protocol v4 on the red-rover captures (results)", "", "Generated by `realworld/v4_score.py report`; design `docs/designs/v4-realworld.md`.", ""]
-    stats = {}
-    for cond, traces in by_cond.items():
-        data, ts = {}, {}
-        for t in traces:
-            seg = json.load(open(seg_dir / f"{t.split('/')[-1]}.json"))
-            out["segments"][t] = hashlib.sha256((seg_dir / f"{t.split('/')[-1]}.json").read_bytes()).hexdigest()
-            ref = load("sbev_c", t)
-            if ref is None:
-                raise SystemExit(f"{t}: no sbev_c records")
-            keep = primary_mask(ref["ts"], seg)
-            ts[t] = ref["ts"][keep]
-            for col in MAIN + SECONDARY:
-                for row in ("clean", "camera_absent", "radar_absent"):
-                    d = load(col, t, row)
-                    if d is None:
-                        continue
-                    assert np.array_equal(d["row"], ref["row"]), f"{col} {row} {t}: rows differ"
-                    for k in ("cd", "f", "gt_cells"):
-                        data.setdefault((col, row, k), []).append(d[k][keep])
-        data = {k: np.concatenate(v) for k, v in data.items() if len(v) == len(traces)}
-        if not ts or not sum(len(v) for v in ts.values()):
-            continue
-        c = Cond(ts)
-        cd = lambda col, row="clean": data[(col, row, "cd")]
-        s = {"frames": c.n, "blocks": c.nblocks, "gt_cells_mean": float(data[("sbev_c", "clean", "gt_cells")].mean())}
-        for col in MAIN + SECONDARY:
-            for row in ("clean", "camera_absent", "radar_absent"):
-                if (col, row, "cd") in data:
-                    m = c.boot([cd(col, row), data[(col, row, "f")]])
-                    s[f"{col}/{row}"] = {"cd": float(cd(col, row).mean()), "cd_ci": ci(m[:, 0]), "f05": float(data[(col, row, "f")].mean()), "f05_ci": ci(m[:, 1])}
-        if all((col, "clean", "cd") in data for col in MAIN):
-            s["camera_minus_radar"] = paired(c, cd("sbev_c"), cd("rgrt"))
-            s["grt_minus_cfar"] = paired(c, cd("sbev_grt"), cd("sbev_cfar"))
-            s["c2_grt"] = c2_gap(c, cd("sbev_grt"), cd("sbev_c"), cd("rgrt"))
-            s["c2_cfar"] = c2_gap(c, cd("sbev_cfar"), cd("sbev_c"), cd("rgrt"))
-            s["phi_grt"] = phi_summary(c, cd("sbev_c"), cd("rgrt"), cd("sbev_grt"), an["phi_gap_m"])
-            s["phi_cfar"] = phi_summary(c, cd("sbev_c"), cd("rgrt"), cd("sbev_cfar"), an["phi_gap_m"])
-        stats[cond] = s
-    if "night" in stats and "day" in stats and "camera_minus_radar" in stats["night"]:
-        n, d = stats["night"], stats["day"]
-        q = {"camera_did": contrast(n["camera_minus_radar"], d["camera_minus_radar"]), "night_grt_minus_cfar": {k: n["grt_minus_cfar"][k] for k in ("est", "ci")},
-             "grt_cfar_did": contrast(n["grt_minus_cfar"], d["grt_minus_cfar"])}
-        q["main"] = verdict(q["camera_did"], n["grt_minus_cfar"], q["grt_cfar_did"])
-        out["questions"] = q
+    hashes = {}
+    out = {"realworld_cfg_sha256": hashlib.sha256(RW_CFG.read_bytes()).hexdigest(), "opoints_sha256": hashlib.sha256(opoints.read_bytes()).hexdigest(), "segments": hashes}
+    md = ["# Protocol v4 on the red-rover captures (results)", "", "Generated by `realworld/v4_score.py report`; design `docs/designs/v4-realworld.md`.", ""]
     strip = lambda v: {k: x for k, x in v.items() if k != "boot"} if isinstance(v, dict) else v
-    out["conditions"] = {k: {kk: strip(vv) for kk, vv in v.items()} for k, v in stats.items()}
-    for cond, s in out["conditions"].items():
-        md += [f"## {cond}: {s['frames']} frames, {s['blocks']} blocks", "", "| column | row | Chamfer (m) [95% CI] | F@0.5 [95% CI] |", "|---|---|---:|---:|"]
-        for k, v in s.items():
-            if "/" in k:
-                md.append(f"| {k.split('/')[0]} | {k.split('/')[1]} | {v['cd']:.3f} [{v['cd_ci'][0]:.3f}, {v['cd_ci'][1]:.3f}] | {v['f05']:.3f} [{v['f05_ci'][0]:.3f}, {v['f05_ci'][1]:.3f}] |")
-        md.append("")
-    md += ["## Questions", "", "```", json.dumps(out.get("questions", "night or day missing"), indent=1), "```"]
+    for which in SETS:
+        stats = {cond: s for cond, traces in by_cond.items()
+                 if (s := condition_stats(traces, seg_dir, which, COND_SEED[cond], cfg["analysis"]["phi_gap_m"], hashes)) is not None}
+        res = {"conditions": {k: {kk: strip(vv) for kk, vv in v.items()} for k, v in stats.items()}}
+        if "night" in stats and "day" in stats and "camera_minus_radar" in stats["night"]:
+            n, d = stats["night"], stats["day"]
+            q = {"camera_did": contrast(n["camera_minus_radar"], d["camera_minus_radar"]), "night_grt_minus_cfar": strip(n["grt_minus_cfar"]),
+                 "grt_cfar_did": contrast(n["grt_minus_cfar"], d["grt_minus_cfar"]), "rgrt_night_minus_day": contrast(n["rgrt/clean"] | {"est": n["rgrt/clean"]["cd"]},
+                                                                                                                     d["rgrt/clean"] | {"est": d["rgrt/clean"]["cd"]})}
+            q["main"] = verdict(q["camera_did"], n["grt_minus_cfar"], q["grt_cfar_did"])
+            res["questions"] = q
+        out[which] = res
+        md += [f"# Window set: {which}", ""]
+        for cond, s in res["conditions"].items():
+            md += [f"## {cond}: {s['frames']} frames, {s['blocks']} blocks", "", "| column | row | Chamfer (m) [95% CI] | F@0.5 [95% CI] |", "|---|---|---:|---:|"]
+            for k, v in s.items():
+                if "/" in k:
+                    md.append(f"| {k.split('/')[0]} | {k.split('/')[1]} | {v['cd']:.3f} [{v['cd_ci'][0]:.3f}, {v['cd_ci'][1]:.3f}] | {v['f05']:.3f} [{v['f05_ci'][0]:.3f}, {v['f05_ci'][1]:.3f}] |")
+            md.append("")
+        md += ["## Questions", "", "```", json.dumps(res.get("questions", "night or day missing"), indent=1), "```", ""]
+    if "questions" in out["primary"] and "questions" in out["sensitivity"]:
+        out["attitude_sensitive"] = out["primary"]["questions"]["main"]["verdict"] != out["sensitivity"]["questions"]["main"]["verdict"]
+        md += [f"Verdict on primary windows: **{out['primary']['questions']['main']['verdict']}**; sensitivity set: {out['sensitivity']['questions']['main']['verdict']}"
+               + (" (attitude-sensitive)" if out["attitude_sensitive"] else "")]
     (ROOT / "reports").mkdir(parents=True, exist_ok=True)
     json.dump(out, open(ROOT / "reports/v4_realworld.json", "w"), indent=1)
     (ROOT / "reports/v4_realworld.md").write_text("\n".join(md) + "\n")

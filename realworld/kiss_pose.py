@@ -120,17 +120,21 @@ def main() -> None:
     from fusion.dev_split import refuse_final
     refuse_final(a.trace)
     out = Path(a.out)
-    if out.exists() and not a.validate:
-        print(f"{out}: exists, skipping")
-        return
+    if out.exists() and not a.validate and a.limit is None:
+        z = np.load(out)
+        if "smoothing_s" in z.files and np.array_equal(z["smoothing_s"], np.array(SMOOTH_S, np.float64)):
+            print(f"{out}: exists with smoothing {SMOOTH_S}, skipping")
+            return
+        print(f"{out}: written with other smoothing, rewriting from the raw odometry", flush=True)
     raw = out.with_name(out.stem + "_raw.npz")
-    if raw.exists():
+    if raw.exists() and a.limit is None:          # a smoke run (--limit) never writes or reuses the raw file
         est = dict(np.load(raw))
     else:
         est = odometry(a.trace, a.limit)
-        raw.parent.mkdir(parents=True, exist_ok=True)
-        np.savez(raw.with_name(".tmp_" + raw.name), **{k: est[k] for k in ("t", "pos", "rot")})
-        raw.with_name(".tmp_" + raw.name).replace(raw)
+        if a.limit is None:
+            raw.parent.mkdir(parents=True, exist_ok=True)
+            np.savez(raw.with_name(".tmp_" + raw.name), **{k: est[k] for k in ("t", "pos", "rot")})
+            raw.with_name(".tmp_" + raw.name).replace(raw)
         print(f"{a.trace}: {len(est['t'])} scans registered in {est['seconds']:.0f} s -> {raw}", flush=True)
     pos, rot = smooth(est["t"], est["pos"], est["rot"], SMOOTH_S)
     tmp = out.with_name(".tmp_" + out.name)
