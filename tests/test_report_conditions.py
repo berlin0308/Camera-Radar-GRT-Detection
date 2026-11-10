@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from sbev.report_conditions import ROWS, conditions_section, fmt_cell
+from sbev.report_conditions import ROWS, conditions_section, diff_draws, fmt_cell, fmt_diff, paired_section
 
 
 class Stub:
@@ -34,12 +34,48 @@ class ConditionsTest(unittest.TestCase):
         Fs["fifth"] = Stub({"sbev_grt": 0.5, "sbev_cfar": 0.6, "sbev_c": 0.9, "sbev_grt_md": 0.7})
         text = "\n".join(conditions_section(Fs, list(Fs), seed1=False))
         self.assertIn("### Mean over the folds (fifth, central, ptbreeze)", text)
-        self.assertEqual(text.count("| clean |"), 4)                 # three folds + the mean
+        self.assertEqual(text.count("| clean |"), 5)                 # three folds + the mean + the paired-difference table
         self.assertIn("| camera_absent | 0.500 [0.500, 0.500] | 0.600 [0.600, 0.600] | n/a |", text)
         mean = text.split("### Mean over the folds")[1]
         self.assertNotIn("MetaBEV", mean)                              # md is not on every fold -> not in the mean table
         self.assertIn("not in this table", text)
         self.assertIn("seed check section above", "\n".join(conditions_section(Fs, list(Fs), seed1=True)))
+
+
+class PairedTest(unittest.TestCase):
+    def folds(self):
+        Fs = {f: Stub({"sbev_grt": 0.5, "sbev_cfar": 0.6, "sbev_c": 0.9}) for f in ("fifth", "central", "ptbreeze")}
+        for F in Fs.values():                                            # night_s1: GRT better in two blocks, worse in the other two (mean 0)
+            F.data[("sbev_grt", "night_s1")]["cd"] = np.array([0.45] * 4 + [0.65] * 4)
+            F.data[("sbev_cfar", "night_s1")]["cd"] = np.full(8, 0.55)
+        return Fs
+
+    def test_cell_format_and_star(self):
+        self.assertEqual(fmt_diff(-0.1, np.array([-0.2] * 50 + [-0.05] * 50)), "-0.100 [-0.200, -0.050]*")
+        self.assertEqual(fmt_diff(0.0, np.array([-0.1] * 50 + [0.1] * 50)), "+0.000 [-0.100, +0.100]")
+
+    def test_difference_is_paired_and_signed(self):
+        mean, draws = diff_draws(self.folds()["fifth"], "sbev_grt", "sbev_cfar")
+        self.assertAlmostEqual(mean["clean"], -0.1)
+        self.assertEqual(float(draws["clean"].min()), float(draws["clean"].max()))      # constant difference: no spread, whatever the resampling
+        self.assertIn("camera_absent", mean)
+
+    def test_section_rows_columns_and_mean(self):
+        Fs = self.folds()
+        text = "\n".join(paired_section(Fs, list(Fs)))
+        self.assertIn("| row | fifth | central | ptbreeze | mean over the folds |", text)
+        self.assertIn("| clean | -0.100 [-0.100, -0.100]* | -0.100 [-0.100, -0.100]* | -0.100 [-0.100, -0.100]* | -0.100 [-0.100, -0.100]* |", text)
+        self.assertEqual(text.count("| camera_absent |"), 1)
+        self.assertEqual(text.count("| radar_absent |"), 1)
+        night = [l for l in text.splitlines() if l.startswith("| night_s1 |")][0]
+        self.assertNotIn("*", night.split("|")[2])                       # a CI that includes 0 is not starred
+        self.assertIn("Cells whose CI excludes 0:", text)
+
+    def test_in_conditions_section_only_with_both_columns_on_all_folds(self):
+        Fs = self.folds()
+        self.assertIn("## Paired difference", "\n".join(conditions_section(Fs, list(Fs), seed1=False)))
+        del Fs["central"].cols["sbev_cfar"]
+        self.assertNotIn("## Paired difference", "\n".join(conditions_section(Fs, list(Fs), seed1=False)))
 
 
 if __name__ == "__main__":
