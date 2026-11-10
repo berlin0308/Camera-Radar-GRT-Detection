@@ -13,7 +13,7 @@ BLOBS = {  # figure -> uploaded asset url (artifact 7TWmT6dWux3ayp2zhs1EjR)
     "metabev": "630d11cf8143728c82475117adf05bb9", "probe": "009b0924ccb870f3d2322384f82fcf20", "rainnorm": "6ff5d92f480318083106892d9bc67b71",
     "selector": "47b93fb1dde257dc29b4ce0094479688", "spread": "c09fb562c34627ea3b68ac9108c612e8", "whofails": "fd783cbc52c28eea7da72c15f344931b",
     "t_heat": "aea1a9a56732fdddaa4966da09be391c", "t_curves": "32d17ba0ff1451cb333fe5c0e3b51c9b", "t_real": "60dd8e9735d93b334d2e729f35e91c37",
-    "real_night_frame_crop": "92b793fbcabc69ffc435b1de9eb16af3", "real_day_frame_crop": "c8c2a881f45daa823a1338f16d0cdb32",
+    "detqual_picks": "c031338a6c6de969a161036855379474", "real_night_frame_crop": "92b793fbcabc69ffc435b1de9eb16af3", "real_day_frame_crop": "c8c2a881f45daa823a1338f16d0cdb32",
 }
 
 TAGS = {  # evidence label -> (text, width)

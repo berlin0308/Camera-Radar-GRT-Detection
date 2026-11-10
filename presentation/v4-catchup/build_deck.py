@@ -68,7 +68,7 @@ def _(n, N):
         ("11/08 to 11/09", "Track A readout, Explore lane", ["Interim: fifth and central fail C1 and C2", "PR #16 merged 11/9: 3 dev folds, all KILL", "Explore: sensor selection, radar representation, multi-frame GRT, real-rain literature"], ORANGE),
         ("11/10", "Reframe", ["Po-Lin “Approve amend”: Amendment A (PR #17)", "Amendment infrastructure (PR #18)", "Rain normaliser run on central and ptbreeze"], PURPLE),
         ("11/11 morning", "Controls and cost", ["Strata scorer (PR #21), latency (PR #22)", "MetaBEV 3 folds and seed 1 (PR #19)", "RA frozen; RA and CFAR-1 training"], BLUE),
-        ("11/11 later", "Real world, CIs", ["Real captures scored: night reproduces (PR #20, #23)", "REAL figure (PR #24, #26)", "Paired CIs (PR #25), F@0.5 CIs (PR #27)"], TEAL),
+        ("11/11 later", "Real world, CIs", ["Real captures scored: night reproduces (PR #20, #23)", "REAL figure (PR #24, #26)", "Paired CIs (#25), F@0.5 CIs (#27), detection sheets (#28)"], TEAL),
     ]
     cols = []
     for d, t, items, c in days:
@@ -96,7 +96,7 @@ def _(n, N):
         ("8", "Amendment A: strata, controls, latency", "some pre-score checks done; RA, CFAR-1, AP pending", "pre-registered, running", no("t8a", "t8d")),
         ("9", "Real-world captures (REAL)", "night reproduces; day radar weak", "pre-registered, REAL", no("t9a", "t9c")),
         ("10", "F@0.5 CIs and metric agreement (PR #27)", "54 agree, 0 disagree of 69", "added after readout", no("t10a", "t10b")),
-        ("11", "det-v1 labels; real-world detection", "pending", "pending", no("t11")),
+        ("11", "det-v1 labels; real-world detection", "labels pending; heads find 5 of 59 VRUs on 30 frames", "pending; qualitative", no("t11", "t11c")),
     ]
     body = table(["#", "Test", "Where it stands", "Strength", "Slides"], [list(r) for r in rows], [5, 31, 36, 18, 10], size=24)
     return slide("index", "Eleven tests, one line each", body, n, N,
@@ -490,15 +490,43 @@ def _(n, N):
 @reg("t11", "s4")
 def _(n, N):
     left = col(
-        card("DET-V1 LABELS · WHERE IT STANDS", "Yihao failed the gold gate (6 of 10): his batches are void. Plan: Po-Lin's label queue page, then audits, then a freeze about 11/14. If not frozen by the end of 11/15, B2 runs on provisional labels (labelled, recomputed at the freeze).", ORANGE, 25),
-        card("WHAT IT BLOCKS", "B2 heads and the strata AP of Amendment A; the Table 5 detection rows; R-tok (#15, waits for the freeze). No detection AP exists on a frozen label set yet.", INK, 25), width=830, gap=12)
+        card("DET-V1 LABELS · WHERE IT STANDS", "Yihao failed the gold gate (6 of 10): his batches are void. Plan: Po-Lin's label queue page, then audits, then a freeze about 11/14. If not frozen by the end of 11/15, B2 runs on provisional labels (labelled, recomputed at the freeze).", ORANGE, 26),
+        card("WHAT IT BLOCKS", "B2 heads and the strata AP of Amendment A; the Table 5 detection rows; R-tok (#15, waits for the freeze). No detection AP exists on a frozen label set yet.", INK, 26), width=830, gap=12)
     right = col(
-        card("REAL-WORLD DETECTION · ASKED (11/11)", "Po-Lin asked for a qualitative look: do boxes from radar-only heads look sensible on the real captures?", TEAL, 25),
-        card("PLAN AND STATE", "About 24 frames (8 day, 4 dusk, 12 night), the rule fixed before any head output (commit 4a38c1c); OpenBox teacher on GPUs 0 to 1, legacy R head and B2 provisional R head on real GRT maps, no AP, under 0.2 GPU-h (stop above 0.5). Teacher-only picks exist (80a26d7); no head output yet. In eng-realworld, not merged.", PURPLE, 25), width=830, gap=12)
+        card("REAL-WORLD DETECTION · ASKED (11/11)", "Po-Lin asked for a qualitative look: do the existing radar-only box heads give sensible boxes on the real captures? Done as PR #28: next two slides, no AP.", TEAL, 26),
+        card("STILL PENDING", "Any detection score on real data: it needs the frozen det-v1 labels and a capture LiDAR teacher audit (teacher boxes about 0.5 GPU-h, a Claude pass and Po-Lin's audit); radar-only P1 heads after B2. An estimate goes to Po-Lin after B2.", PURPLE, 26), width=830, gap=12)
     body = row(left, right, gap=36)
-    return slide("t11", "Test 11 · det-v1 labels and real-world detection: pending", body, n, N,
-                 "main-handoff.md (det-v1 lane; 11/11 qualitative detection); branch eng/realworld-detqual commits 4a38c1c and 80a26d7 (not merged). No numbers.",
-                 "Pending items; if the contact sheet lands before this is read, it can be added. The label freeze date is a plan, not a fact.", tag="pend")
+    return slide("t11", "Test 11 · det-v1 labels: pending", body, n, N,
+                 "main-handoff.md (det-v1 lane; 11/11 real-world detection). No numbers.",
+                 "The label freeze date is a plan, not a fact. The qualitative look at real captures is on the next two slides.", tag="pend")
+
+
+@reg("t11b", "s4")
+def _(n, N):
+    im, h = img("detqual_picks", 900, "Contact sheet: six real frames chosen from the teacher's VRU boxes, camera image with projected teacher boxes and a bird's-eye view with GRT map, CFAR points, teacher boxes and both heads' boxes")
+    ask = card("ASKED (11/11)", "Po-Lin: what do the existing radar box heads output on my captures, before B2? No AP.", TEAL, 24)
+    ran = card("RAN · COST", "30 frames: 8 day, 4 dusk, 12 night (evenly spaced) plus 6 teacher picks; rule fixed before any teacher or head output. VoxelNeXt LiDAR teacher (provisional, unaudited), legacy and B2 R heads unchanged. 0.14 GPU-h; PR #28.", BLUE, 24)
+    warn_ = warn("Qualitative, no AP, provisional VoxelNeXt teacher. B2 boxes drawn at the legacy thresholds.", 24)
+    body = row(col(f'<div>{im}</div>', p("Teacher-picks sheet: black = teacher, red = legacy head, dashed orange = B2 head, grey = GRT map, blue = CFAR points. Forward is up (metres).", 24, MUT), width=900, gap=8), col(ask, ran, warn_, width=760, gap=12), gap=36)
+    return slide("t11b", "Test 11 · Real-world detection, qualitative: the six richest frames", body, n, N,
+                 "docs/figures/v4-realworld/det-qual/ (sheet_teacher_picks.png and README, PR #28); day, dusk and night sheets are in the same folder.",
+                 "Six rows picked from the teacher VRU boxes within 10 m, before either head ran. Left camera, right BEV. Day, dusk and night sheets (8, 4, 12 evenly spaced rows) are in the same folder.", tag="QUALITATIVE, NO AP", pad_top=160)
+
+
+@reg("t11c", "s4")
+def _(n, N):
+    rows = [["day, 8 even", "8 / 8", "0 / 2", "0 / 5"], ["dusk, 4 even", "5 / 0", "1 / 0", "0 / 1"], ["night, 12 even", "7 / 3", "0 / 3", "0 / 1"], ["teacher picks, 6", "39 / 0", "2 / 1", "2 / 0"]]
+    tbl = table(["frames", "teacher VRU / veh", "legacy VRU / veh", "B2 VRU / veh"], rows, [31, 23, 23, 23], size=24)
+    left = col(p("Box counts (descriptive, no matching)", 26, weight=600), tbl,
+               card("MEASURED", "59 teacher VRU boxes against 5 head VRU boxes over 30 frames; only the person within about 2 m is found. Some close parked cars are found. A few ghost vehicle boxes sit on strong GRT returns. Night looks like day for radar-only heads.", TEAL, 25), width=830, gap=12)
+    right = col(
+        card("HYPOTHESIS (main)", "In the BEV panels GRT's probability map is mostly empty where the teacher's VRUs at 3 to 10 m are, so the miss may start in GRT's map, not in the head. Untested; the labels are provisional and the heads were trained on fold fifth.", ORANGE, 25),
+        card("NEXT (CPU)", "GRT probability inside the teacher's VRU boxes against outside, per range bucket, on these 30 frames and on fifth. Also: the B2 head's own threshold (it stores none and is drawn at the legacy thresholds).", INK, 25),
+        card("CAVEATS", "30 frames and no AP; 5 night LiDAR frames had too few voxels (recorded with no boxes); the night route is a different route.", PURPLE, 25), width=830, gap=12)
+    body = row(left, right, gap=36)
+    return slide("t11c", "Test 11 · Real-world detection: heads find few people, the map may be the cause", body, n, N,
+                 "docs/figures/v4-realworld/det-qual/README.md and counts.json (PR #28). Qualitative; hypothesis not tested.",
+                 "Counts from the README table. The hypothesis that the miss starts in GRT's map is main's observation from the BEV panels; a CPU check of GRT probability inside versus outside teacher VRU boxes would test it.", tag="QUALITATIVE, NO AP")
 
 
 # ===================================================================== Latest tables
@@ -568,7 +596,7 @@ def _(n, N):
     ]
     tbl = table(["#", "Statement", "Evidence", "Strength", "Would falsify"], rows, [4, 22, 38, 17, 19], size=24)
     return slide("pat1", "Patterns → insights: six candidate statements and how strong each is", tbl, n, N,
-                 "Evidence from tests 1 to 10 (slides " + no("t1a") + " to " + no("t10b") + "). An insight here is a development-fold finding unless pre-registered and confirmed.",
+                 "Evidence from tests 1 to 10 (slides " + no("t1a") + " to " + no("t11c") + "). An insight here is a development-fold finding unless pre-registered and confirmed.",
                  "Candidate statements to check, not to assert. Statements 1 and 4 have a pre-registered real-world check (one night). Statement 3 rests on one real capture. Statement 5 is simulated mud on three folds. No final folds.", tag="dev", pad_top=166)
 
 
@@ -609,12 +637,12 @@ def _(n, N):
         ["Strata AP (B2) + R-CFAR head", "When is CFAR good enough? (Tables A to C)", "about 2 to 4 GPU-h", "waits det-v1 freeze, ~11/14"],
         ["R-tok head on frozen tokens", "Does the token beat occupancy at detection?", "at most 6 GPU-h (est. ~3.5)", "waits the freeze"],
         ["Real-world RA / CFAR-1 add-on", "Does the real night result survive the controls?", "about 0.1 GPU-h each", "after their fifth runs"],
-        ["Real-world qualitative detection", "Do radar-only boxes look sensible on real frames?", "under 0.2 GPU-h", "in progress (eng-realworld)"],
+        ["Real-world qualitative detection", "Do radar-only boxes look sensible on real frames?", "0.14 GPU-h", "done, PR #28 (slide " + no("t11c") + ")"],
         ["C3 + Track B", "Is C+L+R most robust when LiDAR fails?", "about 200 GPU-h", "decision due by 11/23"],
         ["Final-fold confirmation", "Do dev-fold findings hold on held-out folds?", "+88 GPU-h", "decision due by 11/20"],
     ]
     tbl = table(["Already queued or decided", "Question it answers", "Cost (estimates)", "State"], rows, [24, 36, 20, 20], size=23)
-    return slide("dig1", "How to dig deeper (1): what is already queued", tbl, n, N,
+    return slide("dig1", "How to dig deeper (1): what is already queued or decided", tbl, n, N,
                  "main-handoff.md (amend line, B2 wait, R-tok, decision queue); docs/designs/v4-amendment-strata.md. All GPU-h are estimates except where booked.",
                  "Queued items need no decision from Po-Lin now, except the two decisions at the bottom (C3 + Track B by 11/23 and final-fold confirmation by 11/20).", tag="pend", pad_top=170)
 
@@ -627,13 +655,14 @@ def _(n, N):
         ["N3", "Paired differences split by ego speed (stored pose)", "Why ptbreeze effects are 3 to 10 times larger", "CPU", "yes"],
         ["N4", "Fusion vs R-GRT error by range on night S3, smoke S3", "Where C2 fails: far cells, camera depth smear?", "CPU, stored logits", "yes"],
         ["N5", "Radar-health rule on REAL day and night maps", "Does “dead map” fire wrongly on real data?", "CPU", "yes"],
-        ["N6", "Seed 1 on central and ptbreeze, both columns", "How much of C1 is seed noise (4 runs)", "about 11 to 13 GPU-h per run", "needs OK (rule 7)"],
-        ["N7", "Second night route; snow capture; person behind a car", "More than one night; independent GT for the radar claim", "Po-Lin's hours and weather", "his call"],
+        ["N6", "GRT probability inside vs outside teacher VRU boxes (30 real frames, fifth)", "Does the detection miss start in GRT's map?", "CPU", "yes (main's idea)"],
+        ["N7", "Seed 1 on central and ptbreeze, both columns", "How much of C1 is seed noise (4 runs)", "about 11 to 13 GPU-h per run", "needs OK (rule 7)"],
+        ["N8", "Second night route; snow capture; person behind a car", "More than one night; independent GT for the radar claim", "Po-Lin's hours and weather", "his call"],
     ]
     tbl = table(["#", "New analysis", "What it would tell us", "Cost", "Needs"], rows, [5, 31, 32, 20, 12], size=23)
     return slide("dig2", "How to dig deeper (2): new ideas, cheapest first", tbl, n, N,
                  "Proposals from the analysis of tests 1 to 10; none is approved or queued. GPU-h per run from the Track A ledger (10.5 to 12.7).",
-                 "New ideas, ranked by cost. N1 to N5 are CPU only and use stored records. N6 is four runs, about 45 to 50 GPU-h, far above the one GPU-hour threshold of rule 7, so it needs approval. N7 is Po-Lin's calendar.", tag="pend", pad_top=170)
+                 "New ideas, ranked by cost. N1 to N6 are CPU only and use stored records. N7 is four runs, about 45 to 50 GPU-h, far above the one GPU-hour threshold of rule 7, so it needs approval. N8 is Po-Lin's calendar.", tag="pend", pad_top=170)
 
 
 @reg("src", "s6")
