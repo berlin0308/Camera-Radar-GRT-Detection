@@ -96,7 +96,7 @@ def _(n, N):
         ("8", "Amendment A: strata, controls, latency", "some pre-score checks done; RA, CFAR-1, AP pending", "pre-registered, running", no("t8a", "t8d")),
         ("9", "Real-world captures (REAL)", "night reproduces; day radar weak", "pre-registered, REAL", no("t9a", "t9c")),
         ("10", "F@0.5 CIs and metric agreement (PR #27)", "54 agree, 0 disagree of 69", "added after readout", no("t10a", "t10b")),
-        ("11", "det-v1 labels; real-world detection", "labels pending; heads find 5 of 59 VRUs on 30 frames", "pending; qualitative", no("t11", "t11c")),
+        ("11", "det-v1 labels; real-world detection", "labels pending; heads find 5 of 59 VRUs; at 2 to 10 m the map is not the cause", "pending; qualitative", no("t11", "t11d")),
     ]
     body = table(["#", "Test", "Where it stands", "Strength", "Slides"], [list(r) for r in rows], [5, 31, 36, 18, 10], size=24)
     return slide("index", "Eleven tests, one line each", body, n, N,
@@ -520,13 +520,28 @@ def _(n, N):
     left = col(p("Box counts (descriptive, no matching)", 26, weight=600), tbl,
                card("MEASURED", "59 teacher VRU boxes against 5 head VRU boxes over 30 frames; only the person within about 2 m is found. Some close parked cars are found. A few ghost vehicle boxes sit on strong GRT returns. Night looks like day for radar-only heads.", TEAL, 25), width=830, gap=12)
     right = col(
-        card("HYPOTHESIS (main)", "In the BEV panels GRT's probability map is mostly empty where the teacher's VRUs at 3 to 10 m are, so the miss may start in GRT's map, not in the head. Untested; the labels are provisional and the heads were trained on fold fifth.", ORANGE, 25),
-        card("NEXT (CPU)", "GRT probability inside the teacher's VRU boxes against outside, per range bucket, on these 30 frames and on fifth. Also: the B2 head's own threshold (it stores none and is drawn at the legacy thresholds).", INK, 25),
-        card("CAVEATS", "30 frames and no AP; 5 night LiDAR frames had too few voxels (recorded with no boxes); the night route is a different route.", PURPLE, 25), width=830, gap=12)
+        card("HYPOTHESIS (MAIN), THEN TESTED", "In the BEV panels GRT's probability map looked empty where the teacher's VRUs at 3 to 10 m are, so the miss might start in GRT's map, not in the head. PR #29 tested it on stored maps (CPU): <b>partly refuted</b>, next slide.", ORANGE, 25),
+        card("CAVEATS", "30 frames and no AP; labels are a provisional VoxelNeXt teacher, unaudited; 5 night LiDAR frames had too few voxels (recorded with no boxes); the night route is a different route.", PURPLE, 25), width=830, gap=12)
     body = row(left, right, gap=36)
-    return slide("t11c", "Test 11 · Real-world detection: heads find few people, the map may be the cause", body, n, N,
-                 "docs/figures/v4-realworld/det-qual/README.md and counts.json (PR #28). Qualitative; hypothesis not tested.",
-                 "Counts from the README table. The hypothesis that the miss starts in GRT's map is main's observation from the BEV panels; a CPU check of GRT probability inside versus outside teacher VRU boxes would test it.", tag="QUALITATIVE, NO AP")
+    return slide("t11c", "Test 11 · Real-world detection: the heads find 5 of 59 people", body, n, N,
+                 "docs/figures/v4-realworld/det-qual/README.md and counts.json (PR #28). Qualitative, provisional labels.",
+                 "Counts from the README table. The hypothesis in the BEV panels is main's observation; the test is on the next slide.", tag="QUALITATIVE, NO AP")
+
+
+@reg("t11d", "s4")
+def _(n, N):
+    im, h = img("grt_vru", 1250, "In-box maximum of GRT probability at VRU boxes at 2-5, 5-10 and 10-22.4 metres for fifth and the three real conditions, with the head level at 0.79 and 0.5")
+    rows = [["2 to 5 m", "92", "83", "28"], ["5 to 10 m", "157", "95", "33"], ["10 to 22.4 m", "352", "53", "12"]]
+    tbl = table(["range (fifth)", "teacher VRU", "GRT ≥ 0.5", "and a head box"], rows, [31, 23, 23, 23], size=23)
+    left = col(card("ASKED (11/11)", "Po-Lin: “Yes, run it”: is GRT's map empty at the VRUs the R heads miss? CPU, stored maps, 0 GPU-h; PR #29.", TEAL, 23),
+               tbl, p("Legacy R head boxes within 1 m of a teacher VRU on fifth (2,725 test rows).", 23, MUT), width=700, gap=8)
+    right = col(
+        card("MEASURED (PARTLY REFUTED)", "2 to 10 m: the map is not empty. At 3 to 10 m the median in-box max is 0.73 on the captures (648 boxes) and 0.70 on fifth (222); 67 % and 69 % reach 0.5, 10 to 14 times the background; at 2 to 5 m the median is at least 0.93. Yet where the map is at least 0.5 the head has a box for 28 of 83 (2 to 5 m) and 33 of 95 (5 to 10 m): the head fires only at map about 0.79. Beyond 10 m the map is empty (median 0.02 to 0.11). Real is close to fifth.", TEAL, 23),
+        card("HYPOTHESES · NEXT", "Head: it cannot tell a person blob from clutter; Doppler or multi-frame input, or a calibrated threshold. Far: the map is empty beyond 10 m (low RCS, occlusion, 20 to 34 % of far VRUs have no GT cell), so a different target or finer range resolution. Not tested.", ORANGE, 23), width=960, gap=8)
+    body = col(f'<div style="align-self:center">{im}</div>', row(left, right, gap=30, align="stretch"), gap=8)
+    return slide("t11d", "Test 11 · At 2 to 10 m the map is not empty: the head is the bottleneck", body, n, N,
+                 "docs/results/v4-realworld-grt-vru.md and .png (PR #29, realworld/grt_vru.py). Descriptive; provisional VoxelNeXt labels; explanations not tested.",
+                 "Result of the test of main's hypothesis. The head level 0.79 is the 10th percentile of the heads input maximum within 0.5 m of the legacy head's 106 VRU detections on fifth. Beyond 10 m the measurements are consistent with the hypothesis. Real captures and fifth are close at every range, so no domain shift in the map at VRUs.", tag="DESCRIPTIVE · PROVISIONAL", pad_top=158, gap=8)
 
 
 # ===================================================================== Latest tables
@@ -596,7 +611,7 @@ def _(n, N):
     ]
     tbl = table(["#", "Statement", "Evidence", "Strength", "Would falsify"], rows, [4, 22, 38, 17, 19], size=24)
     return slide("pat1", "Patterns → insights: six candidate statements and how strong each is", tbl, n, N,
-                 "Evidence from tests 1 to 10 (slides " + no("t1a") + " to " + no("t11c") + "). An insight here is a development-fold finding unless pre-registered and confirmed.",
+                 "Evidence from tests 1 to 10 (slides " + no("t1a") + " to " + no("t11d") + "). An insight here is a development-fold finding unless pre-registered and confirmed.",
                  "Candidate statements to check, not to assert. Statements 1 and 4 have a pre-registered real-world check (one night). Statement 3 rests on one real capture. Statement 5 is simulated mud on three folds. No final folds.", tag="dev", pad_top=166)
 
 
@@ -637,7 +652,7 @@ def _(n, N):
         ["Strata AP (B2) + R-CFAR head", "When is CFAR good enough? (Tables A to C)", "about 2 to 4 GPU-h", "waits det-v1 freeze, ~11/14"],
         ["R-tok head on frozen tokens", "Does the token beat occupancy at detection?", "at most 6 GPU-h (est. ~3.5)", "waits the freeze"],
         ["Real-world RA / CFAR-1 add-on", "Does the real night result survive the controls?", "about 0.1 GPU-h each", "after their fifth runs"],
-        ["Real-world qualitative detection", "Do radar-only boxes look sensible on real frames?", "0.14 GPU-h", "done, PR #28 (slide " + no("t11c") + ")"],
+        ["Real-world qualitative detection", "Do radar-only boxes look sensible on real frames?", "0.14 GPU-h", "done, PR #28, #29 (slides " + no("t11b", "t11d") + ")"],
         ["C3 + Track B", "Is C+L+R most robust when LiDAR fails?", "about 200 GPU-h", "decision due by 11/23"],
         ["Final-fold confirmation", "Do dev-fold findings hold on held-out folds?", "+88 GPU-h", "decision due by 11/20"],
     ]
@@ -655,7 +670,7 @@ def _(n, N):
         ["N3", "Paired differences split by ego speed (stored pose)", "Why ptbreeze effects are 3 to 10 times larger", "CPU", "yes"],
         ["N4", "Fusion vs R-GRT error by range on night S3, smoke S3", "Where C2 fails: far cells, camera depth smear?", "CPU, stored logits", "yes"],
         ["N5", "Radar-health rule on REAL day and night maps", "Does “dead map” fire wrongly on real data?", "CPU", "yes"],
-        ["N6", "GRT probability inside vs outside teacher VRU boxes (30 real frames, fifth)", "Does the detection miss start in GRT's map?", "CPU", "yes (main's idea)"],
+        ["N6", "Calibrate the R head threshold on fifth maps (it fires only at map about 0.79); later Doppler or multi-frame head input", "Is the head the bottleneck at 2 to 10 m? Threshold: CPU; retrain about 0.65 GPU-h per head (B2 rate)", "CPU, then small GPU", "yes (main's idea)"],
         ["N7", "Seed 1 on central and ptbreeze, both columns", "How much of C1 is seed noise (4 runs)", "about 11 to 13 GPU-h per run", "needs OK (rule 7)"],
         ["N8", "Second night route; snow capture; person behind a car", "More than one night; independent GT for the radar claim", "Po-Lin's hours and weather", "his call"],
     ]
