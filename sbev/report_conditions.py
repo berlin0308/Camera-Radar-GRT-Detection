@@ -9,12 +9,11 @@ resampled independently, the fold set is fixed). CPU only; no model, no GPU.
 """
 import numpy as np
 
-from sbev.common import COLUMNS, FAILURE_ROWS, ROWS21
+from sbev.common import FAILURE_ROWS, ROWS21
 
 ORDER = ["sbev_grt", "sbev_cfar", "sbev_c", "sbev_grt_md"]       # C+R-GRT, C+R-CFAR, camera only, MetaBEV
 SHORT = {"sbev_grt": "C+R-GRT", "sbev_cfar": "C+R-CFAR", "sbev_c": "C (camera only)", "sbev_grt_md": "C+R-GRT, MetaBEV training"}
 ROWS = ROWS21 + list(FAILURE_ROWS)
-NO_FAILURE = ("sbev_c",)       # the camera-only column has no camera-absent / radar-absent row
 
 
 def cell_draws(F, cols: list) -> tuple:
