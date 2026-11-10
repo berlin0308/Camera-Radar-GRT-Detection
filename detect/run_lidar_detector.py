@@ -187,7 +187,8 @@ def main() -> None:
                 rec["scores"].append(pred["pred_scores"].cpu().numpy().astype(np.float32))
                 rec["labels"].append(pred["pred_labels"].cpu().numpy().astype(np.int16))
                 rec["frame"].append(np.full(len(b), i, np.int32))
-            np.savez(f, **{k: np.concatenate(v) for k, v in rec.items()})
+            empty = {"boxes": np.zeros((0, 9), np.float32), "scores": np.zeros(0, np.float32), "labels": np.zeros(0, np.int16), "frame": np.zeros(0, np.int32)}
+            np.savez(f, **{k: np.concatenate(v) if v else empty[k] for k, v in rec.items()})     # a chunk of only too-sparse frames has no boxes
     elapsed = time.perf_counter() - start
 
     parts = [np.load(f) for f in sorted((out / "chunks").glob(f"{tag}_*.npz"))]
