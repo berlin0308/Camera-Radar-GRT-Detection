@@ -30,6 +30,9 @@ class Summary(unittest.TestCase):
         self.assertEqual(n["sync"], 6)                               # once after warm-up, once per timed call
 
 
+LOAD = {"gpus": [{"gpu": 0, "util_pct": 0, "mem_mb": 5600}], "loadavg_1min": 3.0}
+
+
 class Report(unittest.TestCase):
     def test_report_lists_oom_and_cpu_rows(self):
         with tempfile.TemporaryDirectory() as t:
@@ -37,14 +40,17 @@ class Report(unittest.TestCase):
             (d / "sbev.json").write_text(json.dumps({"rows": [
                 {"system": "C", "device": "gpu", "precision": "bf16", "batch": 1, "median_ms_per_frame": 33.0, "p95_ms_per_frame": 40.0, "params": 5e7, "peak_gpu_mem_mb": 2100.0},
                 {"system": "C", "device": "gpu", "precision": "bf16", "batch": 8, "status": "out of memory", "median_ms_per_frame": float("nan"),
-                 "p95_ms_per_frame": float("nan"), "params": 5e7, "peak_gpu_mem_mb": 40000.0}]}))
+                 "p95_ms_per_frame": float("nan"), "params": 5e7, "peak_gpu_mem_mb": 40000.0}],
+                "load_before": LOAD, "load_after": LOAD}))
             (d / "cfar.json").write_text(json.dumps({"rows": [
-                {"system": "CFAR", "device": "CPU, one core", "precision": "float32", "batch": 1, "median_ms_per_frame": 800.0, "p95_ms_per_frame": 900.0, "params": 0, "peak_gpu_mem_mb": None}]}))
+                {"system": "CFAR", "device": "CPU, one core", "precision": "float32", "batch": 1, "median_ms_per_frame": 800.0, "p95_ms_per_frame": 900.0, "params": 0, "peak_gpu_mem_mb": None}],
+                "load_before": LOAD, "load_after": LOAD}))
             with mock.patch.object(L, "out_dir", return_value=d):
                 L.part_report(None)
             text = (d / "latency.md").read_text()
         self.assertIn("| C | gpu | bf16 | 1 | 33.0 | 40.0 | 50.0 | 2100 |", text)
         self.assertIn("out of memory | -", text)
+        self.assertIn("| sbev | 0 / 0 | 5600 / 5600 | 3.0 / 3.0 |", text)
         self.assertIn("| CFAR | CPU, one core | float32 | 1 | 800.0 | 900.0 | 0.0 | n/a |", text)
 
 

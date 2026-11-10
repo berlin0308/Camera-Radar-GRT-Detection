@@ -136,7 +136,7 @@ def part_grt(a) -> dict:
                 net(net.transform(sub))
         torch.cuda.reset_peak_memory_stats(a.device)
         r = summarise(timed(fn, L["warmup_frames"], L["frames"] // b, torch.cuda.synchronize), b)
-        rows.append({"system": "GRT occ2d-small (raw I/Q to occupancy)", "device": torch.cuda.get_device_name(a.device), "precision": "as released (fp32 unless the config says otherwise)",
+        rows.append({"system": "GRT occ2d-small (raw I/Q to occupancy)", "device": torch.cuda.get_device_name(a.device), "precision": "fp32 (no autocast in this harness)",
                      "params": params, "peak_gpu_mem_mb": torch.cuda.max_memory_allocated(a.device) / 2 ** 20, **r})
     return {"part": "grt", "rows": rows}
 
@@ -175,7 +175,8 @@ def part_ra(a) -> dict:
 
 def part_report(a) -> dict:
     d = out_dir()
-    rows = [r for p in ("sbev", "grt", "cfar", "ra") if (d / f"{p}.json").exists() for r in json.load(open(d / f"{p}.json"))["rows"]]
+    parts = {p: json.load(open(d / f"{p}.json")) for p in ("sbev", "grt", "cfar", "ra") if (d / f"{p}.json").exists()}
+    rows = [r for v in parts.values() for r in v["rows"]]
     L = ["# Latency and compute (Protocol v4 Amendment A)\n",
          "Per frame, median and p95 over the timed calls after warm-up; every call synchronised. This server only (not embedded). Not timed: disk reads, the 5-sweep accumulation "
          "and voxelisation of C+R-CFAR, the polar-to-Cartesian resample.\n",
@@ -185,6 +186,17 @@ def part_report(a) -> dict:
         t = r.get("status") or f"{r['median_ms_per_frame']:.1f} | {r['p95_ms_per_frame']:.1f}"
         t = f"{t} | -" if r.get("status") else t
         L.append(f"| {r['system']} | {r['device']} | {r['precision']} | {r['batch']} | {t} | {r['params'] / 1e6:.1f} | {mem} |")
+    L += ["", "Load each part ran under (nvidia-smi, all processes, of the device it used; 1-minute load average on the 64-core host), before / after:\n",
+          "| part | device util % before / after | device memory MB before / after | load average before / after |", "|---|---|---|---|"]
+    for p, v in parts.items():
+        gp = [g for g in v["load_before"]["gpus"] if "gpu" in g]
+        ga = {g["gpu"]: g for g in v["load_after"]["gpus"] if "gpu" in g}
+        if p in ("sbev", "grt") and gp:
+            u = " / ".join(f"{g['util_pct']} / {ga[g['gpu']]['util_pct']}" for g in gp)
+            m = " / ".join(f"{g['mem_mb']} / {ga[g['gpu']]['mem_mb']}" for g in gp)
+        else:
+            u = m = "CPU part (other GPUs were busy with training; not the timed device)"
+        L.append(f"| {p} | {u} | {m} | {v['load_before']['loadavg_1min']:.1f} / {v['load_after']['loadavg_1min']:.1f} |")
     (d / "latency.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
     return {}
