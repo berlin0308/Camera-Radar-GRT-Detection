@@ -45,7 +45,8 @@ LEGACY_SEL = "results/det3d/head_r_fifth_s0.json"
 
 def even(n: int, k: int) -> list:
     """k evenly spaced indices into n candidates (bin centres)."""
-    return [int(np.floor((i + 0.5) * n / k)) for i in range(min(k, n))]
+    k = min(k, n)
+    return [int(np.floor((i + 0.5) * n / k)) for i in range(k)]
 
 
 def candidates(seg_dir: Path) -> dict:
@@ -123,7 +124,7 @@ def cmd_teacher(a) -> None:
             log = DATA / "logs" / f"detqual_vxn_{t.replace('/', '_')}.log"
             with open(log, "w") as f:
                 r = subprocess.run([sys.executable, "detect/run_lidar_detector.py", "--trace", t, "--rows-file", str(OUT / "teacher_rows.json"),
-                                    "--gpu", str(a.gpu), "--name", TEACHER, "--out", str(DATA / "cache/det")], cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
+                                    "--gpu", str(a.gpu), "--name", TEACHER, "--out", str(DATA / "cache/det"), "--empty-on-sparse"], cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
             text = log.read_text()
             if r.returncode or "Error!" in text:
                 raise SystemExit(f"{t}: VoxelNeXt failed ({text.count('Error!')} NMS errors), see {log}")
