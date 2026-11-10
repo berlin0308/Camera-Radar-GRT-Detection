@@ -1,0 +1,482 @@
+[
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 1444,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 2792,
+  "teacher_vru": 0,
+  "teacher_vehicle": 2,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 1
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 3636,
+  "teacher_vru": 1,
+  "teacher_vehicle": 2,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 1
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 5328,
+  "teacher_vru": 0,
+  "teacher_vehicle": 4,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 2
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 2
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 5724,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 1
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.16-12-38",
+  "row": 520,
+  "teacher_vru": 3,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.16-12-38",
+  "row": 1160,
+  "teacher_vru": 4,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "day",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.16-27-55",
+  "row": 848,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "dusk",
+  "condition": "dusk",
+  "trace": "realworld/2026-11-03.17-11-37",
+  "row": 320,
+  "teacher_vru": 2,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "dusk",
+  "condition": "dusk",
+  "trace": "realworld/2026-11-03.17-11-37",
+  "row": 468,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "dusk",
+  "condition": "dusk",
+  "trace": "realworld/2026-11-03.17-11-37",
+  "row": 620,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 1
+  }
+ },
+ {
+  "group": "dusk",
+  "condition": "dusk",
+  "trace": "realworld/2026-11-03.17-11-37",
+  "row": 972,
+  "teacher_vru": 3,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 1,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 1144,
+  "teacher_vru": 0,
+  "teacher_vehicle": 2,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 2
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 1
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 1340,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 1536,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 1832,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2028,
+  "teacher_vru": 1,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2224,
+  "teacher_vru": 2,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2420,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 1
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2616,
+  "teacher_vru": 0,
+  "teacher_vehicle": 1,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2812,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 3008,
+  "teacher_vru": 3,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 3452,
+  "teacher_vru": 1,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "night",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 4396,
+  "teacher_vru": 0,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "teacher picks",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.16-12-38",
+  "row": 1016,
+  "teacher_vru": 8,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 2,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 1,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "teacher picks",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 2088,
+  "teacher_vru": 7,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 1,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "teacher picks",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.16-12-38",
+  "row": 948,
+  "teacher_vru": 9,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "teacher picks",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2096,
+  "teacher_vru": 6,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 1
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "teacher picks",
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2356,
+  "teacher_vru": 5,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ },
+ {
+  "group": "teacher picks",
+  "condition": "day",
+  "trace": "realworld/2026-10-29.16-27-55",
+  "row": 712,
+  "teacher_vru": 4,
+  "teacher_vehicle": 0,
+  "legacy R head (OpenBox targets)": {
+   "vru": 0,
+   "vehicle": 0
+  },
+  "B2 R head (VoxelNeXt targets, provisional)": {
+   "vru": 0,
+   "vehicle": 0
+  }
+ }
+]

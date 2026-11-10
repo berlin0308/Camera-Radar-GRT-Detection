@@ -212,6 +212,26 @@ class TestReadout(unittest.TestCase):
         self.assertEqual(key_of("sbev_grt", "camera_absent"), shard_key(row_spec("camera_absent"), "grt"))
 
 
+
+class TestDetQualRule(unittest.TestCase):
+    """realworld/det_qual.py frame rule: evenly spaced rows, then teacher-only VRU picks with a time gap."""
+
+    def test_even(self):
+        from realworld.det_qual import even
+        self.assertEqual(even(100, 4), [12, 37, 62, 87])
+        self.assertEqual(even(3, 8), [0, 1, 2])
+
+    def test_teacher_picks(self):
+        from realworld.det_qual import pick_teacher, vru_rank
+        cands = [("realworld/a", r, float(r)) for r in range(0, 100, 4)]
+        vru = lambda d: ("vru", "pedestrian", 0.9, d, 0.0, 0, 0.5, 0.5, 1.7, 0.0)
+        boxes = {("realworld/a", 8): [vru(3.0), vru(5.0)], ("realworld/a", 12): [vru(2.0), vru(4.0)], ("realworld/a", 40): [vru(9.0)],
+                 ("realworld/a", 60): [vru(15.0)], ("realworld/a", 80): [("vehicle", "car", 0.9, 3.0, 0, 0, 4, 2, 1.5, 0)]}
+        ranked = vru_rank(cands, boxes)
+        self.assertEqual([x[3] for x in ranked], [12, 8, 40])          # two VRUs (nearest first), then one; beyond 10 m and vehicles never
+        self.assertEqual(pick_teacher(ranked, []), [("realworld/a", 12), ("realworld/a", 40)])     # row 8 is 4 s from row 12
+        self.assertEqual(pick_teacher(ranked, [("realworld/a", 38.0)]), [("realworld/a", 12)])
+
 if __name__ == "__main__":
     unittest.main()
 
