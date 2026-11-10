@@ -147,7 +147,9 @@ class Names(unittest.TestCase):
             self.assertIn(f, h)
 
     def test_columns(self):
-        self.assertEqual({c: k for c, (_, k) in COLUMNS.items()}, {"sbev_c": "none", "sbev_cfar": "cfar", "sbev_grt": "grt", "sbev_grt_md": "grt", "rgrt": "grt"})
+        self.assertEqual({c: k for c, (_, k) in COLUMNS.items()}, {"sbev_c": "none", "sbev_cfar": "cfar", "sbev_grt": "grt", "sbev_grt_md": "grt", "rgrt": "grt", "sbev_cfar1": "cfar1", "sbev_ra": "ra"})
+        from sbev.common import model_kind
+        self.assertEqual([model_kind(k) for k in ("none", "cfar", "grt", "cfar1", "ra")], ["none", "cfar", "grt", "cfar", "grt"])
 
     def test_official_loss_matches_simple_bevs_simpleloss(self):
         """sbev.train.official_ce = 10 * SimpleLoss(2.13) / exp(w) + w / 2 with all cells valid (train_nuscenes.py)."""

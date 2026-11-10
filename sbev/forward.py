@@ -20,7 +20,7 @@ from iq1m_paths import DATA
 from scoreboard import store
 from scoreboard.defs import FOLDS, FOV_COLS, PROFILE, ROOT, quantise
 from scoreboard.forward import Out, _levels
-from sbev.common import COLUMNS, FAILURE_ROWS, MODE, ROWS21, code_hashes, sb_root_v4
+from sbev.common import COLUMNS, FAILURE_ROWS, MODE, ROWS21, code_hashes, model_kind, sb_root_v4
 from sbev.data import CLEAN, RowSet, items_of, row_spec, shard_key, test_rows
 from sbev import model as M
 
@@ -85,7 +85,7 @@ def main() -> None:
         cfg = json.load(open(run_dir / "run_config.json"))
         if cfg["code"] != code_hashes():
             raise SystemExit("code differs from what trained this run: " + str(sorted(k for k in cfg["code"] if cfg["code"][k] != code_hashes().get(k))))
-        model = M.SimpleBEVOcc(kind).to(dev)
+        model = M.SimpleBEVOcc(model_kind(kind)).to(dev)
         model.load_state_dict(torch.load(run_dir / "final.pt", map_location=dev, weights_only=True))
         model.eval()
         weights = {"weights_path": str(run_dir / "final.pt"), "weights_sha256": store.sha256_file(run_dir / "final.pt"), "gpu": torch.cuda.get_device_name(dev), "nc_derived_weights": True}

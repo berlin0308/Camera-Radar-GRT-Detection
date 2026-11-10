@@ -19,7 +19,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from fusion.dev_split import atomic_json, write_run_config
-from sbev.common import COLUMNS, NC_DERIVED, code_hashes, sb_root_v4
+from sbev.common import COLUMNS, NC_DERIVED, code_hashes, model_kind, sb_root_v4
 from sbev.data import RowSet, clean_items, items_of
 from sbev.model import FOV_COLS, SimpleBEVOcc
 
@@ -90,7 +90,7 @@ def main() -> None:
     train, val, test = items_of(a.fold)
     items, vitems = clean_items(train), clean_items(val)
     torch.manual_seed(a.seed)
-    model = SimpleBEVOcc(kind).to(dev)
+    model = SimpleBEVOcc(model_kind(kind)).to(dev)
     init = load_checkpoint(model, DATA / CHECKPOINT)
     model.train()
     draws = np.random.default_rng(a.seed).integers(0, len(items), steps * MICRO * ACCUM)
