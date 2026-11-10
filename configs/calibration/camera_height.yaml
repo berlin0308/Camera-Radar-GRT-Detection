@@ -7,8 +7,8 @@ lidar_height_m:
   handheld: 1.00  # outdoor, 19 train traces, per-trace medians 0.93-1.13 (test traces 1.09-1.17)
   bike: 1.12      # bike, 16 train traces, 1.07-1.16 (test traces 1.10-1.15)
   # own capture: measure the rig with a tape (or run bev/lidar_ground_height.py on it)
-  realworld: 1.15  # red-rover captures 10/29-11/05 (Po-Lin, handheld), measured 2026-11-11 with bev/lidar_ground_height.py's rule on the
-                   # primary windows of realworld/segments.py (151 windows of 5 captures; per-capture medians 1.05-1.36, p10-p90 0.95-1.34).
+  realworld: 1.19  # red-rover captures 10/29-11/05 (Po-Lin, handheld), measured 2026-11-11 with bev/lidar_ground_height.py's rule on the
+                   # primary windows of realworld/segments.py (123 windows of 5 captures; per-capture medians 1.05-1.37, p10-p90 0.97-1.35).
                    # The rig is held at a different height per capture; no protocol v4 column reads this (only bev/camera_to_bev.py).
 split_platform:
   outdoor: handheld

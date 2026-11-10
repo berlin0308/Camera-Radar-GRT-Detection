@@ -38,7 +38,7 @@ LiDAR starts ~1 s and the camera ~2.3 s before the radar on every capture, as on
 One thumbnail per 10 s window: `data/results/realworld_v4/segments/captures/<capture>.jpg` (`realworld/segments.py`). The captures are not all outdoor driving-like scenes:
 - **Indoor** segments: 15-49-40 starts at a desk and walks through hallways (windows 0-22); the dusk capture walks into buildings (21-40); the night capture starts at a desk and lab (0-20) and ends in a building (113-129).
 - **Rig attitude**: the rig is often held off level. 16-12-38 points up at a pole and the sky for ~3 min (IMU pitch -25 to -56 deg); 16-27-55 is held tilted (roll -9 to -12 deg); the night capture is held ~10 deg nose-off for windows 60-100. The GT is a fixed z band (-0.3 ... 0.6 m) in the LiDAR frame, so a tilt moves the band into the ground or over the obstacles; every model was trained on I/Q-1M's attitudes (10 s window-mean pitch -2.0 ... 5.0 deg, roll -3.9 ... 3.8 deg, p0.5-p99.5 of fifth and central).
-- **Rig height** (LiDAR above ground, `bev/lidar_ground_height.py`'s rule, primary windows): 15-49-40 1.13 m, 16-12-38 1.21, 16-27-55 1.36, dusk 1.29, night 1.05; I/Q-1M handheld training traces 1.00, dev test traces 1.09.
+- **Rig height** (LiDAR above ground, `bev/lidar_ground_height.py`'s rule, primary windows): 15-49-40 1.21 m, 16-12-38 1.23, 16-27-55 1.37, dusk 1.29, night 1.05 (pooled median 1.19); I/Q-1M handheld training traces 1.00, dev test traces 1.09.
 - Scenes: CMU campus (parking lot, campus streets, plazas); the fifth trace is also on campus ("Carnegie" sign in frame). Whether day and night follow the same route was not checked.
 
 ## 3. Calibration

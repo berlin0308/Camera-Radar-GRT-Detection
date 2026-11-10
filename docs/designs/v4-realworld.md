@@ -21,11 +21,11 @@ Five captures, all on the CMU campus, all from the I/Q-1M rig (same Ouster seria
 
 | capture | local start | length | sun elevation | condition | grey level (primary) | windows: all / indoor / tilted / static / **primary** |
 |---|---|---:|---|---|---:|---|
-| 2026-10-29.15-49-40 | 15:49 EDT | 1,232 s | +23.6 ... +20.8 | day | 114 | 124 / 23 / 39 / S / **P** |
-| 2026-10-29.16-12-38 | 16:12 EDT | 593 s | +20.4 ... +19.0 | day | 84 | 60 / 0 / 34 / S / **P** |
-| 2026-10-29.16-27-55 | 16:28 EDT | 256 s | +18.1 ... +17.5 | day | 67 | 26 / 0 / 18 / S / **P** |
-| 2026-11-03.17-11-37 | 17:11 EST | 407 s | -0.4 ... -1.6 | dusk | 63 | 41 / 21 / 13 / S / **P** |
-| 2026-11-05.19-11-08 | 19:11 EST | 1,292 s | -23.0 ... -27.1 | night | 15 | 130 / 38 / 62 / S / **P** |
+| 2026-10-29.15-49-40 | 15:49 EDT | 1,232 s | +23.6 ... +20.8 | day | 117 | 124 / 23 / 39 / 40 / **38** |
+| 2026-10-29.16-12-38 | 16:12 EDT | 593 s | +20.4 ... +19.0 | day | 84 | 60 / 0 / 34 / 15 / **19** |
+| 2026-10-29.16-27-55 | 16:28 EDT | 256 s | +18.1 ... +17.5 | day | 67 | 26 / 0 / 18 / 4 / **7** |
+| 2026-11-03.17-11-37 | 17:11 EST | 407 s | -0.4 ... -1.6 | dusk | 63 | 41 / 21 / 13 / 0 / **12** |
+| 2026-11-05.19-11-08 | 19:11 EST | 1,292 s | -23.0 ... -27.1 | night | 15 | 130 / 38 / 62 / 18 / **47** |
 
 The real night is darker on average than simulated S4 (grey level 15 against day ~90, a ratio of ~0.17, S4 0.27), but lit by street lamps and headlights in places; the camera's auto-exposure is not logged.
 
@@ -34,7 +34,7 @@ The real night is darker on average than simulated S4 (grey level 15 against day
 - **tilted**: window-mean IMU pitch outside -5.0 ... 8.0 deg or roll outside -6.9 ... 6.8 deg (I/Q-1M's p0.5-p99.5 on fifth and central, widened by 3 deg). Reason: the GT is a fixed z band in the LiDAR frame, and every model was trained on I/Q-1M's attitudes;
 - **static**: median KISS-ICP speed below 0.2 m/s (the rig set down on a desk or bench).
 
-Everything else is **primary**. **Sensitivity set**: every window that is not indoor (tilted and static kept). The verdict is read on the primary set; the sensitivity set is reported beside it and a disagreement is reported as "attitude-sensitive".
+Everything else is **primary**: day 64 windows (640 s, ~800 test rows), dusk 12 (120 s), night 47 (470 s, ~590 test rows). Windows overlap the labels (a window can be indoor and static). Labels are in `data/results/realworld_v4/segments/captures/<capture>.json` (sha256 written into the report), contact sheets beside them. **Sensitivity set**: every window that is not indoor (tilted and static kept). The verdict is read on the primary set; the sensitivity set is reported beside it and a disagreement is reported as "attitude-sensitive".
 
 ## 3. What is scored
 **Checkpoints:** fold `fifth`, seed 0 (`data_s4/scoreboard_v4/runs/<column>_fifth_s0/final.pt`, its sha256 written into every shard). Fold fifth's models never trained on the fifth location, which is the CMU campus, where all captures were recorded. **Thresholds:** each column's `cd_min` of fold fifth seed 0 in the formal `data_s4/scoreboard_v4/opoints.json` (clean I/Q-1M validation frames), never re-picked on a capture: C -3.5, C+R-CFAR -3.5, C+R-GRT -3.5, MetaBEV -3.5, R-GRT -4.0 (logit; R-GRT on its probability levels).
@@ -81,7 +81,7 @@ The verdict is about this one night capture; it is not a claim about night in ge
 
 ## 7. Threats and disclosures
 - One night and one dusk capture; day and night are different routes (Po-Lin), so different scenes (statistic A's R-GRT control only partly removes this).
-- Rig held differently from I/Q-1M: LiDAR 1.05-1.36 m above ground against 1.09 on the development test traces; attitude outside I/Q-1M's range in 133 of 381 windows (excluded from primary).
+- Rig held differently from I/Q-1M: LiDAR 1.05-1.36 m above ground against 1.09 on the development test traces; attitude outside I/Q-1M's range in 166 of 381 windows, and standing still in 77 (I/Q-1M fifth: 3 % of windows static, median 1.4 m/s); both excluded from primary.
 - Pose for the CFAR sweeps from KISS-ICP, not I/Q-1M's SLAM (validated on fifth).
 - Camera intrinsics not measured on this camera; camera-LiDAR extrinsics confirmed to ~1 deg in yaw and visually in pitch (`docs/realworld-v4-checks.md` section 3).
 - **Radar mount on 10/29**: the relative RA-vs-LiDAR check puts the dusk and night captures at I/Q-1M's radar-LiDAR azimuth and the three 10/29 day captures ~3.5 deg off. The day captures are the reference of statistics A and C, so a radar handicap on the day side would inflate A (towards "reproduce"). Pre-registered sensitivity: A recomputed with the 10/29 R-GRT map rotated back 3.5 deg (`yawfix`, `configs/realworld_v4.yaml mount_check`); if A's verdict differs, the main verdict is reported as "mount-sensitive". The rotation was set from the raw-data check, before any score, and is never tuned on a score.
@@ -110,3 +110,14 @@ Total ~0.9 GPU-h (the CP-calibration shards add ~0.05), ask for **2 GPU-h** (mar
 
 ## 10. Not in this step: object-level evaluation
 Would need: teacher boxes on the captures' LiDAR (OpenBox / VoxelNeXt as det-v1, GPUs 0-1 only, ~0.5 GPU-h), the Claude labelling pass on the label rows (Batches API) and Po-Lin's audit (hours, his time), then the R / C+R box heads of Amendment A run on the capture maps. Not planned, not estimated further here.
+
+## 11. Frozen inputs of the readout
+Window labels, `data/results/realworld_v4/segments/captures/` (sha256; `realworld/v4_score.py` writes the hashes it read into its report, and a mismatch with this list means the labels changed after this design):
+```
+d553d30bbabe6b8a414d1cef01db1297d4f72b3605086dba081e2baae9829e3f  2026-10-29.15-49-40.json
+33ea8567c97526ebf9028aadfdffc4c1b2b485b7c4ddd9fb097e51251b520994  2026-10-29.16-12-38.json
+9bb45b25d446d8b90dfbbbaa09d604522381db7add629cf4896ad3223033d316  2026-10-29.16-27-55.json
+f91eee410cfe36b4d42ad8fc83b209a226d979b88554740c3a27b4699d0ede20  2026-11-03.17-11-37.json
+629a91ad9baa217761dc55b9a06d5d91c322dc3d67de204e69b7f628be68538e  2026-11-05.19-11-08.json
+```
+If Po-Lin's audit changes an indoor range, the labels are regenerated (`realworld/segments.py`), this list is updated in a reviewed commit, and that happens before any score.
