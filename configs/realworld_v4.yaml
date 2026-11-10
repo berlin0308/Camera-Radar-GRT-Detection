@@ -1,0 +1,31 @@
+# Protocol v4 on Po-Lin's red-rover captures (docs/designs/v4-realworld.md). Frozen with the pre-registration: nothing here is set from a score.
+# Window labels come from realworld/segments.py (raw LiDAR, IMU, camera brightness, the KISS-ICP pose; no model output).
+captures:            # capture folder under data/iq1m/realworld -> condition, from the solar elevation (realworld/segments.py condition_of) and checked on image brightness
+  2026-10-29.15-49-40: day
+  2026-10-29.16-12-38: day
+  2026-10-29.16-27-55: day
+  2026-11-03.17-11-37: dusk
+  2026-11-05.19-11-08: night
+condition:
+  day_min_deg: 6.0       # sun above 6 deg: day
+  night_max_deg: -6.0    # sun below -6 deg (end of civil twilight): night; in between: dusk
+windows:             # realworld/segments.py label rules; set 2026-11-11 from covariates and contact sheets only, before any cache for scoring existed
+  static_speed_max: 0.2      # m/s, median planar speed of the KISS-ICP pose over the window (the rig set down on a desk or a bench)
+  # Attitude: the GT is a fixed z band (-0.3...0.6 m) in the LiDAR frame, so a rig held off level moves the band into the ground or above the obstacles,
+  # and every model was trained on I/Q-1M's handheld attitudes. Envelope = p0.5-p99.5 of the 10 s window-mean IMU pitch / roll of outdoor/fifth and
+  # outdoor/shadyside.central (468 windows: pitch -2.03...5.04, roll -3.94...3.80 deg), widened by 3 deg. Same rig and IMU (Ouster serial
+  # 992112000195 in every lidar.json), so the IMU axes are the same.
+  pitch_range_deg: [-5.0, 8.0]
+  roll_range_deg: [-6.9, 6.8]
+indoor_windows:      # visual audit of the contact sheets (data/results/realworld_v4/segments/captures/<capture>.jpg), inclusive window ranges
+  2026-10-29.15-49-40: [[0, 22]]            # desk, hallways, lift, exit door
+  2026-10-29.16-12-38: []                   # outdoor throughout (the LiDAR overhead cue is high under the trees of windows 0-11)
+  2026-10-29.16-27-55: []                   # outdoor plaza throughout
+  2026-11-03.17-11-37: [[14, 14], [21, 40]] # 14 covered passage; 21-40 inside buildings
+  2026-11-05.19-11-08: [[0, 20], [113, 129]]  # desk, lab, hallways, lobby; 113-129 building entrance, stairwell, hallway
+analysis:
+  fold: fifth            # checkpoints and cd_min of fold fifth, seed 0 (I/Q-1M models that never trained on the fifth location, i.e. CMU campus)
+  seed: 0
+  test_stride: 4         # every 4th GT row of the stride-4 GT cache (1.25 Hz), as the development test traces
+  block_s: 10.0          # bootstrap block, 2,000 resamples, seed 0 (scripts/protocol_v3_report.py)
+  phi_gap_m: 0.2         # follow-the-failing-sensor gap, Amendment A (sbev/controls.py GAP_M)

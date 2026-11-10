@@ -1,5 +1,8 @@
 """Check a self-recorded red-rover capture against I/Q-1M and build its caches (P0.8, 10/07; rig day = week of 10/19).
 
+Protocol v4 (Simple-BEV columns) does not use the exports below: its captures go through realworld/v4_prepare.py, v4_forward.py and v4_score.py
+(docs/designs/v4-realworld.md). The checks here are still the first step for any capture.
+
   python realworld/ingest.py --name rigday1 [--intrinsics cam.json] [--device cuda:0] [--check-only]
 Raw capture: $CAPSTONE_ROOT/data/iq1m/realworld/<name> (I/Q-1M / roverd layout; data_s4/iq1m links to it).
 Caches and results: the sweep root data_s4 (where every fusion run and threshold lives), at stride 1.
