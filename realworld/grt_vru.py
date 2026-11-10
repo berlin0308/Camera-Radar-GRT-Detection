@@ -28,8 +28,9 @@ import os
 import sys
 from pathlib import Path
 
-import numpy as np
-import yaml
+os.environ.setdefault("OMP_NUM_THREADS", "1")          # before numpy; spawned workers inherit it (<= 8 threads in all)
+import numpy as np  # noqa: E402
+import yaml  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -321,7 +322,6 @@ def cmd_report(a) -> None:
 
 
 def main() -> None:
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("stage", choices=["measure", "fire", "report"])
     ap.add_argument("--set", choices=["real", "fifth"])
