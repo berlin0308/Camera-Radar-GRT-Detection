@@ -11,6 +11,7 @@ independently. Day = the three day captures pooled (blocks per capture), dusk an
   IQ1M_DATA=$CAPSTONE_ROOT/data_s4/realworld_v4 SCOREBOARD_PROFILE=v31 SCOREBOARD_ROOT=$CAPSTONE_ROOT/data_s4/realworld_v4/scoreboard_v4 \
     python realworld/v4_score.py records --segments <dir of realworld/segments.py output>
   ... python realworld/v4_score.py report --segments <dir>
+  ... python realworld/v4_score.py f05 --segments <dir>      # F@0.5 paired differences + metric agreement, added after the readout (2026-11-11)
 """
 import argparse
 import hashlib
@@ -168,7 +169,8 @@ def load(col: str, trace: str, row: str = "clean"):
             "ts": z["ts"], "row": z["row"]}
 
 
-def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: float, hashes: dict) -> dict | None:
+def condition_data(traces: list, seg_dir: Path, which: str, hashes: dict) -> tuple | None:
+    """({(column, row, "cd" | "f" | "gt_cells"): per-frame values on the kept frames, captures pooled}, {trace: kept ts}), or None when no frame is kept."""
     data, ts = {}, {}
     for t in traces:
         f = seg_dir / f"{t.split('/')[-1]}.json"
@@ -189,8 +191,14 @@ def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: flo
                     data.setdefault((col, row, k), []).append(d[k][keep])
     data = {k: np.concatenate(v) for k, v in data.items() if len(v) == len(traces)}
     ts = {t: v for t, v in ts.items() if len(v)}
-    if not ts:
+    return (data, ts) if ts else None
+
+
+def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: float, hashes: dict) -> dict | None:
+    got = condition_data(traces, seg_dir, which, hashes)
+    if got is None:
         return None
+    data, ts = got
     c = Cond(ts, seed)
     cd = lambda col, row="clean": data[(col, row, "cd")]
     s = {"frames": c.n, "blocks": c.nblocks, "gt_cells_mean": float(data[("sbev_c", "clean", "gt_cells")].mean())}
@@ -255,10 +263,118 @@ def stage_report(seg_dir: Path, opoints: Path) -> None:
     print("\n".join(md))
 
 
+# ----- F@0.5 paired differences, added after the readout (2026-11-11) -----
+# Po-Lin's request after Chamfer and F@0.5 appeared to disagree on the day means. Chamfer stays the registered primary; nothing below changes a verdict, and
+# the registered report (stage `report`, reports/v4_realworld.{md,json}) is left as it was: this stage writes reports/v4_realworld_f05.{md,json}.
+
+ADDED_F = "added after readout (2026-11-11)"
+NAMES = {"sbev_grt": "C+R-GRT", "sbev_cfar": "C+R-CFAR", "rgrt": "R-GRT", "sbev_c": "C"}
+F_PAIRS = {"grt_minus_cfar": ("sbev_grt", "sbev_cfar"), "rgrt_minus_c": ("rgrt", "sbev_c"), "grt_minus_rgrt": ("sbev_grt", "rgrt")}
+AGREE_KINDS = ("agree", "disagree", "Chamfer only", "F only", "neither")
+
+
+def favours(s: dict, higher_better: bool) -> int:
+    """+1: the CI of (a - b) says a is better, -1: b is better, 0: the CI includes 0. Chamfer: lower is better; F@0.5: higher is better."""
+    lo, hi = s["ci"]
+    if not (lo > 0 or hi < 0):
+        return 0
+    return (1 if lo > 0 else -1) * (1 if higher_better else -1)
+
+
+def agreement(cd: dict, f: dict) -> str:
+    """Whether Chamfer and F@0.5 favour the same method (both statistics of a - b)."""
+    c, g = favours(cd, False), favours(f, True)
+    if c and g:
+        return "agree" if c == g else "disagree"
+    return "Chamfer only" if c else "F only" if g else "neither"
+
+
+def pair_stats(c: Cond, data: dict) -> dict:
+    """{pair: {"cd": paired a - b, "f": paired a - b}} on the clean row; both metrics on the same frames with the condition's one set of weights. Also
+    C - R-GRT, the per-condition term of statistic A."""
+    out = {}
+    for name, (a, b) in {**F_PAIRS, "c_minus_rgrt": ("sbev_c", "rgrt")}.items():
+        if all((col, "clean", "cd") in data for col in (a, b)):
+            out[name] = {k: paired(c, data[(a, "clean", k)], data[(b, "clean", k)]) for k in ("cd", "f")}
+    return out
+
+
+def f05_questions(n: dict, d: dict) -> dict:
+    """Statistics A, B, C of section 5 in both metrics: A = [C - R-GRT]_night - [C - R-GRT]_day, B = [C+R-GRT - C+R-CFAR]_night, C = B_night - B_day."""
+    q = {"A": ("sbev_c", "rgrt", {k: contrast(n["c_minus_rgrt"][k], d["c_minus_rgrt"][k]) for k in ("cd", "f")}),
+         "B": ("sbev_grt", "sbev_cfar", {k: {"est": n["grt_minus_cfar"][k]["est"], "ci": n["grt_minus_cfar"][k]["ci"]} for k in ("cd", "f")}),
+         "C": ("sbev_grt", "sbev_cfar", {k: contrast(n["grt_minus_cfar"][k], d["grt_minus_cfar"][k]) for k in ("cd", "f")})}
+    return {k: {"a": a, "b": b, **v, "agreement": agreement(v["cd"], v["f"])} for k, (a, b, v) in q.items()}
+
+
+def fmt_stat(s: dict) -> str:
+    return f"{s['est']:+.3f} [{s['ci'][0]:+.3f}, {s['ci'][1]:+.3f}]"
+
+
+def fmt_agree(cd: dict, f: dict, a: str, b: str) -> str:
+    k, win = agreement(cd, f), {1: NAMES[a], -1: NAMES[b]}
+    if k == "disagree":
+        return f"**disagree** (Chamfer: {win[favours(cd, False)]}, F: {win[favours(f, True)]})"
+    if k == "agree" or k == "Chamfer only":
+        return f"{k} ({win[favours(cd, False)]})"
+    return f"{k} ({win[favours(f, True)]})" if k == "F only" else k
+
+
+STAT_TEXT = {"A": "A. camera DiD: [C - R-GRT]_night - [C - R-GRT]_day", "B": "B. [C+R-GRT - C+R-CFAR]_night", "C": "C. B_night - B_day"}
+
+
+def stage_f05(seg_dir: Path) -> None:
+    from scoreboard.defs import ROOT
+    cfg = yaml.safe_load(open(RW_CFG))
+    by_cond = {}
+    for cap, cond in cfg["captures"].items():
+        by_cond.setdefault(cond, []).append(f"realworld/{cap}")
+    hashes = {}
+    strip = lambda v: {k: x for k, x in v.items() if k != "boot"}
+    out = {"label": ADDED_F, "realworld_cfg_sha256": hashlib.sha256(RW_CFG.read_bytes()).hexdigest(), "segments": hashes}
+    md = [f"# Protocol v4 on the red-rover captures: F@0.5 paired differences ({ADDED_F})", "",
+          "Generated by `realworld/v4_score.py f05` from the stored records; secondary, Chamfer stays the registered primary and no verdict reads this. "
+          "Same frames, windows, 10 s blocks and resampling weights (per-condition seeds) as `report`. Sign convention: Chamfer lower is better, F@0.5 higher "
+          "is better; every difference is a - b, so a negative Chamfer difference and a positive F difference both favour a. A and C are night - day "
+          "contrasts of a - b: there, \"favours a\" means the night moves the pair toward a. Agreement: `agree` / `disagree` when both CIs exclude 0 and "
+          "favour the same / opposite method; `Chamfer only` / `F only` when only that CI excludes 0; `neither` when both include 0.", ""]
+    for which in SETS:
+        res, cells = {"conditions": {}}, []
+        per = {}
+        for cond, traces in by_cond.items():
+            got = condition_data(traces, seg_dir, which, hashes)
+            if got is None:
+                continue
+            per[cond] = pair_stats(Cond(got[1], COND_SEED[cond]), got[0])
+            res["conditions"][cond] = {p: {k: strip(v) for k, v in m.items()} for p, m in per[cond].items()}
+        md += [f"## Window set: {which}", "", "| statistic / pair | condition | a - b, Chamfer (m) [95% CI] | a - b, F@0.5 [95% CI] | agreement |", "|---|---|---:|---:|---|"]
+        if "night" in per and "day" in per and "c_minus_rgrt" in per["night"] and "grt_minus_cfar" in per["day"]:
+            res["questions"] = f05_questions(per["night"], per["day"])
+            for k, v in res["questions"].items():
+                md.append(f"| {STAT_TEXT[k]} | {'night' if k == 'B' else 'night - day'} | {fmt_stat(v['cd'])} | {fmt_stat(v['f'])} | {fmt_agree(v['cd'], v['f'], v['a'], v['b'])} |")
+                cells.append((f"{k}", v["agreement"]))
+        for cond in ("day", "dusk", "night"):
+            for p, (a, b) in F_PAIRS.items():
+                if cond in per and p in per[cond]:
+                    m = per[cond][p]
+                    md.append(f"| {NAMES[a]} - {NAMES[b]} | {cond} | {fmt_stat(m['cd'])} | {fmt_stat(m['f'])} | {fmt_agree(m['cd'], m['f'], a, b)} |")
+                    cells.append((f"{cond} {NAMES[a]} - {NAMES[b]}", agreement(m["cd"], m["f"])))
+        count = {k: sum(x == k for _, x in cells) for k in AGREE_KINDS}
+        dis = [n for n, x in cells if x == "disagree"]
+        res["agreement_counts"], res["disagree"] = count, dis
+        md += ["", f"Agreement over the {len(cells)} cells (A, B, C and 3 pairs x {len(per)} conditions): " + ", ".join(f"{k} {count[k]}" for k in AGREE_KINDS)
+               + ". Disagree: " + (", ".join(dis) if dis else "none") + ".", ""]
+        out[which] = res
+    (ROOT / "reports").mkdir(parents=True, exist_ok=True)
+    json.dump(out, open(ROOT / "reports/v4_realworld_f05.json", "w"), indent=1, default=_plain)
+    (ROOT / "reports/v4_realworld_f05.md").write_text("\n".join(md) + "\n")
+    print("\n".join(md))
+
+
 def main() -> None:
     from iq1m_paths import SWEEP_DATA
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("stage", choices=["records", "report"])
+    ap.add_argument("stage", choices=["records", "report", "f05"], help="f05: F@0.5 paired differences, added after the readout (2026-11-11)")
     ap.add_argument("--segments", type=Path, required=True, help="realworld/segments.py output folder (frozen with the design)")
     ap.add_argument("--opoints", type=Path, default=SWEEP_DATA / "scoreboard_v4/opoints.json", help="the FORMAL v4 operating points (read only)")
     ap.add_argument("--jobs", type=int, default=8)
@@ -270,8 +386,10 @@ def main() -> None:
         import multiprocessing as mp
         mp.set_start_method("spawn", force=True)
         stage_records(a.opoints, a.jobs)
-    else:
+    elif a.stage == "report":
         stage_report(a.segments, a.opoints)
+    else:
+        stage_f05(a.segments)
 
 
 if __name__ == "__main__":
