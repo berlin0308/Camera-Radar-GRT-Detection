@@ -38,6 +38,7 @@ def main() -> None:
     ap.add_argument("--gpus", type=int, nargs="+", required=True)
     ap.add_argument("--jobs", nargs="+", required=True, help="column:fold:seed, in priority order")
     ap.add_argument("--poll", type=int, default=120)
+    ap.add_argument("--stop-h", type=float, default=150.0, help="GPU-h stop passed to the jobs as SBEV_STOP_H (the driver's own default is 150 of the approved 157)")
     ap.add_argument("--adopt", nargs="*", default=[], help="gpu:column:fold:seed of a job already running in its tmux session v4q_<column>_<fold>_s<seed> (queue restart): held as running, never started again")
     a = ap.parse_args()
     v4 = sb_root_v4()
@@ -74,8 +75,9 @@ def main() -> None:
             g = free.pop(0)
             name = f"v4q_{col}_{fold}_s{seed}"
             lf = log / f"{col}_{fold}_s{seed}.log"
-            subprocess.run(["tmux", "new", "-d", "-s", name, f"SBEV_WORKERS=8 bash scripts/run_v4_trackA.sh run {col} {fold} {seed} {g} >> {lf} 2>&1"], cwd=REPO, check=True)
-            print(f"{time.strftime('%m-%d %H:%M')} started {job} on GPU {g} ({name})", flush=True)
+            subprocess.run(["tmux", "new", "-d", "-s", name, f"SBEV_WORKERS=8 SBEV_STOP_H={a.stop_h} bash scripts/run_v4_trackA.sh run {col} {fold} {seed} {g} >> {lf} 2>&1"], cwd=REPO, check=True)
+            gname = subprocess.run(["nvidia-smi", "-i", str(g), "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
+            print(f"{time.strftime('%m-%d %H:%M')} started {job} on GPU {g} [{gname}] ({name})", flush=True)
             running[g] = (name, job, str(lf))
             launched[g] = time.time()
             pending.remove(job)

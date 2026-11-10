@@ -1,6 +1,6 @@
 # Radome capture: validation protocol (pre-registered)
 
-Status: written 2026-11-07 on `eng/radar-v32` (radar degradation protocol v3.2, `docs/experiments.md`), from §3(c) of the Research audit "Radar degradation audit vs sources" (Notion, https://app.notion.com/p/410503add8a68184a247f6ad89c38ad9). Po-Lin's decision of 2026-11-07: commit this before the capture. It must be on `master` before the Tianshu capture (before 11/20). The capture log names the commit of this file it followed.
+Status: **Dropped 2026-11-08, not run** (Po-Lin; no radome capture will be made, so nothing below is executed and the weather model stays unvalidated by capture). Originally: written 2026-11-07 on `eng/radar-v32` (radar degradation protocol v3.2, `docs/experiments.md`), from §3(c) of the Research audit "Radar degradation audit vs sources" (Notion, https://app.notion.com/p/410503add8a68184a247f6ad89c38ad9). Po-Lin's decision of 2026-11-07: commit this before the capture. It must be on `master` before the Tianshu capture (before 11/20). The capture log names the commit of this file it followed.
 
 ## Principle: validation, not tuning
 

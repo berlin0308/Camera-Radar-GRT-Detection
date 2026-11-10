@@ -4,6 +4,7 @@
   python -m sbev.budget check --stop 150 --margin 12      # exits non-zero if ledger + margin passes the stop (needs Po-Lin past it)
   python -m sbev.budget show
   --file amend    a separate ledger line: add writes ledger/amend.jsonl and check / show read only that file (Amendment A: 50 GPU-h of its own, stop 50)
+Without --file, check / show read the Track A line: every ledger file except the ones that have a line of their own (OWN_LINES), so amend bookings never count against Track A's stop.
 """
 import argparse
 import json
@@ -12,6 +13,17 @@ import time
 from scoreboard import store
 from sbev.common import sb_root_v4
 
+OWN_LINES = {"amend"}      # ledger files with their own approval and stop (Amendment A); excluded from the default (Track A) total
+
+
+def ledger_rows(ledger, file=None) -> list:
+    """Bookings of one line: `file` -> ledger/<file>.jsonl only; none -> every ledger file except OWN_LINES."""
+    if not ledger.exists():
+        return []
+    files = [ledger / f"{file}.jsonl"] if file else [f for f in sorted(ledger.glob("*.jsonl")) if f.stem not in OWN_LINES]
+    return [json.loads(x) for f in files if f.exists() for x in f.read_text().splitlines()]
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("what", choices=["add", "check", "show"])
@@ -19,7 +31,7 @@ if __name__ == "__main__":
     ap.add_argument("--seconds", type=float)
     ap.add_argument("--stop", type=float, default=150.0)
     ap.add_argument("--margin", type=float, default=0.0)
-    ap.add_argument("--file", help="own ledger line: ledger/<file>.jsonl only (default: driver.jsonl for add, every ledger file for check / show)")
+    ap.add_argument("--file", help="own ledger line: ledger/<file>.jsonl only (default: driver.jsonl for add; for check / show every ledger file except the own lines, i.e. Track A)")
     ap.add_argument("--approved", type=float, default=157.0)
     a = ap.parse_args()
     root = sb_root_v4()
@@ -28,7 +40,7 @@ if __name__ == "__main__":
         ledger.mkdir(parents=True, exist_ok=True)
         with open(ledger / f"{a.file or 'driver'}.jsonl", "a") as f:
             f.write(json.dumps({"stage": a.stage_name, "gpu_s": a.seconds, "time": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n")
-    rows = [json.loads(x) for f in sorted(ledger.glob(f"{a.file}.jsonl" if a.file else "*.jsonl")) for x in f.read_text().splitlines()] if ledger.exists() else []
+    rows = ledger_rows(ledger, a.file)
     h = sum(r["gpu_s"] for r in rows) / 3600
     if a.what == "show":
         for r in rows:
