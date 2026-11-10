@@ -241,7 +241,7 @@ def panel(fig, spec, frame: tuple, cond: str, tag: str, tboxes: list, heads: dic
         if ok.all():
             u0, v0 = uv.min(0)
             u1, v1 = uv.max(0)
-            a.add_patch(Rectangle((u0, v0), u1 - u0, v1 - v0, fill=False, lw=1.4, ec="#111111" if b[0] == "vehicle" else "#FFD43B"))
+            a.add_patch(Rectangle((u0, v0), u1 - u0, v1 - v0, fill=False, lw=1.6, ec="#FFFFFF" if b[0] == "vehicle" else "#FFD43B"))
     a.set_axis_off()
     a.set_title(f"{cond} {tag} | {t.split('/')[-1]} row {r}", fontsize=10, loc="left")
     b_ax = fig.add_subplot(g[1])
@@ -250,9 +250,9 @@ def panel(fig, spec, frame: tuple, cond: str, tag: str, tboxes: list, heads: dic
     A, R = np.meshgrid(az, rr, indexing="ij")
     X, Y = R * np.cos(-A), R * np.sin(-A)
     p = prob.astype(float) / 255
-    b_ax.pcolormesh(-Y, X, np.ma.masked_less(p, 3 / 255), cmap="Greys", vmin=0, vmax=1, shading="auto", rasterized=True)
+    b_ax.pcolormesh(-Y, X, np.ma.masked_less(p, 3 / 255), cmap="Greys", vmin=0, vmax=0.5, shading="auto", rasterized=True)   # dark = high, >= 0.5 black
     if len(cfar):
-        b_ax.scatter(-cfar[:, 1], cfar[:, 0], s=2, c="#2F6FB0", lw=0, label="CFAR 5 sweeps")
+        b_ax.scatter(-cfar[:, 1], cfar[:, 0], s=0.6, c="#2F6FB0", alpha=0.35, lw=0, label="CFAR 5 sweeps")
     for bx in tboxes:
         rect(b_ax, bx[3], bx[4], bx[6], bx[7], bx[9], color=ink("light"), lw=1.3)
     styles = {0: dict(color="#F0505A", lw=1.4), 1: dict(color=FP["light"], lw=1.2, ls="--")}
@@ -313,12 +313,12 @@ def cmd_render(a) -> None:
             summary.append({"group": name, "condition": cond, "trace": t, "row": r, "teacher_vru": sum(1 for b in tb if b[0] == "vru"),
                             "teacher_vehicle": sum(1 for b in tb if b[0] == "vehicle"),
                             **{h: {"vru": sum(1 for p in v if p[0] == "vru"), "vehicle": sum(1 for p in v if p[0] == "vehicle")} for h, v in per[f].items()}})
-        leg = [Line2D([], [], color=ink("light"), lw=1.3, label="VoxelNeXt teacher (provisional; camera: black vehicle, yellow VRU)"),
+        leg = [Line2D([], [], color=ink("light"), lw=1.3, label="VoxelNeXt teacher (provisional; on the camera: white vehicle, yellow VRU)"),
                Line2D([], [], color="#F0505A", lw=1.4, label="legacy R head (OpenBox targets), stored thresholds"),
                Line2D([], [], color=FP["light"], lw=1.2, ls="--", label="B2 R head (VoxelNeXt targets), legacy thresholds"),
                Line2D([], [], marker="o", ls="", color="#2F6FB0", ms=3, label="CFAR, 5 sweeps"),
-               Line2D([], [], marker="s", ls="", color="#888888", ms=5, label="GRT probability (>= 3/255, grey = higher)")]
-        fig.legend(handles=leg, ncol=5, loc="lower center", frameon=False, fontsize=10)
+               Line2D([], [], marker="s", ls="", color="#888888", ms=5, label="GRT probability (>= 3/255; black = 0.5 or more)")]
+        fig.legend(handles=leg, ncol=3, loc="lower center", frameon=False, fontsize=10)
         p = OUT / f"sheet_{name.replace(' ', '_')}.png"
         fig.savefig(p, dpi=100)
         plt.close(fig)
