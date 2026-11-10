@@ -320,6 +320,13 @@ def fmt_agree(cd: dict, f: dict, a: str, b: str) -> str:
     return f"{k} ({win[favours(f, True)]})" if k == "F only" else k
 
 
+def frozen_hashes(design: Path = REPO / "docs/designs/v4-realworld.md") -> dict:
+    """{label file name: sha256} from section 11 of the design (the frozen window labels)."""
+    import re
+    sec = design.read_text().split("## 11.")[1]
+    return {m.group(2): m.group(1) for m in re.finditer(r"^([0-9a-f]{64})\s+(\S+\.json)$", sec, re.M)}
+
+
 STAT_TEXT = {"A": "A. camera DiD: [C - R-GRT]_night - [C - R-GRT]_day", "B": "B. [C+R-GRT - C+R-CFAR]_night", "C": "C. B_night - B_day"}
 
 
@@ -348,7 +355,7 @@ def stage_f05(seg_dir: Path) -> None:
             per[cond] = pair_stats(Cond(got[1], COND_SEED[cond]), got[0])
             res["conditions"][cond] = {p: {k: strip(v) for k, v in m.items()} for p, m in per[cond].items()}
         md += [f"## Window set: {which}", "", "| statistic / pair | condition | a - b, Chamfer (m) [95% CI] | a - b, F@0.5 [95% CI] | agreement |", "|---|---|---:|---:|---|"]
-        if "night" in per and "day" in per and "c_minus_rgrt" in per["night"] and "grt_minus_cfar" in per["day"]:
+        if all(c in per and p in per[c] for c in ("night", "day") for p in ("c_minus_rgrt", "grt_minus_cfar")):
             res["questions"] = f05_questions(per["night"], per["day"])
             for k, v in res["questions"].items():
                 md.append(f"| {STAT_TEXT[k]} | {'night' if k == 'B' else 'night - day'} | {fmt_stat(v['cd'])} | {fmt_stat(v['f'])} | {fmt_agree(v['cd'], v['f'], v['a'], v['b'])} |")
@@ -362,9 +369,14 @@ def stage_f05(seg_dir: Path) -> None:
         count = {k: sum(x == k for _, x in cells) for k in AGREE_KINDS}
         dis = [n for n, x in cells if x == "disagree"]
         res["agreement_counts"], res["disagree"] = count, dis
-        md += ["", f"Agreement over the {len(cells)} cells (A, B, C and 3 pairs x {len(per)} conditions): " + ", ".join(f"{k} {count[k]}" for k in AGREE_KINDS)
+        md += ["", f"Agreement over the {len(cells)} cells above (A, B and C when night and day are both scored, plus each condition's pairs; B is also the night "
+               "C+R-GRT - C+R-CFAR cell, so that statistic is counted twice): " + ", ".join(f"{k} {count[k]}" for k in AGREE_KINDS)
                + ". Disagree: " + (", ".join(dis) if dis else "none") + ".", ""]
         out[which] = res
+    frozen = frozen_hashes()
+    bad = sorted(t for t, h in hashes.items() if frozen.get(t.split("/")[-1] + ".json") != h)
+    if bad:
+        raise SystemExit(f"window labels differ from docs/designs/v4-realworld.md section 11: {bad}")
     (ROOT / "reports").mkdir(parents=True, exist_ok=True)
     json.dump(out, open(ROOT / "reports/v4_realworld_f05.json", "w"), indent=1, default=_plain)
     (ROOT / "reports/v4_realworld_f05.md").write_text("\n".join(md) + "\n")

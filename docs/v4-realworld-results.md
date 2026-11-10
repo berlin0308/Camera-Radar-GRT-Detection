@@ -36,7 +36,7 @@ Pre-registration: `docs/designs/v4-realworld.md` (PR #20, merged before any scor
 
 ## Changes after the pre-registration
 - `realworld/v4_score.py`: JSON serialisation of numpy scalars in the report writer (`_plain`); the first report run stopped at writing the file. No statistic changed.
-- F@0.5 paired differences and the metric-agreement table (section below): a new stage `realworld/v4_score.py f05` writing `reports/v4_realworld_f05.{md,json}`; the loader shared with `report` was split out (`condition_data`), and `report` re-run afterwards gives the same json and md sha256s (`fbd4aa92...`, `ee5d7f81...`). Added after the readout (2026-11-11).
+- F@0.5 paired differences and the metric-agreement table (section below): a new stage `realworld/v4_score.py f05` writing `reports/v4_realworld_f05.{md,json}`, which refuses to write if the window labels it read differ from section 11 of the design (they do not); the loader shared with `report` was split out (`condition_data`), and `report` re-run afterwards gives the same json and md sha256s (`fbd4aa92...`, `ee5d7f81...`). Added after the readout (2026-11-11).
 
 ## F@0.5 paired differences, added after readout (2026-11-11)
 

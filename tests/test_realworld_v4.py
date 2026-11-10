@@ -253,6 +253,12 @@ class TestF05(unittest.TestCase):
         self.assertNotIn("boot", q["B"]["cd"])
         json.dumps(q)
 
+    def test_frozen_hashes(self):
+        from realworld.v4_score import frozen_hashes
+        h = frozen_hashes()
+        self.assertEqual(len(h), 5)
+        self.assertEqual(h["2026-11-05.19-11-08.json"], "629a91ad9baa217761dc55b9a06d5d91c322dc3d67de204e69b7f628be68538e")
+
 
 class TestFigureRule(unittest.TestCase):
     def test_pick_median(self):
