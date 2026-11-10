@@ -1307,6 +1307,8 @@ Source: Research audit "Radar degradation audit vs sources" (Notion, https://app
 
 **Added, to report with v3.2.** A sensitivity row rain S4 with the radome film at 0 dB against 8 dB, since the ASSUMED film term, not the clutter, drives rain S2–S4 (after the cover loss the clutter is nearly flat over S2–S4: CNR +20.8 / +20.7 / +19.8 dB at 1 m).
 
+**Comment correction, pending (2026-11-11; applied after the last amend run).** The equivalent water film of the rain radome term (0.5-8 dB two-way) is about 0.01-0.055 mm, not 0.01-0.12 mm: read from Arage 2006 Fig 4.3/4.4, where thin films are far lossier per mm than the thick-film slope (~30 dB/mm one way, eq. 4.13) that the old figure assumed; Ehrnsperger et al. 2019 Table 1 is linear only above 0.4 mm and does not apply below it. The figures came from main and were not independently verified. Comment text only: no value changes. It is not in `configs/degradation.yaml` yet because that file is in `code_hashes()` (a forward refuses a run trained with another hash); the comment edit goes in once the last Amendment A run has finished (or PR-B hashes the YAML parsed).
+
 **Before the real-world radome capture.** `docs/designs/radome-validation.md` pre-registers the measurements, the estimator and the placement rule; weather parameters are never edited from the capture.
 
 **Code-hash note.** `scoreboard/store.py` hashes `augment/radar_degrade.py` (`CODE_FILES`), so v3.1 stages refuse to continue on this code: v3.2 results go to their own store. `configs/degradation.yaml` is not hashed.

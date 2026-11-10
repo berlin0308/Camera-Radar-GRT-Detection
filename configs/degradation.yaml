@@ -37,10 +37,9 @@ radar:
     # ASSUMED (calibrated, no source for the rate -> film mapping): water film on the radome, two-way.
     # This term, not the clutter, drives rain S2-S4: after the cover loss the clutter is nearly flat over
     # S2-S4 (CNR +20.8 / +20.7 / +19.8 dB at 1 m; audit 2026-11-07), so report the sensitivity row
-    # rain S4 with cover 0 vs 8 dB. Equivalent uniform film: 0.5-8 dB two-way = about 0.01-0.055 mm of water
-    # (corrected 2026-11-09 from 0.01-0.12 mm: read from [Arage 2006] Fig 4.3/4.4, where thin films are far lossier per mm than the
-    # thick-film slope; the ~30 dB/mm one way of [Arage 2006] eq. 4.13 (~33 dB/mm at 76.5 GHz) does not hold at these thicknesses).
-    # [Ehrnsperger et al. 2019] Table 1 (14.8 dB + 28.4 dB/mm (d - 0.4 mm) at 77 GHz) is linear only above 0.4 mm, so it does not apply below it. [Arage 2006]: films of 0.06-0.23 mm cut the
+    # rain S4 with cover 0 vs 8 dB. Equivalent uniform film: 0.5-8 dB two-way = 0.01-0.12 mm of water at
+    # about 30 dB/mm one way ([Arage 2006] eq. 4.13: ~33 dB/mm at 76.5 GHz; [Ehrnsperger et al. 2019]
+    # Table 1: 14.8 dB + 28.4 dB/mm (d - 0.4 mm) at 77 GHz). [Arage 2006]: films of 0.06-0.23 mm cut the
     # detection range to 56-22% of dry (10-26 dB two-way), but a film that thick needs standing water;
     # automotive radomes shed rain. Calibrated so that the total two-way loss at 150 mm/h is ~10 dB, the
     # ~45% detection-range loss reported for 77 GHz radar in severe rain [Zang et al. 2019]; caveats: the
