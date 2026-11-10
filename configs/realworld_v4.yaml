@@ -29,3 +29,13 @@ analysis:
   test_stride: 4         # every 4th GT row of the stride-4 GT cache (1.25 Hz), as the development test traces
   block_s: 10.0          # bootstrap block, 2,000 resamples, seed 0 (scripts/protocol_v3_report.py)
   phi_gap_m: 0.2         # follow-the-failing-sensor gap, Amendment A (sbev/controls.py GAP_M)
+calibration:         # fixed 2026-11-11 BEFORE reading Po-Lin's CP calibration (github.com/berlin0308/radar-camera-3d calib/)
+  primary: iq1m      # the calibration the v4 models were trained with, unchanged: official fisheye intrinsics, Simple-BEV extrinsics ASSUMED identity,
+                     # LiDAR frame = radar frame; nothing fitted on the captures
+  cp_check: independent check only. Compare its camera<->LiDAR and radar<->LiDAR transforms with ours (configs/calibration/camera_lidar.yaml;
+            radar = LiDAR frame); report the rotation angle and translation of the difference.
+  tolerance:         # a secondary column "C+R-GRT, CP calibration" is added only if a difference exceeds these; chosen before looking, never by score
+    camera_lidar_rot_deg: 1.0     # the stated accuracy of our self-calibration (about 1 deg / 3 cm, camera_lidar.yaml)
+    camera_lidar_trans_m: 0.03
+    radar_lidar_rot_deg: 2.0      # one azimuth step of the RA check is ~1 deg; the GRT grid is 0.18 deg; 2 deg = 0.35 m at 10 m
+    radar_lidar_trans_m: 0.0874   # one radar range bin
