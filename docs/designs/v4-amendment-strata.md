@@ -88,3 +88,13 @@ Every weather row is simulated (v3.2 radar degradation); the rain radome film is
 ## 10. Not decided here
 
 Which statement becomes the paper's insight (Po-Lin asks Matt around 11/27); whether the P2 heads are worth ~4-6 GPU-h; the final-fold run. Related evidence: Explore "sensor selection" and "radar representation" pages; the rain-component Explore result is not on Notion yet.
+
+## 11. Implementation record
+
+**2026-11-11, before any strata number or AP existed (no head trained, no label frozen for this use).** The amendment is silent on three scoring details; `eval/strata_score.py` fixes them, the same way for both sides of every pair:
+
+- **Motion cells and false positives.** The other motion labels' boxes become ignore regions (a detection on one is neither right nor wrong; `gt_build.truth_from_records(demote=...)`), and every detection that matches nothing is a false positive in every motion cell (KITTI-style: a motion cell is a recall slice at the system's whole-frame precision). The alternative, counting only false positives near a box of the cell's motion, is undefined for a false positive that is near no box.
+- **Condition cells.** AP per severity row S1-S4, then the mean over the four; the paired difference is the mean over severities of the per-severity difference, per resample, with one set of block weights for all four (section 3: "the same resampled blocks for all four severities").
+- **Order of statements.** A cell's outcome is stated only if it holds under S0-S3 (section 4); a cross-fold statement needs the same stated outcome on all three folds, else "fold-dependent". Counts of cells per outcome go with every table.
+
+The scorer loads `configs/v4_strata.yaml` through `detect.motion_labels.strata_config()`, which refuses a file whose sha256 is not the registered one (section 8).
