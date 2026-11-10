@@ -1,0 +1,113 @@
+{
+ "rule": ", fixed in this file before any head output was computed (`rows` writes it with the row list, `vru` adds the teacher picks, `render` is\nthe only stage that runs a head):\n  1. Candidates: the capture's test rows (every 4th GT row, sbev.data.test_rows) inside `primary` windows (realworld/segments.py labels, frozen in\n     docs/designs/v4-realworld.md section 11), pooled per condition in (capture, row) order.\n  2. Evenly spaced: N rows per condition (day 8, dusk 4, night 12), candidate index floor((k + 0.5) * n / N), k = 0..N-1.\n  3. Teacher picks, up to 6 more, chosen from the LiDAR teacher's boxes only (never from a head): the candidates ranked by the number of teacher\n     VRU boxes (pedestrian / bicycle above the det_teacher.yaml thresholds) within 10 m in the FOV, ties by the nearest VRU, then (capture, row);\n     a pick is skipped if it is within 10 s of a row already chosen; rows with no VRU in 10 m are never picked.",
+ "candidates": {
+  "day": 790,
+  "dusk": 149,
+  "night": 588
+ },
+ "even": {
+  "day": [
+   [
+    "realworld/2026-10-29.15-49-40",
+    1444
+   ],
+   [
+    "realworld/2026-10-29.15-49-40",
+    2792
+   ],
+   [
+    "realworld/2026-10-29.15-49-40",
+    3636
+   ],
+   [
+    "realworld/2026-10-29.15-49-40",
+    5328
+   ],
+   [
+    "realworld/2026-10-29.15-49-40",
+    5724
+   ],
+   [
+    "realworld/2026-10-29.16-12-38",
+    520
+   ],
+   [
+    "realworld/2026-10-29.16-12-38",
+    1160
+   ],
+   [
+    "realworld/2026-10-29.16-27-55",
+    848
+   ]
+  ],
+  "dusk": [
+   [
+    "realworld/2026-11-03.17-11-37",
+    320
+   ],
+   [
+    "realworld/2026-11-03.17-11-37",
+    468
+   ],
+   [
+    "realworld/2026-11-03.17-11-37",
+    620
+   ],
+   [
+    "realworld/2026-11-03.17-11-37",
+    972
+   ]
+  ],
+  "night": [
+   [
+    "realworld/2026-11-05.19-11-08",
+    1144
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    1340
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    1536
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    1832
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    2028
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    2224
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    2420
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    2616
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    2812
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    3008
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    3452
+   ],
+   [
+    "realworld/2026-11-05.19-11-08",
+    4396
+   ]
+  ]
+ },
+ "teacher_picks": null
+}
