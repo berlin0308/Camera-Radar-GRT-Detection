@@ -36,3 +36,35 @@ Pre-registration: `docs/designs/v4-realworld.md` (PR #20, merged before any scor
 
 ## Changes after the pre-registration
 - `realworld/v4_score.py`: JSON serialisation of numpy scalars in the report writer (`_plain`); the first report run stopped at writing the file. No statistic changed.
+- F@0.5 paired differences and the metric-agreement table (section below): a new stage `realworld/v4_score.py f05` writing `reports/v4_realworld_f05.{md,json}`, which refuses to write if the window labels it read differ from section 11 of the design (they do not); the loader shared with `report` was split out (`condition_data`), and `report` re-run afterwards gives the same json and md sha256s (`fbd4aa92...`, `ee5d7f81...`). Added after the readout (2026-11-11).
+
+## F@0.5 paired differences, added after readout (2026-11-11)
+
+Secondary, on Po-Lin's request (11/11) after Chamfer and F@0.5 appeared to disagree on the day reference. **Chamfer stays the registered primary; no verdict above changes.** Same frames, windows, 10 s blocks and resampling weights as the Chamfer statistics (per-condition seeds), from the stored records; no model was run. Every difference is a - b. **Sign convention: Chamfer lower is better, F@0.5 higher is better**, so a negative Chamfer difference and a positive F difference both favour a. For A and C (night - day contrasts of a - b), "favours a" means the night moves the pair toward a. Full generated table: `docs/results/v4-realworld-f05-report.md` (json sha256 `5eef152f78b421ce...`).
+
+| statistic / pair (primary windows) | Chamfer (m) [95% CI] | F@0.5 [95% CI] | agreement |
+|---|---:|---:|---|
+| A. [C - R-GRT]_night - [C - R-GRT]_day | +1.256 [+0.961, +1.611] | -0.334 [-0.398, -0.271] | agree (toward R-GRT) |
+| B. [C+R-GRT - C+R-CFAR]_night | -0.576 [-0.704, -0.462] | +0.193 [+0.161, +0.226] | agree (C+R-GRT) |
+| C. B_night - B_day | -0.779 [-0.969, -0.605] | +0.203 [+0.165, +0.245] | agree (C+R-GRT) |
+| day C+R-GRT - C+R-CFAR | +0.203 [+0.071, +0.361] | -0.010 [-0.035, +0.012] | Chamfer only (C+R-CFAR) |
+| day R-GRT - C | +0.132 [-0.092, +0.403] | +0.042 [-0.002, +0.084] | neither |
+| day C+R-GRT - R-GRT | -0.221 [-0.351, -0.118] | +0.097 [+0.076, +0.119] | agree (C+R-GRT) |
+| dusk C+R-GRT - C+R-CFAR | -0.458 [-0.907, -0.046] | +0.038 [-0.037, +0.118] | Chamfer only (C+R-GRT) |
+| dusk R-GRT - C | -1.125 [-1.683, -0.599] | +0.286 [+0.197, +0.367] | agree (R-GRT) |
+| dusk C+R-GRT - R-GRT | -0.132 [-0.292, -0.008] | +0.013 [-0.019, +0.046] | Chamfer only (C+R-GRT) |
+| night C+R-GRT - C+R-CFAR (= B) | -0.576 [-0.704, -0.462] | +0.193 [+0.161, +0.226] | agree (C+R-GRT) |
+| night R-GRT - C | -1.125 [-1.346, -0.933] | +0.376 [+0.331, +0.421] | agree (R-GRT) |
+| night C+R-GRT - R-GRT | +0.131 [+0.080, +0.191] | -0.034 [-0.050, -0.019] | agree (R-GRT) |
+
+### Metric agreement (descriptive, added after readout (2026-11-11))
+
+`agree` / `disagree`: both CIs exclude 0 and favour the same / opposite method; `Chamfer only` / `F only`: only that CI excludes 0; `neither`: both include 0. Not a test.
+
+| window set | cells | agree | disagree | Chamfer only | F only | neither |
+|---|---:|---:|---:|---:|---:|---:|
+| primary | 12 | 8 | 0 | 3 | 0 | 1 |
+| sensitivity (all outdoor windows) | 12 | 9 | 0 | 1 | 0 | 2 |
+
+The 12 cells are A, B, C and the three pairs in each condition (B is also the night C+R-GRT - C+R-CFAR cell). **No cell has the two metrics favouring opposite methods with both CIs excluding 0.** The day cases that looked like a disagreement on the means do not resolve as one: C+R-CFAR is ahead of C+R-GRT in the day on both metrics (F@0.5 0.693 vs 0.684), but only the Chamfer CI excludes 0; R-GRT and C point opposite ways (Chamfer favours C, F favours R-GRT), but neither CI excludes 0. A, B and C agree in both metrics on both window sets. Where only one metric resolves, it is Chamfer every time.
+

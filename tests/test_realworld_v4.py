@@ -216,6 +216,50 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TestF05(unittest.TestCase):
+    """F@0.5 paired differences and metric agreement (added after the readout, 2026-11-11)."""
+
+    def test_favours_and_agreement(self):
+        from realworld.v4_score import agreement, favours
+        lo, hi, zero = {"ci": [-0.5, -0.1]}, {"ci": [0.1, 0.5]}, {"ci": [-0.1, 0.1]}
+        self.assertEqual(favours(lo, False), 1)          # Chamfer a - b below 0: a is better
+        self.assertEqual(favours(lo, True), -1)          # F a - b below 0: b is better
+        self.assertEqual(favours(zero, True), 0)
+        self.assertEqual(agreement(lo, hi), "agree")     # Chamfer lower and F higher for a
+        self.assertEqual(agreement(lo, lo), "disagree")
+        self.assertEqual(agreement(lo, zero), "Chamfer only")
+        self.assertEqual(agreement(zero, hi), "F only")
+        self.assertEqual(agreement(zero, zero), "neither")
+
+    def test_pairs_share_weights_and_questions(self):
+        from realworld.v4_score import Cond, f05_questions, pair_stats, paired
+        rng = np.random.default_rng(2)
+        c = Cond({"realworld/a": np.arange(0, 600, 0.8)}, 0)
+        base = rng.normal(1.0, 0.2, c.n)
+        data = {}
+        for col, off in (("sbev_c", 0.6), ("rgrt", 0.1), ("sbev_cfar", 0.4), ("sbev_grt", 0.0)):
+            data[(col, "clean", "cd")] = base + off
+            data[(col, "clean", "f")] = 0.8 - base * 0.1 - off / 2
+        s = pair_stats(c, data)
+        self.assertEqual(set(s), {"grt_minus_cfar", "rgrt_minus_c", "grt_minus_rgrt", "c_minus_rgrt"})
+        self.assertAlmostEqual(s["grt_minus_cfar"]["cd"]["est"], -0.4)
+        self.assertAlmostEqual(s["grt_minus_cfar"]["f"]["est"], 0.2)
+        ref = paired(c, data[("sbev_grt", "clean", "cd")], data[("sbev_cfar", "clean", "cd")])
+        np.testing.assert_array_equal(ref["boot"], s["grt_minus_cfar"]["cd"]["boot"])      # same weights as the Chamfer statistic of `report`
+        day = pair_stats(c, {k: v if k[0] != "sbev_c" else v - 0.5 for k, v in data.items()})
+        q = f05_questions(s, day)
+        self.assertEqual(set(q), {"A", "B", "C"})
+        self.assertAlmostEqual(q["A"]["cd"]["est"], 0.5)
+        self.assertNotIn("boot", q["B"]["cd"])
+        json.dumps(q)
+
+    def test_frozen_hashes(self):
+        from realworld.v4_score import frozen_hashes
+        h = frozen_hashes()
+        self.assertEqual(len(h), 5)
+        self.assertEqual(h["2026-11-05.19-11-08.json"], "629a91ad9baa217761dc55b9a06d5d91c322dc3d67de204e69b7f628be68538e")
+
+
 class TestFigureRule(unittest.TestCase):
     def test_pick_median(self):
         from realworld.v4_figure import pick
