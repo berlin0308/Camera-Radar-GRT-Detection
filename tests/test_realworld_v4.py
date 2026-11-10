@@ -1,0 +1,216 @@
+"""Protocol v4 on the red-rover captures (docs/designs/v4-realworld.md): window labels, pose maths, the forward's guard, the capture root, the readout."""
+import json
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+class TestSegments(unittest.TestCase):
+    def test_sun_elevation(self):
+        from realworld.segments import sun_elevation
+        # 2026-06-21 17:00 UTC (13:00 EDT): near the summer-solstice maximum at 40.4 N (~73 deg); 2026-06-21 05:00 UTC (01:00 EDT): night
+        self.assertAlmostEqual(sun_elevation(1782061200.0), 73.0, delta=1.5)
+        self.assertLess(sun_elevation(1782018000.0), -15)
+
+    def test_condition_of(self):
+        from realworld.segments import condition_of
+        c = {"day_min_deg": 6.0, "night_max_deg": -6.0}
+        self.assertEqual([condition_of(x, c) for x in (20.0, 6.5, 0.0, -1.6, -6.5, -25.0)], ["day", "day", "dusk", "dusk", "night", "night"])
+
+    def test_labels(self):
+        from realworld.segments import label_windows
+        c = {"static_speed_max": 0.2, "pitch_range_deg": [-9.5, 10.5], "roll_range_deg": [-10.0, 10.0]}
+        w = {"speed": [1.2, 1.2, 0.05, np.nan, 1.0], "pitch": [0.0, 0.0, 0.0, 20.0, 0.0], "roll": [0.0, 0.0, 0.0, 0.0, -12.0]}
+        self.assertEqual(label_windows(w, c)["indoor"], [False] * 5)
+        lab = label_windows(w, c, [[1, 1]])
+        self.assertEqual(lab["indoor"], [False, True, False, False, False])
+        self.assertEqual(lab["static"], [False, False, True, False, False])           # a missing pose is never static
+        self.assertEqual(lab["tilted"], [False, False, False, True, True])
+        self.assertEqual(lab["primary"], [True, False, False, False, False])
+
+    def test_config(self):
+        cfg = yaml.safe_load(open(REPO / "configs/realworld_v4.yaml"))
+        self.assertEqual(set(cfg["captures"].values()), {"day", "dusk", "night"})
+        self.assertNotIn("dryrun_fifth", cfg["captures"])
+        self.assertEqual(cfg["analysis"]["fold"], "fifth")
+        self.assertEqual(cfg["analysis"]["seed"], 0)
+
+
+class TestPose(unittest.TestCase):
+    def test_relative_and_smooth(self):
+        from realworld.kiss_pose import planar, relative, smooth
+        t = np.arange(0, 20, 0.1)
+        yaw = 0.3 + 0.0 * t
+        pos = np.stack([1.5 * t * np.cos(yaw), 1.5 * t * np.sin(yaw), 0 * t], 1)
+        rot = np.zeros((len(t), 3, 3))
+        rot[:, 0, 0], rot[:, 0, 1], rot[:, 1, 0], rot[:, 1, 1], rot[:, 2, 2] = np.cos(yaw), -np.sin(yaw), np.sin(yaw), np.cos(yaw), 1
+        p = planar(pos, rot)
+        r = relative(p, np.array([10]), np.array([12]))           # 0.2 s earlier, walking forward at 1.5 m/s: 0.3 m behind, straight
+        np.testing.assert_allclose(r[0], [-0.3, 0.0, 0.0], atol=1e-9)
+        ps, rs = smooth(t, pos, rot, (3.0, 1.0))                          # a straight line is unchanged by an order-2 Savitzky-Golay filter
+        np.testing.assert_allclose(ps[:, :2], pos[:, :2], atol=1e-9)
+        np.testing.assert_allclose(rs, rot, atol=1e-9)
+
+    def test_matches_cfar_sweeps(self):
+        """realworld.kiss_pose.relative is the motion bev/cfar_sweeps.to_reference applies to a point at the sensor origin."""
+        from bev.cfar_sweeps import to_reference
+        from realworld.kiss_pose import relative
+        p = np.array([[1.0, 2.0, 0.4], [1.3, 2.1, 0.5]])
+        r = relative(p, np.array([0]), np.array([1]))[0]
+        q = to_reference(np.zeros((1, 2)), tuple(p[0]), tuple(p[1]))[0]
+        np.testing.assert_allclose(r[:2], q, atol=1e-12)
+
+
+class TestForwardGuard(unittest.TestCase):
+    def test_capture_names(self):
+        from realworld.v4_forward import capture_traces
+        self.assertEqual(len(capture_traces()), 5)
+        with self.assertRaises(SystemExit):
+            capture_traces(["dryrun_fifth"])
+        with self.assertRaises(SystemExit):
+            capture_traces(["../outdoor/fifth"])
+
+    def test_check_run(self):
+        from realworld.v4_forward import check_run
+        common = types.SimpleNamespace(code_hashes=lambda: {"sbev/model.py": "a", "sbev/data.py": "b"})
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d) / "sbev_grt_fifth_s0"
+            run.mkdir()
+            json.dump({"code": {"sbev/model.py": "a", "sbev/data.py": "b"}, "commit": "x"}, open(run / "run_config.json", "w"))
+            with self.assertRaises(SystemExit):                    # not trained
+                check_run(common, run)
+            (run / "trained.ok").touch()
+            self.assertEqual(check_run(common, run)["commit"], "x")
+            for code in ({"sbev/model.py": "a", "sbev/data.py": "c"}, {"sbev/model.py": "a"}, {"sbev/model.py": "a", "sbev/data.py": "b", "bev/ra_to_bev.py": "d"}):
+                json.dump({"code": code, "commit": "x"}, open(run / "run_config.json", "w"))
+                with self.assertRaises(SystemExit):                # a changed, missing or extra hashed file
+                    check_run(common, run)
+
+    def test_check_store(self):
+        from iq1m_paths import SWEEP_DATA
+        from realworld.v4_forward import check_store
+        cap = SWEEP_DATA / "realworld_v4"
+        with self.assertRaises(SystemExit):
+            check_store(types.SimpleNamespace(sb_root_v4=lambda: SWEEP_DATA / "scoreboard_v4"), cap)
+        with self.assertRaises(SystemExit):                        # inputs from the formal root
+            check_store(types.SimpleNamespace(sb_root_v4=lambda: cap / "scoreboard_v4"), SWEEP_DATA)
+        check_store(types.SimpleNamespace(sb_root_v4=lambda: cap / "scoreboard_v4"), cap)
+
+    def test_window_sets(self):
+        from realworld.v4_score import primary_mask
+        seg = {"t0_unix": 0.0, "window_s": 10.0, "labels": {"primary": [True, False, False], "indoor": [False, False, True]}}
+        ts = np.array([1.0, 11.0, 21.0])
+        np.testing.assert_array_equal(primary_mask(ts, seg), [True, False, False])
+        np.testing.assert_array_equal(primary_mask(ts, seg, "sensitivity"), [True, True, False])
+
+    def test_rows(self):
+        from realworld.v4_forward import row_names
+        self.assertEqual(row_names("rgrt", "grt"), ["clean", "cpcal"])
+        self.assertEqual(row_names("sbev_c", "none"), ["clean"])
+        self.assertEqual(row_names("sbev_cfar", "cfar"), ["clean", "camera_absent", "radar_absent"])
+        self.assertEqual(row_names("sbev_grt", "grt"), ["clean", "camera_absent", "radar_absent", "cpcal"])
+        self.assertEqual(row_names("rgrt", "grt", "realworld/2026-10-29.15-49-40"), ["clean", "cpcal", "yawfix"])
+        self.assertEqual(row_names("rgrt", "grt", "realworld/2026-11-05.19-11-08"), ["clean", "cpcal"])
+        self.assertEqual(row_names("sbev_cfar", "cfar", "realworld/2026-10-29.15-49-40"), ["clean", "camera_absent", "radar_absent"])
+
+
+class TestPrepare(unittest.TestCase):
+    def test_root_links_only(self):
+        from realworld.v4_prepare import make_root, test_rows
+        with tempfile.TemporaryDirectory() as d:
+            raw, root, ck = Path(d) / "raw", Path(d) / "root", Path(d) / "ck"
+            cap = raw / "realworld" / "cap1"
+            for n in ("radar", "lidar", "camera", "imu"):
+                (cap / n).mkdir(parents=True)
+            (cap / "config.yaml").write_text("x")
+            ck.mkdir()
+            before = sorted(p.name for p in cap.iterdir())
+            make_root(root, raw, ["cap1"], ck)
+            make_root(root, raw, ["cap1"], ck)                     # idempotent
+            (root / "iq1m/realworld/cap1/config.yaml").unlink()
+            (root / "iq1m/realworld/cap1/config.yaml").write_text("copied")
+            with self.assertRaises(SystemExit):                    # a real file where the link goes
+                make_root(root, raw, ["cap1"], ck)
+            (root / "iq1m/realworld/cap1/config.yaml").unlink()
+            make_root(root, raw, ["cap1"], ck)
+            self.assertEqual(sorted(p.name for p in cap.iterdir()), before)
+            dst = root / "iq1m/realworld/cap1"
+            self.assertTrue(all((dst / n).is_symlink() for n in ("radar", "lidar", "camera", "imu", "config.yaml")))
+            self.assertTrue((dst / "_radar").is_dir() and not (dst / "_radar").is_symlink())
+            self.assertTrue((root / "iq1m-checkpoints").is_symlink())
+            with self.assertRaises(SystemExit):
+                make_root(root, raw, ["missing"], ck)
+        np.testing.assert_array_equal(test_rows(10), [0, 4, 8])
+
+
+class TestCPCalib(unittest.TestCase):
+    def test_identity_and_yaw(self):
+        from realworld.cp_calib import resample, source_coords
+        rng = np.random.default_rng(0)
+        m = rng.integers(0, 256, (1024, 256)).astype(np.uint8)
+        same = resample(m, source_coords({"yaw_deg": 0.0, "t_xy_m": [0.0, 0.0], "range_offset_m": 0.0}))
+        np.testing.assert_array_equal(same[:, 1:], m[:, 1:])
+        # a point straight ahead of a radar yawed 2.75 deg to the left appears at BEV azimuth -2.75 (left) in the LiDAR frame
+        dot = np.zeros((1024, 256), np.uint8)
+        dot[np.argmin(np.abs(np.linspace(-90, 90, 1024))), 100] = 255
+        moved = resample(dot, source_coords({"yaw_deg": 2.75, "t_xy_m": [0.0, 0.0], "range_offset_m": 0.0}))
+        az = np.linspace(-90, 90, 1024)[np.argmax(moved.max(1))]
+        self.assertAlmostEqual(az, -2.75, delta=0.3)
+        # range offset: a return at raw bin 100 sits 0.183 m (~2 bins) nearer
+        shifted = resample(dot, source_coords({"yaw_deg": 0.0, "t_xy_m": [0.0, 0.0], "range_offset_m": 0.183}))
+        self.assertIn(int(np.argmax(shifted.max(0))), (97, 98))
+
+    def test_config(self):
+        cfg = yaml.safe_load(open(REPO / "configs/realworld_v4.yaml"))["calibration"]
+        self.assertEqual(cfg["primary"], "iq1m")
+        self.assertEqual(sorted(cfg["secondary_columns"]), ["rgrt", "sbev_grt"])
+
+
+class TestReadout(unittest.TestCase):
+    def test_primary_mask(self):
+        from realworld.v4_score import primary_mask
+        seg = {"t0_unix": 100.0, "window_s": 10.0, "labels": {"primary": [True, False, True]}}
+        np.testing.assert_array_equal(primary_mask(np.array([100.0, 109.9, 110.0, 125.0, 131.0, 99.0]), seg), [True, True, False, True, False, False])
+
+    def test_paired_and_verdict(self):
+        from realworld.v4_score import Cond, contrast, paired, verdict
+        rng = np.random.default_rng(1)
+        ts = {"realworld/a": np.arange(0, 600, 0.8)}
+        c = Cond(ts, 0)
+        n = c.n
+        base = rng.normal(1.0, 0.2, n)
+        worse = paired(c, base + 0.5, base)
+        self.assertGreater(worse["ci"][0], 0)
+        same = paired(c, base + rng.normal(0, 0.05, n), base)
+        self.assertLess(same["ci"][0], 0)
+        self.assertGreater(same["ci"][1], 0)
+        up, down, zero = ({"est": e, "ci": ci} for e, ci in ((0.4, [0.2, 0.6]), (-0.3, [-0.5, -0.1]), (0.0, [-0.1, 0.1])))
+        self.assertEqual(verdict(up, down, down)["verdict"], "reproduce")
+        self.assertEqual(verdict(zero, down, down)["verdict"], "unresolved")
+        self.assertEqual(verdict(down, down, down)["verdict"], "not reproduce")
+        self.assertEqual(verdict(up, up, down)["verdict"], "not reproduce")
+        d = contrast({"est": 1.0, "boot": np.ones(10)}, {"est": 0.2, "boot": np.zeros(10)})
+        self.assertAlmostEqual(d["est"], 0.8)
+        self.assertEqual(d["ci"], [1.0, 1.0])
+
+    def test_keys(self):
+        from realworld.v4_score import key_of
+        self.assertEqual(key_of("sbev_c"), "c-clean")
+        self.assertEqual(key_of("rgrt"), "r-clean")
+        self.assertEqual(key_of("sbev_grt"), "c-clean__r-clean")
+        self.assertEqual(key_of("sbev_cfar", "camera_absent"), "c-none__r-clean")
+        from sbev.data import row_spec, shard_key
+        for col, kind in (("sbev_c", "none"), ("rgrt", "radar"), ("sbev_grt", "grt"), ("sbev_cfar", "cfar")):
+            self.assertEqual(key_of(col), shard_key(row_spec("clean"), kind))
+        self.assertEqual(key_of("sbev_grt", "radar_absent"), shard_key(row_spec("radar_absent"), "grt"))
+        self.assertEqual(key_of("sbev_grt", "camera_absent"), shard_key(row_spec("camera_absent"), "grt"))
+
+
+if __name__ == "__main__":
+    unittest.main()
