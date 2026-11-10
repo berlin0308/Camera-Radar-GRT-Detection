@@ -17,11 +17,12 @@ VARIANTS = [f"{c}_s{l}" for c in CONDITIONS for l in (1, 2, 3, 4)]
 def missing(stage: str, column: str, fold: str) -> list:
     v4, kind, out = sb_root_v4(), COLUMNS[column][1], []
     if stage == "train":
-        if kind == "cfar":
+        if kind in ("cfar", "cfar1", "ra"):
             from sbev.v4_rows import fold_rows
+            folder = "ra" if kind == "ra" else "cfar_meta"
             for t in fold_rows(fold):
-                if not (v4 / "cache/cfar_meta/clean" / t / "rows.npy").exists():
-                    out.append(f"cfar_meta/clean/{t}")
+                if not (v4 / "cache" / folder / "clean" / t / "rows.npy").exists():
+                    out.append(f"{folder}/clean/{t}")
         for t in DEV:
             if not (v4 / "cache/frames/clean" / t / "rows.npy").exists():
                 out.append(f"frames/clean/{t}")
@@ -34,12 +35,16 @@ def missing(stage: str, column: str, fold: str) -> list:
                     out.append(f"frames/{v}/{t}")
     for t in traces:
         for v in [x for x in VARIANTS if not x.startswith("night")]:
-            if kind == "cfar" and not (v4 / "cache/cfar_meta" / v / t / "rows.npy").exists():
+            if kind in ("cfar", "cfar1") and not (v4 / "cache/cfar_meta" / v / t / "rows.npy").exists():
                 out.append(f"cfar_meta/{v}/{t}")
             if kind == "grt" and not (v4 / "cache/radar_bev" / v / t / "ts.npy").exists():
                 out.append(f"radar_bev/{v}/{t}")
-        if kind == "cfar" and not (v4 / "cache/cfar_meta/clean" / t / "rows.npy").exists():
+            if kind == "ra" and not (v4 / "cache/ra" / v / t / "rows.npy").exists():
+                out.append(f"ra/{v}/{t}")
+        if kind in ("cfar", "cfar1") and not (v4 / "cache/cfar_meta/clean" / t / "rows.npy").exists():
             out.append(f"cfar_meta/clean/{t}")
+        if kind == "ra" and not (v4 / "cache/ra/clean" / t / "rows.npy").exists():
+            out.append(f"ra/clean/{t}")
     return out
 
 

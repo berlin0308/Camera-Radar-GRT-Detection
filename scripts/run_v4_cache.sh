@@ -7,6 +7,7 @@
 #   tmux new -d -s v4_grt1  "bash scripts/run_v4_cache.sh grt 1 smoke mud >> $L/grt1.log 2>&1"
 #   tmux new -d -s v4_cfar  "bash scripts/run_v4_cache.sh cfar clean >> $L/cfar_clean.log 2>&1"        # CFAR with meta, clean rows of train / val / test (CPU)
 #   tmux new -d -s v4_cfard "bash scripts/run_v4_cache.sh cfar fifth central ptbreeze >> $L/cfar_deg.log 2>&1"   # v3.2 degraded test rows, 5 sweeps (CPU)
+#   tmux new -d -s v4_ra    "bash scripts/run_v4_cache.sh ra clean >> $L/ra_clean.log 2>&1"                   # C+R-RA maps: clean rows of train / val / test, then `ra fifth central ptbreeze` for the degraded test rows (CPU)
 #   tmux new -d -s v4_cam   "bash scripts/run_v4_cache.sh camera >> $L/camera.log 2>&1"                # camera images (CPU)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
@@ -62,6 +63,27 @@ case "$chain" in
       done
     fi
     say "V4 cfar $* DONE"
+    ;;
+  ra)  # ra clean | ra <fold>...: C+R-RA range-azimuth maps (Amendment A, docs/designs/v4-ra-freeze.md), native [128, 256] u8, one frame per row (CPU)
+    if [ "$2" = clean ]; then
+      for f in "$V4"/cache/rows/clean_all/*/*.npy "$V4"/cache/rows/clean_all/*/*/*.npy; do
+        [ -e "$f" ] || continue
+        t=${f#"$V4/cache/rows/clean_all/"}; t=${t%.npy}
+        $CFAR bev/ra_to_bev.py --rows "$f" --batch 4 --jobs "${RA_JOBS:-8}" --degrade clean --out "$V4/cache/ra/clean" --traces "$t" </dev/null
+      done
+    else
+      shift
+      for fold in "$@"; do
+        for v in rain snow smoke mud; do
+          for lvl in 1 2 3 4; do
+            for t in $(fold_traces "$fold"); do
+              $CFAR bev/ra_to_bev.py --rows "$V4/cache/rows/test/$t.npy" --batch 4 --jobs "${RA_JOBS:-8}" --degrade "${v}_s$lvl" --out "$V4/cache/ra/${v}_s$lvl" --traces "$t" </dev/null
+            done
+          done
+        done
+      done
+    fi
+    say "V4 ra $* DONE"
     ;;
   camera)
     nice -n 5 $PY -m sbev.frames_v4 --jobs "${CAM_JOBS:-20}" </dev/null

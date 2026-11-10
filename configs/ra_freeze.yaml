@@ -1,0 +1,13 @@
+# C+R-RA input, frozen in writing before any RA score (Protocol v4 Amendment A section 5; docs/designs/v4-ra-freeze.md).
+# db_lo / db_hi: set once, 2026-11-10, from 20 of GRT's 35 training traces x 25 random clean rows (seed 0; no development-fold trace, no test frame): mean over traces of
+# the 1st percentile (103.3 dB) and of the 99.9th percentile (151.1 dB) of 10 log10(power + 1), rounded. Range of the per-trace values: p1 101.6-104.6, p99.9 143.7-156.5.
+window: hann                 # xwr AWR1843Boost(window=True), range and Doppler
+fft: {elevation: 8, azimuth: 128}
+doppler: sum_all_bins        # non-coherent: power summed over all 64 Doppler bins, zero Doppler included
+elevation: sum_all_bins
+power: sum_abs_squared
+db_offset: 1.0               # dB = 10 log10(power + 1), the +1 of CFARCASO's own spectrum for detection
+db_lo: 103.0
+db_hi: 151.0
+quantisation: uint8
+resample: linear_in_sin_angle_to_1024_polar   # az = -90 + 180 i / 1023, range bin native, bin 0 zero

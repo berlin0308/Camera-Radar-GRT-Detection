@@ -73,7 +73,7 @@ class Sources:
 
     def __init__(self, radar: str) -> None:
         self.radar, self.v4 = radar, sb_root_v4()
-        self._gt, self._cyl, self._frames, self._prob, self._meta = {}, {}, {}, {}, None
+        self._gt, self._cyl, self._frames, self._prob, self._meta, self._ra = {}, {}, {}, {}, None, {}
 
     def gt(self, t: str, row: int) -> np.ndarray:
         if t not in self._gt:
@@ -105,17 +105,26 @@ class Sources:
             raise KeyError(f"radar_bev/{v}/{t}: row {row} is not valid")
         return np.array(arr[row])
 
+    def ra(self, t: str, row: int, v: str) -> np.ndarray:
+        """C+R-RA (docs/designs/v4-ra-freeze.md): the cached native [128, 256] u8 range-azimuth map -> GRT's 1024 x 256 polar grid, uint8."""
+        from bev.ra_to_bev import to_polar
+        if (v, t) not in self._ra:
+            self._ra[(v, t)] = RowStore(self.v4 / "cache/ra" / v / refuse_final([t])[0], "ra")
+        return np.rint(255.0 * to_polar(self._ra[(v, t)][row])).astype(np.uint8)
+
     def meta(self, t: str, row: int, v: str) -> np.ndarray:
         if self._meta is None:
             from sbev.radar_meta import MetaSource
-            self._meta = MetaSource(self.v4 / "cache/cfar_meta", DATA)
+            self._meta = MetaSource(self.v4 / "cache/cfar_meta", DATA, sweeps=1 if self.radar == "cfar1" else 5)
         return self._meta.meta(v, refuse_final([t])[0], row)
 
     def radar_input(self, t: str, row: int, v: str):
         if self.radar == "grt":
             return torch.from_numpy(self.prob(t, row, v))
-        if self.radar == "cfar":
+        if self.radar in ("cfar", "cfar1"):
             return torch.from_numpy(self.meta(t, row, v))
+        if self.radar == "ra":
+            return torch.from_numpy(self.ra(t, row, v))
         return torch.zeros(1)
 
 
