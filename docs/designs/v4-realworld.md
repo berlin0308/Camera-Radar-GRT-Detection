@@ -48,6 +48,7 @@ Everything else is **primary**. **Sensitivity set**: every window that is not in
 | C+R-GRT MetaBEV (switched-modality training) | secondary | Track A |
 | C+R-RA, C+R-CFAR 1 sweep | secondary (Amendment A controls) | master; scored only if their fifth run is trained and has an operating point when scoring starts, else "not run" |
 | C+R-GRT and R-GRT, CP calibration | secondary (section 3b) | as their main column; one extra shard each (radar variant `cpcal`) |
+| C+R-GRT and R-GRT, 10/29 yaw-matched | sensitivity (section 7) | as their main column; one extra shard on each 10/29 capture (radar variant `yawfix`) |
 
 **Calibration (primary): the one the v4 models were trained with, unchanged** (Po-Lin: deliberately not recalibrating): the official fisheye intrinsics, Simple-BEV's camera extrinsics ASSUMED identity, LiDAR frame = radar frame; nothing is fitted on the captures.
 
@@ -82,7 +83,8 @@ The verdict is about this one night capture; it is not a claim about night in ge
 - One night and one dusk capture; day and night are different routes (Po-Lin), so different scenes (statistic A's R-GRT control only partly removes this).
 - Rig held differently from I/Q-1M: LiDAR 1.05-1.36 m above ground against 1.09 on the development test traces; attitude outside I/Q-1M's range in 133 of 381 windows (excluded from primary).
 - Pose for the CFAR sweeps from KISS-ICP, not I/Q-1M's SLAM (validated on fifth).
-- Camera intrinsics not measured on this camera; camera-LiDAR extrinsics confirmed to ~1 deg in yaw and visually in pitch; radar-LiDAR range offset of +1 bin (8.7 cm) on the captures against 0 on the development traces: see `docs/realworld-v4-checks.md` section 3. Nothing is corrected for it (a correction tuned here would be a capture-specific calibration the models never saw).
+- Camera intrinsics not measured on this camera; camera-LiDAR extrinsics confirmed to ~1 deg in yaw and visually in pitch (`docs/realworld-v4-checks.md` section 3).
+- **Radar mount on 10/29**: the relative RA-vs-LiDAR check puts the dusk and night captures at I/Q-1M's radar-LiDAR azimuth and the three 10/29 day captures ~3.5 deg off. The day captures are the reference of statistics A and C, so a radar handicap on the day side would inflate A (towards "reproduce"). Pre-registered sensitivity: A recomputed with the 10/29 R-GRT map rotated back 3.5 deg (`yawfix`, `configs/realworld_v4.yaml mount_check`); if A's verdict differs, the main verdict is reported as "mount-sensitive". The rotation was set from the raw-data check, before any score, and is never tuned on a score.
 - LiDAR frame loss 1.5-4.4 % (fifth 1.1 %); GT can be up to ~0.25 s old on those rows.
 - Indoor windows by visual audit (Claude), to be confirmed by Po-Lin before scoring.
 - Every Simple-BEV column starts from the nuScenes camera encoder (non-commercial terms): not for the Oshkosh deliverable.

@@ -115,6 +115,9 @@ class TestForwardGuard(unittest.TestCase):
         self.assertEqual(row_names("sbev_c", "none"), ["clean"])
         self.assertEqual(row_names("sbev_cfar", "cfar"), ["clean", "camera_absent", "radar_absent"])
         self.assertEqual(row_names("sbev_grt", "grt"), ["clean", "camera_absent", "radar_absent", "cpcal"])
+        self.assertEqual(row_names("rgrt", "grt", "realworld/2026-10-29.15-49-40"), ["clean", "cpcal", "yawfix"])
+        self.assertEqual(row_names("rgrt", "grt", "realworld/2026-11-05.19-11-08"), ["clean", "cpcal"])
+        self.assertEqual(row_names("sbev_cfar", "cfar", "realworld/2026-10-29.15-49-40"), ["clean", "camera_absent", "radar_absent"])
 
 
 class TestPrepare(unittest.TestCase):

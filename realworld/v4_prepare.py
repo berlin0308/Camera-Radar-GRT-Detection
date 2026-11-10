@@ -129,6 +129,8 @@ def main() -> None:
                      "--degrade", "clean", "--out", str(v4 / "cache/ra/clean"), "--traces", t])
             elif stage == "cpcal":
                 run([py, "realworld/cp_calib.py", "--traces", t])
+                if c in yaml.safe_load(open(RW_CFG))["mount_check"]["yawfix_captures"]:
+                    run([py, "realworld/cp_calib.py", "--variant", "yawfix", "--traces", t])
             elif stage == "grt":
                 if not (root / "cache/radar_bev/clean" / t / "prob.npy").exists():
                     from realworld.ledger import gpu_step

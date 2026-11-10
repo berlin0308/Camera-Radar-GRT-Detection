@@ -58,13 +58,20 @@ def main() -> None:
     from sbev.common import sb_root_v4
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--traces", nargs="+", required=True)
+    ap.add_argument("--variant", choices=["cpcal", "yawfix"], default="cpcal", help="yawfix: the 10/29 mount sensitivity (configs/realworld_v4.yaml mount_check)")
     a = ap.parse_args()
-    cp = yaml.safe_load(open(REPO / "configs/realworld_v4.yaml"))["calibration"]["cp_radar_lidar"]
-    coords = source_coords(cp)
+    cfg = yaml.safe_load(open(REPO / "configs/realworld_v4.yaml"))
+    if a.variant == "cpcal":
+        tf = cfg["calibration"]["cp_radar_lidar"]
+    else:
+        tf = {"yaw_deg": cfg["mount_check"]["yawfix_deg"], "t_xy_m": [0.0, 0.0], "range_offset_m": 0.0}
+    coords = source_coords(tf)
     for t in refuse_final(a.traces):
         if not t.startswith("realworld/"):
-            raise SystemExit(f"{t}: the CP calibration is for the captures only")
-        src, out = DATA / "cache/radar_bev/clean" / t, sb_root_v4() / "cache/radar_bev/cpcal" / t
+            raise SystemExit(f"{t}: these radar variants are for the captures only")
+        if a.variant == "yawfix" and t.split("/")[-1] not in cfg["mount_check"]["yawfix_captures"]:
+            raise SystemExit(f"{t}: not a yawfix capture")
+        src, out = DATA / "cache/radar_bev/clean" / t, sb_root_v4() / "cache/radar_bev" / a.variant / t
         if (out / "prob.npy").exists():
             print(f"{out}: finished, skipping")
             continue

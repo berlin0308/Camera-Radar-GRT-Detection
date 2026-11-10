@@ -36,15 +36,15 @@ def key_of(col: str, row: str = "clean") -> str:
         return "c-none__r-clean"
     if row == "radar_absent":
         return "c-clean__r-none"
-    if row == "cpcal":
-        return "r-cpcal" if col == "rgrt" else "c-clean__r-cpcal"
+    if row in ("cpcal", "yawfix"):
+        return f"r-{row}" if col == "rgrt" else f"c-clean__r-{row}"
     return KEY.get(col, "c-clean__r-clean")
 
 
 # ----- pure statistics (tested in tests/test_realworld_v4.py) -----
 
 SETS = ("primary", "sensitivity")
-ROWS = ("clean", "camera_absent", "radar_absent", "cpcal")      # cpcal: secondary, GRT map moved by the CP calibration
+ROWS = ("clean", "camera_absent", "radar_absent", "cpcal", "yawfix")   # cpcal: GRT map moved by the CP calibration; yawfix: 10/29 mount sensitivity
 COND_SEED = {"day": 0, "dusk": 1, "night": 2}      # one bootstrap stream per condition: a night - day contrast resamples them independently
 
 
@@ -202,6 +202,8 @@ def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: flo
         s["c2_cfar"] = c2_gap(c, cd("sbev_cfar"), cd("sbev_c"), cd("rgrt"))
         s["phi_grt"] = phi_summary(c, cd("sbev_c"), cd("rgrt"), cd("sbev_grt"), gap)
         s["phi_cfar"] = phi_summary(c, cd("sbev_c"), cd("rgrt"), cd("sbev_cfar"), gap)
+        if ("rgrt", "yawfix", "cd") in data:
+            s["camera_minus_radar_yawfix"] = paired(c, cd("sbev_c"), cd("rgrt", "yawfix"))
     return s
 
 
@@ -225,6 +227,9 @@ def stage_report(seg_dir: Path, opoints: Path) -> None:
                  "grt_cfar_did": contrast(n["grt_minus_cfar"], d["grt_minus_cfar"]), "rgrt_night_minus_day": contrast(n["rgrt/clean"] | {"est": n["rgrt/clean"]["cd"]},
                                                                                                                      d["rgrt/clean"] | {"est": d["rgrt/clean"]["cd"]})}
             q["main"] = verdict(q["camera_did"], n["grt_minus_cfar"], q["grt_cfar_did"])
+            if "camera_minus_radar_yawfix" in d:      # mount sensitivity: day R-GRT on the yaw-matched map (configs/realworld_v4.yaml mount_check)
+                q["camera_did_yawfix"] = contrast(n["camera_minus_radar"], d["camera_minus_radar_yawfix"])
+                q["mount_sensitive"] = excludes_zero(q["camera_did_yawfix"], +1) != excludes_zero(q["camera_did"], +1)
             res["questions"] = q
         out[which] = res
         md += [f"# Window set: {which}", ""]

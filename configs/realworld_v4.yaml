@@ -49,3 +49,11 @@ calibration:         # fixed 2026-11-11 BEFORE reading Po-Lin's CP calibration (
     range_offset_m: 0.183
     source: github.com/berlin0308/radar-camera-3d calib/extrinsics_joint.json radar_to_lidar + calib/extrinsics_radar_lidar.json range_offset_m
   secondary_columns: [sbev_grt, rgrt]   # each gets one extra shard, radar variant `cpcal`; C+R-CFAR / RA are not re-run with it
+mount_check:         # relative radar <-> LiDAR azimuth (RA map vs LiDAR band, 300 frames per trace, 10 s block bootstrap; data/results/realworld_v4/radar_lidar_az)
+  # best azimuth shift (deg; 95% CI): I/Q-1M fifth -2.5 [-4.0, -2.5], central -3.5 [-5.0, -3.5], ptbreeze.out -4.5 [-5.5, -4.0];
+  # dusk 11/03 -3.0 [-5.5, -2.0], night 11/05 -3.0 [-4.5, -2.5]  -> the I/Q-1M geometry;
+  # day 10/29: 15-49-40 +0.5 [-1.0, 1.0], 16-12-38 -1.5 [-3.0, 0.0], 16-27-55 +1.0 [0.5, 2.0]  -> ~3.5 deg off (block-weighted 10/29 mean ~0 vs dev mean -3.5).
+  # Sensitivity only (set from these raw-data numbers, before any score): the GRT map of the 10/29 captures rotated back to the I/Q-1M geometry.
+  yawfix_deg: 3.5            # realworld/cp_calib.py convention: + moves map content 3.5 deg to the left (BEV azimuth -3.5)
+  yawfix_captures: [2026-10-29.15-49-40, 2026-10-29.16-12-38, 2026-10-29.16-27-55]
+  yawfix_columns: [sbev_grt, rgrt]

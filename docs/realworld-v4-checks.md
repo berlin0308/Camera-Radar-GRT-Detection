@@ -52,8 +52,22 @@ What Protocol v4 uses: camera **intrinsics** `configs/calibration/iq1m_camera.js
 
 **Radar <-> LiDAR.** Range-azimuth magnitude maps (`bev/ra_to_bev.py`'s frozen chain, no learning, no CFAR) against the LiDAR GT band (beams 51-76, z -0.3 ... 0.6 m) of the nearest scan; score = mean per-range z-scored RA intensity at the LiDAR cells, over azimuth sign, azimuth shift and range shift. 60 frames per trace, all windows: `data/results/realworld_v4/radar_lidar/`.
 - Azimuth sign -1 on every trace (the sign of the CFAR and RA paths); the other sign scores near 0.
-- Azimuth: the curves are flat within +-2 deg; best shift -2.5 / -3.5 deg on fifth / central and -1.75 ... +2.25 deg on the day and dusk captures, -3.5 deg at night. No azimuth offset beyond what fifth itself shows.
-- Range: best shift 0 bins on fifth and central, **+1 bin (8.7 cm) on four captures and +2 on dusk**. Rechecked on primary windows only (indoor and tilted windows out), 80 frames, frame bootstrap: PENDING (`data/results/realworld_v4/radar_lidar_primary/`).
+- First pass (60 frames, all windows, incl. indoor ones): azimuth curves flat within +-2 deg, range best +1 bin on four captures. Superseded by:
+- **Primary windows only, 300 frames per trace, 0.5 deg grid, 10 s block bootstrap** (`data/results/realworld_v4/radar_lidar_az/`; dev traces over all windows):
+
+| trace | blocks | best range shift (bins) [95 % CI] | best azimuth shift (deg) [95 % CI] |
+|---|---:|---|---|
+| fifth (I/Q-1M) | 216 | 0 [0, 1] | -2.5 [-4.0, -2.5] |
+| shadyside.central (I/Q-1M) | 246 | 0 [0, 0] | -3.5 [-5.0, -3.5] |
+| ptbreeze.out (I/Q-1M, bike) | 174 | 0 [-1, 0] | -4.5 [-5.5, -4.0] |
+| 10/29 15-49-40 | 60 | 0 [0, 1] | **+0.5 [-1.0, 1.0]** |
+| 10/29 16-12-38 | 27 | 1 [0, 1] | **-1.5 [-3.0, 0.0]** |
+| 10/29 16-27-55 | 8 | 1 [1, 2] | **+1.0 [0.5, 2.0]** |
+| 11/03 dusk | 11 | 0 [0, 1] | -3.0 [-5.5, -2.0] |
+| 11/05 night | 47 | 0 [0, 0] | -3.0 [-4.5, -2.5] |
+
+  The absolute value (-3 deg on I/Q-1M) is a property of this RA chain and the rig, and GRT, trained on I/Q-1M, has it built in. What matters is the change: **the dusk and night captures match I/Q-1M; the three 10/29 day captures are ~3.5 deg off** (radar azimuth turned right relative to the LiDAR; block-weighted 10/29 mean ~0 vs dev mean -3.5). Range: no offset beyond +1 bin (8.7 cm) anywhere. This fits the CP repository's notes of a LiDAR swap on 10/29 and a new board solve on 11/03 (the rig may have been touched in between); Po-Lin to confirm.
+- **Proposed handling (pre-registered, no score involved):** no correction in the primary analysis (the models see what the rig delivered). Sensitivity: the 10/29 GRT maps rotated back by 3.5 deg (`realworld/cp_calib.py --variant yawfix`) for R-GRT and C+R-GRT, and statistic A recomputed with them; a verdict that changes is reported as "mount-sensitive". C+R-CFAR and RA are not rotated (their inputs are point sets / native RA bins; not worth the code for a sensitivity).
 - Overlays: `data/results/realworld_v4/radar_lidar/<trace>.png`.
 
 **Independent check: Po-Lin's CP calibration** (github.com/berlin0308/radar-camera-3d, cloned read-only to a scratch folder, not vendored; tolerance committed first in `0445ab6`). Its LiDAR frame is Ouster's lidar frame (-x forward) = Rz(180 deg) of ours; radar axes x right, y forward. `calib/extrinsics_joint.json` (11/03 board shots, the rig from 10/29 on) against ours, in our LiDAR frame:

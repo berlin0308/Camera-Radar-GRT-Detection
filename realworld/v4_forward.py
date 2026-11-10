@@ -81,8 +81,14 @@ def check_store(common, data_root: Path) -> None:
 CPCAL = {"camera": "clean", "radar": "cpcal", "keep_cam": 1.0, "keep_rad": 1.0}     # secondary: GRT map moved by the CP calibration (realworld/cp_calib.py)
 
 
-def row_names(column: str, kind: str) -> list:
-    extra = ["cpcal"] if column in yaml.safe_load(open(RW_CFG))["calibration"]["secondary_columns"] else []
+YAWFIX = {"camera": "clean", "radar": "yawfix", "keep_cam": 1.0, "keep_rad": 1.0}   # sensitivity: 10/29 GRT map rotated to the I/Q-1M mount
+
+
+def row_names(column: str, kind: str, trace: str = "") -> list:
+    cfg = yaml.safe_load(open(RW_CFG))
+    extra = ["cpcal"] if column in cfg["calibration"]["secondary_columns"] else []
+    if column in cfg["mount_check"]["yawfix_columns"] and trace.split("/")[-1] in cfg["mount_check"]["yawfix_captures"]:
+        extra.append("yawfix")
     if column == "rgrt" or kind == "none":
         return ["clean"] + extra
     return ["clean", "camera_absent", "radar_absent"] + extra
@@ -128,8 +134,8 @@ def main() -> None:
         rows = data.test_rows(t)[:a.limit]
         ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rows]
         seen = set()
-        for name in row_names(a.column, kind):
-            spec = CPCAL if name == "cpcal" else data.row_spec(name)
+        for name in row_names(a.column, kind, t):
+            spec = {"cpcal": CPCAL, "yawfix": YAWFIX}.get(name) or data.row_spec(name)
             key = data.shard_key(spec, skind)
             f = Out(ROOT / "logits", "realworld", FOLD, []).folder(a.column, common.MODE, SEED, key, t)
             if key in seen or store.logit_done(f):
