@@ -126,6 +126,11 @@ def phi_summary(c: Cond, e_c: np.ndarray, e_r: np.ndarray, e_f: np.ndarray, gap:
             "above_both_share": float(s["above"].sum() / keep) if keep else float("nan")}
 
 
+def _plain(o):
+    """numpy scalars (block counts, flags) -> Python, for json."""
+    return o.item() if hasattr(o, "item") else str(o)
+
+
 # ----- stages -----
 
 def opoint(op: dict, col: str) -> float | None:
@@ -239,13 +244,13 @@ def stage_report(seg_dir: Path, opoints: Path) -> None:
                 if "/" in k:
                     md.append(f"| {k.split('/')[0]} | {k.split('/')[1]} | {v['cd']:.3f} [{v['cd_ci'][0]:.3f}, {v['cd_ci'][1]:.3f}] | {v['f05']:.3f} [{v['f05_ci'][0]:.3f}, {v['f05_ci'][1]:.3f}] |")
             md.append("")
-        md += ["## Questions", "", "```", json.dumps(res.get("questions", "night or day missing"), indent=1), "```", ""]
+        md += ["## Questions", "", "```", json.dumps(res.get("questions", "night or day missing"), indent=1, default=_plain), "```", ""]
     if "questions" in out["primary"] and "questions" in out["sensitivity"]:
         out["attitude_sensitive"] = out["primary"]["questions"]["main"]["verdict"] != out["sensitivity"]["questions"]["main"]["verdict"]
         md += [f"Verdict on primary windows: **{out['primary']['questions']['main']['verdict']}**; sensitivity set: {out['sensitivity']['questions']['main']['verdict']}"
                + (" (attitude-sensitive)" if out["attitude_sensitive"] else "")]
     (ROOT / "reports").mkdir(parents=True, exist_ok=True)
-    json.dump(out, open(ROOT / "reports/v4_realworld.json", "w"), indent=1)
+    json.dump(out, open(ROOT / "reports/v4_realworld.json", "w"), indent=1, default=_plain)
     (ROOT / "reports/v4_realworld.md").write_text("\n".join(md) + "\n")
     print("\n".join(md))
 
