@@ -214,3 +214,14 @@ class TestReadout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFigureRule(unittest.TestCase):
+    def test_pick_median(self):
+        from realworld.v4_figure import pick
+        c = [("realworld/b", 0, 0.5), ("realworld/a", 3, -0.1), ("realworld/a", 1, 0.1), ("realworld/a", 2, 0.0), ("realworld/b", 1, 2.0)]
+        best, med = pick(c)
+        self.assertEqual(med, 0.1)
+        self.assertEqual(best[:2], ("realworld/a", 1))
+        best, _ = pick([("realworld/b", 0, 1.0), ("realworld/a", 5, 1.0)])      # tie -> earliest (trace, row)
+        self.assertEqual(best[:2], ("realworld/a", 5))
