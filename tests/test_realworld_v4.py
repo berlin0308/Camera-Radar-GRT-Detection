@@ -232,6 +232,40 @@ class TestDetQualRule(unittest.TestCase):
         self.assertEqual(pick_teacher(ranked, []), [("realworld/a", 12), ("realworld/a", 40)])     # row 8 is 4 s from row 12
         self.assertEqual(pick_teacher(ranked, [("realworld/a", 38.0)]), [("realworld/a", 12)])
 
+
+class TestGrtVru(unittest.TestCase):
+    """realworld/grt_vru.py footprint geometry and the per-box measurement on a synthetic frame."""
+
+    def test_footprint_and_measure(self):
+        from eval.figures import N_AZ, N_RNG, RES
+        from realworld.grt_vru import COLS, Grid, in_box_xy, measure_frame
+        full = Grid(N_AZ, N_RNG, RES)
+        pool = Grid(N_AZ // 4, N_RNG, RES, np.linspace(-90, 90, N_AZ).reshape(N_AZ // 4, 4).mean(1))
+        box = (6.0, -1.0, 0.6, 0.6, 0.3)                    # 6 m ahead, 1 m right
+        sa, sr, k = full.inside(box, 0.0)
+        xs, ys = full.x[sa, sr][k], full.y[sa, sr][k]
+        self.assertTrue(k.any())
+        self.assertLess(np.abs(np.hypot(xs - 6.0, ys + 1.0)).max(), np.hypot(0.3, 0.3) + 1e-6)
+        self.assertGreater(full.inside(box, 0.25)[2].sum(), k.sum())
+        self.assertEqual(in_box_xy(np.array([[6.0, -1.0], [6.5, -1.0], [9.0, 0.0]]), box, 0.0), 1)
+        self.assertEqual(in_box_xy(np.array([[6.0, -1.0], [6.5, -1.0], [9.0, 0.0]]), box, 0.25), 2)
+        prob = np.zeros((N_AZ, N_RNG), np.uint8)
+        sub = prob[sa, sr]
+        sub[k] = 200
+        prob[sa, sr] = sub
+        prob[full.fov & (np.abs(full.r[None, :] - np.hypot(6, 1)) <= 0.5) & (prob == 0)] = 5
+        gt = prob == 200
+        rows = measure_frame(prob, gt, np.array([[6.0, -1.0, 0, 0, 0, 0, 0]]), [("vru", 0.9, *box)], full, pool)
+        c = {n: i for i, n in enumerate(COLS[1:])}
+        r = rows[0]
+        self.assertEqual(r[c["group"]], 0)
+        self.assertAlmostEqual(r[c["max_full_m00"]], 200 / 255, places=5)
+        self.assertAlmostEqual(r[c["mean_full_m00"]], 200 / 255, places=5)
+        self.assertAlmostEqual(r[c["max_pool_m25"]], 200 / 255, places=5)
+        self.assertEqual(r[c["cfar_m00"]], 1)
+        self.assertEqual(r[c["gt_cells_m00"]], int(k.sum()))
+        self.assertAlmostEqual(r[c["bg_mean_m00"]], 5 / 255, places=5)      # the ring outside the box only
+
 if __name__ == "__main__":
     unittest.main()
 
