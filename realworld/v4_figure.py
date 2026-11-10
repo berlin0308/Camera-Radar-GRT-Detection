@@ -22,7 +22,6 @@ sys.path.insert(0, str(REPO))
 
 from realworld.v4_score import FOLD, MODE, SEED, key_of, load, opoint, primary_mask  # noqa: E402
 
-PANELS = (("rgrt", "R-GRT"), ("sbev_cfar", "C+R-CFAR (5 sweeps)"), ("sbev_grt", "C+R-GRT"))
 
 
 def pick(cands: list) -> tuple:
@@ -67,48 +66,61 @@ def camera_image(trace: str, row: int) -> np.ndarray:
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
 
-def xy(mask: np.ndarray):
-    from scoreboard.defs import RES
-    az, r = np.nonzero(mask)
-    a = np.radians(-90.0 + 180.0 * az / (mask.shape[0] - 1))
-    return r * RES * np.sin(a), r * RES * np.cos(a)            # x right, y forward (BEV azimuth negative = left)
-
-
 def render(sel: dict, op: dict, out: Path) -> dict:
+    """Deck palette (eval/style.py, docs/design-system.md), 1920 px wide, text >= 10 pt. Top row source mode (the deck default): GT ink, R-GRT in
+    radar red, each fusion map cell by cell in the colour of the single sensors that also predict it (R-GRT for radar, C for camera; both = R+C
+    stripes, neither = muted). Bottom row error mode: TP grey-teal, FP orange, FN = GT in ink. Helpers from eval/deck_figures.py."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    from eval import deck_figures as DF
+    from eval.style import FP, MUTED, TP, apply, ink, mix_patches
     from scoreboard.defs import gt_frame
+    apply("light")
     t, i, row = sel["trace"], sel["record_index"], sel["gt_row"]
     gt = gt_frame(t, row)
-    cds = {col: float(load(col, t)["cd"][i]) for col, _ in PANELS}
-    fig, ax = plt.subplots(1, 5, figsize=(25, 5.2), gridspec_kw={"width_ratios": [1.9, 1, 1, 1, 1]})
-    ax[0].imshow(camera_image(t, row))
-    ax[0].set_title(f"REAL {sel['condition']}: camera ({t.split('/')[-1]}, row {row})", fontsize=11)
-    ax[0].axis("off")
-    gx, gy = xy(gt)
-    for k, (col, name) in enumerate([(None, "LiDAR GT")] + list(PANELS), start=1):
-        a = ax[k]
-        if col is None:
-            a.scatter(gx, gy, s=1.2, c="k", linewidths=0)
-            a.set_title("LiDAR GT (clean single frame)", fontsize=11)
+    maps = {col: bev_map(col, t, i, opoint(op, col)) for col in ("rgrt", "sbev_c", "sbev_cfar", "sbev_grt")}
+    cds = {col: float(load(col, t)["cd"][i]) for col in ("rgrt", "sbev_c", "sbev_cfar", "sbev_grt")}
+    fig = plt.figure(figsize=(19.2, 8.4), dpi=100)
+    g = fig.add_gridspec(2, 5, width_ratios=[1.75, 1, 1, 1, 1], hspace=0.22, wspace=0.08, left=0.01, right=0.995, top=0.95, bottom=0.22)
+    DF.photo(fig.add_subplot(g[:, 0]), camera_image(t, row), f"REAL {sel['condition']}: camera ({t.split('/')[-1]}, row {row})")
+    fig.axes[0].title.set_fontsize(13)
+    panels = [("rgrt", "R-GRT"), ("sbev_cfar", "C+R-CFAR (5 sweeps)"), ("sbev_grt", "C+R-GRT")]
+    a = fig.add_subplot(g[0, 1])
+    DF.source_map(a, np.zeros_like(gt), gt, maps["rgrt"], maps["sbev_c"])
+    a.set_title("LiDAR GT", fontsize=13)
+    a = fig.add_subplot(g[1, 1])
+    DF.source_map(a, maps["sbev_c"], np.zeros_like(gt), maps["rgrt"], maps["sbev_c"], own="C")
+    a.set_title(f"C (camera only): {cds['sbev_c']:.2f} m", fontsize=13)
+    for k, (col, name) in enumerate(panels, start=2):
+        a = fig.add_subplot(g[0, k])
+        if col == "rgrt":
+            DF.source_map(a, maps[col], gt, maps["rgrt"], maps["sbev_c"], own="R")
         else:
-            px, py = xy(bev_map(col, t, i, opoint(op, col)))
-            a.scatter(gx, gy, s=1.0, c="0.8", linewidths=0)
-            a.scatter(px, py, s=1.2, c="tab:red" if col == "sbev_cfar" else "tab:blue", linewidths=0)
-            a.set_title(f"{name}: Chamfer {cds[col]:.2f} m", fontsize=11)
-        a.set_xlim(-19, 19)
-        a.set_ylim(0, 22.4)
-        a.set_aspect("equal")
-        a.tick_params(labelsize=8)
-        a.plot([0, 22.4 * np.sin(np.radians(-55.9))], [0, 22.4 * np.cos(np.radians(55.9))], c="0.6", lw=0.6)
-        a.plot([0, 22.4 * np.sin(np.radians(56.3))], [0, 22.4 * np.cos(np.radians(56.3))], c="0.6", lw=0.6)
-    fig.text(0.01, 0.01, f"REAL capture, protocol v4, fold-fifth models at their clean-validation thresholds; grey = LiDAR GT. Frame rule (fixed before rendering): "
+            DF.source_map(a, maps[col], gt, maps["rgrt"], maps["sbev_c"])
+        a.set_title(f"{name}: {cds[col]:.2f} m", fontsize=13)
+        a = fig.add_subplot(g[1, k])
+        DF.error_map(a, maps[col], gt)
+        a.set_title(f"{name}, errors", fontsize=13)
+    for a in fig.axes[1:]:
+        a.tick_params(labelsize=10)
+    src = [Patch(**mix_patches("R", "light")[0], label="radar (R-GRT also predicts it)"), Patch(**mix_patches("C", "light")[0], label="camera (C also predicts it)"),
+           Patch(**mix_patches("R+C", "light")[0], label="both"), Patch(color=MUTED["light"], label="neither"),
+           Line2D([], [], marker="s", color=ink("light"), ls="", ms=6, label="LiDAR GT")]
+    err = [Patch(color=TP["light"], label="TP (GT within 0.5 m)"), Patch(color=FP["light"], label="FP (no GT within 0.5 m)"),
+           Line2D([], [], marker="s", color=ink("light"), ls="", ms=6, label="GT (uncovered = FN)")]
+    src = [Patch(color="none", label="Top row, source mode:")] + src
+    err = [Patch(color="none", label="Bottom row, error mode:")] + err
+    fig.legend(handles=src, ncol=6, loc="lower center", frameon=False, fontsize=11, bbox_to_anchor=(0.5, 0.115), handletextpad=0.5, columnspacing=1.6)
+    fig.legend(handles=err, ncol=4, loc="lower center", frameon=False, fontsize=11, bbox_to_anchor=(0.5, 0.07), handletextpad=0.5, columnspacing=1.6)
+    import textwrap
+    fig.text(0.01, 0.008, textwrap.fill(f"REAL capture, protocol v4, fold-fifth models at their clean-validation thresholds; per-frame Chamfer in each title. Frame rule (fixed before rendering): "
              f"the primary-window test row whose C+R-GRT - C+R-CFAR Chamfer is closest to the {sel['condition']} median "
-             f"({sel['median_diff']:+.2f} m over {sel['candidates']} rows; this row {sel['diff']:+.2f} m).", fontsize=9)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+             f"({sel['median_diff']:+.2f} m over {sel['candidates']} rows; this row {sel['diff']:+.2f} m).", 215), fontsize=11, va="bottom")
     p = out / f"v4_realworld_{sel['condition']}.png"
-    fig.savefig(p, dpi=110)
+    fig.savefig(p, dpi=100)
     plt.close(fig)
     return {**sel, "chamfer_m": cds, "png": str(p)}
 
