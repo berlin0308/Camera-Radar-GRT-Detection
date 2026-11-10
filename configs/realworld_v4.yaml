@@ -39,3 +39,13 @@ calibration:         # fixed 2026-11-11 BEFORE reading Po-Lin's CP calibration (
     camera_lidar_trans_m: 0.03
     radar_lidar_rot_deg: 2.0      # one azimuth step of the RA check is ~1 deg; the GRT grid is 0.18 deg; 2 deg = 0.35 m at 10 m
     radar_lidar_trans_m: 0.0874   # one radar range bin
+  # Read 2026-11-11 after the tolerance above was committed (0445ab6). CP calib/extrinsics_joint.json (11/03 board shots, rig from 10/29) against ours:
+  # camera<->LiDAR 1.22 deg (yaw 0.12, pitch 0.19, roll 1.20) and 0.142 m (camera at x -0.028 vs our +0.10 m); radar<->LiDAR yaw 2.75 deg, planar
+  # 0.133 m, plus a radar range offset of 0.183 m. Every tolerance is exceeded, so the secondary columns below are added (realworld/cp_calib.py).
+  # The camera part cannot be given to Simple-BEV without changing the hashed model code (extrinsics are identity inside sbev/model.py): reported only.
+  cp_radar_lidar:    # in our LiDAR frame (x forward, y left): radar boresight yaw (+ left), radar origin, radar range offset (raw - offset = range)
+    yaw_deg: 2.7516          # CP 92.7516 deg from (x right, y forward) radar axes to Ouster lidar axes (-x forward), minus the nominal 90
+    t_xy_m: [0.1327, -0.0115]
+    range_offset_m: 0.183
+    source: github.com/berlin0308/radar-camera-3d calib/extrinsics_joint.json radar_to_lidar + calib/extrinsics_radar_lidar.json range_offset_m
+  secondary_columns: [sbev_grt, rgrt]   # each gets one extra shard, radar variant `cpcal`; C+R-CFAR / RA are not re-run with it

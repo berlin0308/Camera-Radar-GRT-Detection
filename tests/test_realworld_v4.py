@@ -111,9 +111,10 @@ class TestForwardGuard(unittest.TestCase):
 
     def test_rows(self):
         from realworld.v4_forward import row_names
-        self.assertEqual(row_names("rgrt", "grt"), ["clean"])
+        self.assertEqual(row_names("rgrt", "grt"), ["clean", "cpcal"])
         self.assertEqual(row_names("sbev_c", "none"), ["clean"])
         self.assertEqual(row_names("sbev_cfar", "cfar"), ["clean", "camera_absent", "radar_absent"])
+        self.assertEqual(row_names("sbev_grt", "grt"), ["clean", "camera_absent", "radar_absent", "cpcal"])
 
 
 class TestPrepare(unittest.TestCase):
@@ -143,6 +144,29 @@ class TestPrepare(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 make_root(root, raw, ["missing"], ck)
         np.testing.assert_array_equal(test_rows(10), [0, 4, 8])
+
+
+class TestCPCalib(unittest.TestCase):
+    def test_identity_and_yaw(self):
+        from realworld.cp_calib import resample, source_coords
+        rng = np.random.default_rng(0)
+        m = rng.integers(0, 256, (1024, 256)).astype(np.uint8)
+        same = resample(m, source_coords({"yaw_deg": 0.0, "t_xy_m": [0.0, 0.0], "range_offset_m": 0.0}))
+        np.testing.assert_array_equal(same[:, 1:], m[:, 1:])
+        # a point straight ahead of a radar yawed 2.75 deg to the left appears at BEV azimuth -2.75 (left) in the LiDAR frame
+        dot = np.zeros((1024, 256), np.uint8)
+        dot[np.argmin(np.abs(np.linspace(-90, 90, 1024))), 100] = 255
+        moved = resample(dot, source_coords({"yaw_deg": 2.75, "t_xy_m": [0.0, 0.0], "range_offset_m": 0.0}))
+        az = np.linspace(-90, 90, 1024)[np.argmax(moved.max(1))]
+        self.assertAlmostEqual(az, -2.75, delta=0.3)
+        # range offset: a return at raw bin 100 sits 0.183 m (~2 bins) nearer
+        shifted = resample(dot, source_coords({"yaw_deg": 0.0, "t_xy_m": [0.0, 0.0], "range_offset_m": 0.183}))
+        self.assertIn(int(np.argmax(shifted.max(0))), (97, 98))
+
+    def test_config(self):
+        cfg = yaml.safe_load(open(REPO / "configs/realworld_v4.yaml"))["calibration"]
+        self.assertEqual(cfg["primary"], "iq1m")
+        self.assertEqual(sorted(cfg["secondary_columns"]), ["rgrt", "sbev_grt"])
 
 
 class TestReadout(unittest.TestCase):

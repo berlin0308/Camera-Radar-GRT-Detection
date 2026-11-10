@@ -56,6 +56,17 @@ What Protocol v4 uses: camera **intrinsics** `configs/calibration/iq1m_camera.js
 - Range: best shift 0 bins on fifth and central, **+1 bin (8.7 cm) on four captures and +2 on dusk**. Rechecked on primary windows only (indoor and tilted windows out), 80 frames, frame bootstrap: PENDING (`data/results/realworld_v4/radar_lidar_primary/`).
 - Overlays: `data/results/realworld_v4/radar_lidar/<trace>.png`.
 
+**Independent check: Po-Lin's CP calibration** (github.com/berlin0308/radar-camera-3d, cloned read-only to a scratch folder, not vendored; tolerance committed first in `0445ab6`). Its LiDAR frame is Ouster's lidar frame (-x forward) = Rz(180 deg) of ours; radar axes x right, y forward. `calib/extrinsics_joint.json` (11/03 board shots, the rig from 10/29 on) against ours, in our LiDAR frame:
+
+| transform | CP | ours | difference | tolerance |
+|---|---|---|---|---|
+| camera <-> LiDAR, rotation | roll 1.20, pitch 0.19, yaw 0.12 deg from ours | yaw 0, pitch 1.0, roll 0.2 deg (self-cal) | **1.22 deg** | 1.0 deg |
+| camera position in the LiDAR frame | (-0.028, 0.024, -0.136) m | (0.10, 0, -0.08) m | **0.142 m** | 0.03 m |
+| radar <-> LiDAR yaw | 2.75 deg (boresight left) | 0 (identity) | **2.75 deg** | 2.0 deg |
+| radar origin in the LiDAR frame | (0.133, -0.012, -0.269) m, range offset 0.183 m | 0 | **0.133 m** planar | 0.087 m |
+
+The older pre-swap solve (`extrinsics_lidar_camera.json`, 10/21, a different LiDAR) is 9 deg / 0.44 m away and is not this rig. Consequence (pre-registered rule): a secondary "CP calibration" column for C+R-GRT and R-GRT (`docs/designs/v4-realworld.md` section 3b). The camera translation is the least trustworthy of our numbers (edge alignment pins translation poorly; the per-trace self-calibrations agreed on 0.10-0.12 m, which only says they are consistent).
+
 **Camera height** (`configs/calibration/camera_height.yaml`, `realworld:`): filled with the LiDAR height measured by `bev/lidar_ground_height.py`'s rule on the captures' primary windows (the yaml's own comment allows this in place of a tape). Only the zero-shot camera (`bev/camera_to_bev.py`) reads it; no protocol v4 column does.
 
 ## 4. Pose for the 5-sweep CFAR input

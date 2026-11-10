@@ -13,6 +13,7 @@ Every stage skips finished outputs. Only `grt` needs a GPU.
 
   python realworld/v4_prepare.py root gt rows pose frames cfar ra          # CPU stages (nice 19, <= 8 workers)
   python realworld/v4_prepare.py grt --device cuda:0                     # GPU: GRT probability maps (needs Po-Lin's OK with the estimate)
+  python realworld/v4_prepare.py cpcal                                   # CPU: the GRT maps moved by the CP radar calibration (secondary columns)
 """
 import argparse
 import os
@@ -30,7 +31,7 @@ from iq1m_paths import FULL_DATA, SWEEP_DATA, env_python  # noqa: E402
 
 RW_CFG = REPO / "configs/realworld_v4.yaml"
 LINKS = ("radar", "lidar", "camera", "imu", "config.yaml")
-STAGES = ("root", "gt", "rows", "pose", "frames", "cfar", "ra", "grt")
+STAGES = ("root", "gt", "rows", "pose", "frames", "cfar", "ra", "grt", "cpcal")
 JOBS = 8
 
 
@@ -126,9 +127,13 @@ def main() -> None:
             elif stage == "ra":
                 run([cfar, "bev/ra_to_bev.py", "--rows", str(v4 / "cache/rows/clean_all" / f"{t}.npy"), "--batch", "4", "--jobs", str(JOBS),
                      "--degrade", "clean", "--out", str(v4 / "cache/ra/clean"), "--traces", t])
+            elif stage == "cpcal":
+                run([py, "realworld/cp_calib.py", "--traces", t])
             elif stage == "grt":
                 if not (root / "cache/radar_bev/clean" / t / "prob.npy").exists():
-                    run([py, "bev/grt_to_bev.py", "--variant", "clean", "--traces", t, "--device", a.device])
+                    from realworld.ledger import gpu_step
+                    with gpu_step(f"grt_to_bev {t}", 0.15):
+                        run([py, "bev/grt_to_bev.py", "--variant", "clean", "--traces", t, "--device", a.device])
     print(f"REALWORLD PREPARE {' '.join(a.stages)} DONE -> {root}", flush=True)
 
 

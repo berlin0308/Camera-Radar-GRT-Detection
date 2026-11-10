@@ -36,12 +36,15 @@ def key_of(col: str, row: str = "clean") -> str:
         return "c-none__r-clean"
     if row == "radar_absent":
         return "c-clean__r-none"
+    if row == "cpcal":
+        return "r-cpcal" if col == "rgrt" else "c-clean__r-cpcal"
     return KEY.get(col, "c-clean__r-clean")
 
 
 # ----- pure statistics (tested in tests/test_realworld_v4.py) -----
 
 SETS = ("primary", "sensitivity")
+ROWS = ("clean", "camera_absent", "radar_absent", "cpcal")      # cpcal: secondary, GRT map moved by the CP calibration
 COND_SEED = {"day": 0, "dusk": 1, "night": 2}      # one bootstrap stream per condition: a night - day contrast resamples them independently
 
 
@@ -172,7 +175,7 @@ def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: flo
         keep = primary_mask(ref["ts"], seg, which)
         ts[t] = ref["ts"][keep]
         for col in MAIN + SECONDARY:
-            for row in ("clean", "camera_absent", "radar_absent"):
+            for row in ROWS:
                 d = load(col, t, row)
                 if d is None:
                     continue
@@ -187,7 +190,7 @@ def condition_stats(traces: list, seg_dir: Path, which: str, seed: int, gap: flo
     cd = lambda col, row="clean": data[(col, row, "cd")]
     s = {"frames": c.n, "blocks": c.nblocks, "gt_cells_mean": float(data[("sbev_c", "clean", "gt_cells")].mean())}
     for col in MAIN + SECONDARY:
-        for row in ("clean", "camera_absent", "radar_absent"):
+        for row in ROWS:
             if (col, row, "cd") in data:
                 m = c.boot([cd(col, row), data[(col, row, "f")]])
                 s[f"{col}/{row}"] = {"cd": float(cd(col, row).mean()), "cd_ci": ci(m[:, 0]), "f05": float(data[(col, row, "f")].mean()), "f05_ci": ci(m[:, 1]),

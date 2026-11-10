@@ -78,10 +78,14 @@ def check_store(common, data_root: Path) -> None:
         raise SystemExit(f"IQ1M_DATA={data_root} must be the capture root and V4_ROOT its scoreboard_v4 (realworld/v4_prepare.py)")
 
 
+CPCAL = {"camera": "clean", "radar": "cpcal", "keep_cam": 1.0, "keep_rad": 1.0}     # secondary: GRT map moved by the CP calibration (realworld/cp_calib.py)
+
+
 def row_names(column: str, kind: str) -> list:
+    extra = ["cpcal"] if column in yaml.safe_load(open(RW_CFG))["calibration"]["secondary_columns"] else []
     if column == "rgrt" or kind == "none":
-        return ["clean"]
-    return ["clean", "camera_absent", "radar_absent"]
+        return ["clean"] + extra
+    return ["clean", "camera_absent", "radar_absent"] + extra
 
 
 def main() -> None:
@@ -125,7 +129,7 @@ def main() -> None:
         ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rows]
         seen = set()
         for name in row_names(a.column, kind):
-            spec = data.row_spec(name)
+            spec = CPCAL if name == "cpcal" else data.row_spec(name)
             key = data.shard_key(spec, skind)
             f = Out(ROOT / "logits", "realworld", FOLD, []).folder(a.column, common.MODE, SEED, key, t)
             if key in seen or store.logit_done(f):
@@ -146,4 +150,11 @@ def main() -> None:
 if __name__ == "__main__":
     if os.environ.get("SCOREBOARD_PROFILE") != "v31":
         raise SystemExit("SCOREBOARD_PROFILE=v31 is required")
-    main()
+    sys.path.insert(1, str(HERE))                       # realworld.ledger; sbev / scoreboard still come from --code-root (inserted at 0)
+    from realworld.ledger import gpu_step
+    col = sys.argv[sys.argv.index("--column") + 1] if "--column" in sys.argv else "?"
+    if col == "rgrt" or "--limit" in sys.argv:          # rgrt has no network; a smoke run is not booked
+        main()
+    else:
+        with gpu_step(f"forward {col}", 0.15):
+            main()
