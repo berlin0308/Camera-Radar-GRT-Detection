@@ -271,6 +271,23 @@ class SpecificCasesTest(DriverCase):
         self.assertNotIn("pp_g1u_ptb", self.called())
 
 
+class AmendLedgerTest(DriverCase):
+    def test_amend_columns_book_the_amend_line_and_stop_at_50_whatever_the_queue_passes(self):
+        """Amendment A: C+R-RA / CFAR-1 runs check and book `ledger/amend.jsonl` against 50, even with the queue's Track A SBEV_STOP_H=150; a Track A column keeps the driver line."""
+        out = self.run_driver("run_v4_trackA", ["run", "sbev_ra", "fifth", "0", "2"], SBEV_STOP_H="150")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        calls = [c for c in self.called().splitlines() if "sbev.budget" in c]
+        self.assertTrue(calls)
+        for c in calls:
+            self.assertIn("--file amend", c)
+        self.assertTrue(any("check --stop 50" in c for c in calls), calls)
+        self.calls.write_text("")
+        out = self.run_driver("run_v4_trackA", ["run", "sbev_grt", "fifth", "0", "2"], SBEV_STOP_H="150")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        calls = [c for c in self.called().splitlines() if "sbev.budget" in c]
+        self.assertTrue(calls and all("--file" not in c for c in calls) and any("--stop 150" in c for c in calls), calls)
+
+
 class ChainTest(DriverCase):
     def _bash(self, script, timeout=20):
         return subprocess.run(["bash", "-c", f"set -euo pipefail\nsource scripts/lib/chain.sh\n{script}"], cwd=self.repo,

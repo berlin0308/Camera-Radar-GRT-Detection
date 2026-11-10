@@ -41,6 +41,9 @@ case "$chain" in
   run)     # run <column> <fold> <seed> <gpu>
     col=$2; fold=$3; seed=$4; G=$5
     run=${col}_${fold}_s$seed
+    case "$col" in   # Amendment A columns always book the amend line and stop at its own 50, whatever stop the queue passes for Track A
+      sbev_ra|sbev_cfar1) SBEV_LEDGER=amend; STOP_H=${SBEV_AMEND_STOP_H:-50}; LEDGER_ARGS=(--file amend --approved "${SBEV_APPROVED_H:-50}");;
+    esac
     if [ -f "$V4/runs/$run/trained.ok" ]; then say "$run trained before"; else
       gpu_stage "train_$run" 12 -m sbev.train --column "$col" --fold "$fold" --seed "$seed" --run-root "$V4/runs" --workers "${SBEV_WORKERS:-10}"
     fi
