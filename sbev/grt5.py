@@ -96,6 +96,11 @@ class TraceTime:
         return f
 
 
+def pose_at(pose, i: int) -> tuple:
+    """(x, y, yaw) of radar frame i (bev/cfar_sweeps.Pose arrays; Explore's Pose.at)."""
+    return (float(pose.x[i]), float(pose.y[i]), float(pose.yaw[i]))
+
+
 def item_dir(kind: str, s: str, variant: str, trace: str) -> Path:
     return root() / "cache" / kind / s / variant / trace
 
@@ -221,7 +226,7 @@ def combine_row(lib, pos: dict, T: TraceTime, row: int) -> tuple:
         f = r0 - k
         if f not in pos or not T.pose.valid[f] or not T.pose.valid[r0]:
             continue
-        v, ok = warp_bilinear(lib[pos[f]], T.pose.at(f), T.pose.at(r0))
+        v, ok = warp_bilinear(lib[pos[f]], pose_at(T.pose, f), pose_at(T.pose, r0))
         s[ok] += v[ok]
         n[ok] += 1
         mx[ok] = np.maximum(mx[ok], v[ok])
@@ -353,7 +358,7 @@ def _port_chunk(args) -> tuple:
             ri = r0 - q
             if ri < 0 or frow[ri] < 0 or not T.pose.valid[ri] or not T.pose.valid[r0]:
                 continue
-            xy = to_reference(cell, T.pose.at(r0), T.pose.at(ri))
+            xy = to_reference(cell, pose_at(T.pose, r0), pose_at(T.pose, ri))
             a = -np.degrees(np.arctan2(xy[:, 1], xy[:, 0]))
             ia = np.rint((a + 90.0) / 180.0 * (N_AZ - 1)).astype(np.int64)
             ir = np.floor(np.hypot(xy[:, 0], xy[:, 1]) / RES).astype(np.int64)

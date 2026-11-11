@@ -217,8 +217,7 @@ class GRT5(unittest.TestCase):
 
         class Pose:
             valid = np.array([True] * 5 + [False] + [True] * 4)
-            def at(self, i):
-                return (0.0, 0.0, 0.0)
+            x = y = yaw = np.zeros(10)
 
         class T:
             ridx = np.array([9])
