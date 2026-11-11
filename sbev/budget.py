@@ -4,7 +4,7 @@
   python -m sbev.budget check --stop 150 --margin 12      # exits non-zero if ledger + margin passes the stop (needs Po-Lin past it)
   python -m sbev.budget show
   --file amend    a separate ledger line: add writes ledger/amend.jsonl and check / show read only that file (Amendment A: 50 GPU-h of its own, stop 50)
-Without --file, check / show read the Track A line: every ledger file except the ones that have a line of their own (OWN_LINES), so amend bookings never count against Track A's stop.
+Without --file, check / show read the Track A line: every ledger file except the ones that have a line of their own (OWN_LINES), so bookings of the own lines (amend, explore, realworld) never count against Track A's stop.
 """
 import argparse
 import json
@@ -13,7 +13,8 @@ import time
 from scoreboard import store
 from sbev.common import sb_root_v4
 
-OWN_LINES = {"amend"}      # ledger files with their own approval and stop (Amendment A); excluded from the default (Track A) total
+# ledger files with their own approval and stop, excluded from the default (Track A) total: amend (Amendment A, stop 65), explore (Explore B1, stop 4.5), realworld (real-world forwards, stop 2)
+OWN_LINES = {"amend", "explore", "realworld"}
 
 
 def ledger_rows(ledger, file=None) -> list:

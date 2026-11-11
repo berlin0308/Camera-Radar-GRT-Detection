@@ -1,10 +1,10 @@
-"""sbev.budget: the Track A line excludes ledger files that have their own line (amend)."""
+"""sbev.budget: the Track A line excludes ledger files that have their own line (amend, explore, realworld)."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from sbev.budget import ledger_rows
+from sbev.budget import OWN_LINES, ledger_rows
 
 
 def book(d: Path, name: str, secs: float) -> None:
@@ -19,8 +19,14 @@ class Lines(unittest.TestCase):
             book(d, "driver", 3600)
             book(d, "extra", 7200)           # any other file still counts for Track A
             book(d, "amend", 36000)
+            book(d, "explore", 2160)
+            book(d, "realworld", 2556)
             self.assertEqual(sum(r["gpu_s"] for r in ledger_rows(d)), 10800)
-            self.assertEqual(sum(r["gpu_s"] for r in ledger_rows(d, "amend")), 36000)
+            for name, secs in (("amend", 36000), ("explore", 2160), ("realworld", 2556)):
+                self.assertEqual(sum(r["gpu_s"] for r in ledger_rows(d, name)), secs)
+
+    def test_own_lines_are_exactly_these(self):
+        self.assertEqual(OWN_LINES, {"amend", "explore", "realworld"})
 
     def test_missing_files_and_dirs(self):
         with tempfile.TemporaryDirectory() as t:
