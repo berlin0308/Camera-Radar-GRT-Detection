@@ -2,6 +2,7 @@
 items and per stratum with Wilson 95% bounds, the bar of v5 6.1 (agreement >= 0.85 and Wilson lower bound >= 0.75), who is right where the models disagree, and the gold gate. Reads the audit key written by detect/motion_sheet.py.
 
   python detect/motion_score.py export.json [export2.json ...] --key $IQ1M_DATA/labels/motion_v5/sheet/audit_key.json [--out report.md]
+  python detect/motion_score.py --rows <dir of ArtifactData documents> --rater yihao --key ... [--out report.md]   # the Artifact version's database rows (collection motion_ratings)
 
 The sample is stratified and oversamples the disagreements, so a rate over items is a rate over the sample; the weighted line re-weights the strata to the pass.
 """
@@ -40,6 +41,34 @@ def merge_exports(exports: list) -> dict:
         if e.get("rater"):
             out["raters"].append(e["rater"])
     return out
+
+
+def rows_to_exports(docs: list) -> dict:
+    """Rows of the Artifact page's `motion_ratings` collection -> {rater: export in the shape of the offline sheet's Export JSON}. A row is {rater, kind, id, ...}:
+    kind "a" audit item (answer, comment), "g" gold answer, "gate" the gate result. Rows may come wrapped as {"data": {...}} (ArtifactData's out_dir files)."""
+    out = {}
+    for d in docs:
+        d = d.get("data", d) if isinstance(d.get("data"), dict) else d
+        r, kind = d.get("rater"), d.get("kind")
+        if not r or kind not in ("a", "g", "gate"):
+            continue
+        e = out.setdefault(r, {"rater": r, "audit": {}, "gold": {}, "gate": None})
+        if kind == "a" and d.get("answer"):
+            e["audit"][d["id"]] = {"answer": d["answer"], "comment": d.get("comment", "")}
+        elif kind == "g" and d.get("answer"):
+            e["gold"][d["id"]] = d["answer"]
+        elif kind == "gate":
+            e["gate"] = {"correct": d["correct"], "passed": bool(d["passed"])}
+    return out
+
+
+def load_rows(path: str) -> list:
+    """A folder of document files (ArtifactData out_dir, searched recursively) or one JSON file holding a list of documents."""
+    p = Path(path)
+    if p.is_file():
+        x = json.loads(p.read_text())
+        return x if isinstance(x, list) else x.get("documents", x.get("docs", [x]))
+    return [json.loads(f.read_text()) for f in sorted(p.rglob("*.json"))]
 
 
 def rate(k: int, n: int) -> dict:
@@ -103,11 +132,20 @@ def report(s: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("exports", nargs="+")
+    ap.add_argument("exports", nargs="*")
+    ap.add_argument("--rows", default=None, help="database rows of the Artifact version: a folder of document files or one JSON list")
+    ap.add_argument("--rater", action="append", default=None, help="with --rows: score only this rater (repeatable); default every rater found")
     ap.add_argument("--key", required=True)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    s = score(merge_exports([json.load(open(f)) for f in a.exports]), json.load(open(a.key)))
+    exports = [json.load(open(f)) for f in a.exports]
+    if a.rows:
+        by = rows_to_exports(load_rows(a.rows))
+        print("raters in the rows:", {r: len(e["audit"]) for r, e in by.items()}, file=sys.stderr)
+        exports += [e for r, e in by.items() if not a.rater or r in a.rater]
+    if not exports:
+        ap.error("give export files or --rows")
+    s = score(merge_exports(exports), json.load(open(a.key)))
     md = report(s)
     print(md)
     if a.out:

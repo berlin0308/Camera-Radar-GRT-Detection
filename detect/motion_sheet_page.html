@@ -1,0 +1,204 @@
+<title>Motion Labelling Sheet</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Artifact version of detect/motion_sheet.html: same sections and order, images are separate files, answers go to the page database. */
+:root{--bg:#f6f5f2;--fg:#1d1f24;--mut:#5d636e;--card:#fff;--line:#d8d6cf;--acc:#2b5fd9;--acc-ink:#fff;--ok:#1f7a46;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161a;--fg:#e8e9ec;--mut:#9aa0ab;--card:#1d2026;--line:#323741;--acc:#7da2ff;--acc-ink:#0d1117;--ok:#5ccb8a;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14161a;--fg:#e8e9ec;--mut:#9aa0ab;--card:#1d2026;--line:#323741;--acc:#7da2ff;--acc-ink:#0d1117;--ok:#5ccb8a;--bad:#ff8a80;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-block:8px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--card);z-index:10}
+header.top b{font-size:16px}header.top .sp{flex:1}
+main{max-width:1000px;margin:0 auto;padding-block:16px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:24px;margin:8px 0;text-wrap:balance}h2{margin:34px 0 8px;font-size:20px;border-bottom:1px solid var(--line);padding-bottom:4px;text-wrap:balance}
+.zh{color:var(--mut);margin:2px 0 8px}.rule{margin:10px 0;padding:8px 12px;border-left:3px solid var(--acc);background:var(--card)}
+.tw{overflow-x:auto}table.bands{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}table.bands td,table.bands th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.item{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin:12px 0}
+.item header{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}.item .id{font:700 14px ui-monospace,monospace}
+.item img{max-width:100%;height:auto;border-radius:4px;display:block;background:var(--line)}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:flex-start}
+.row img.bev{width:min(100%,330px)}.row .side{flex:1;min-width:min(100%,220px)}.choices{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.choices label{border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer;background:var(--bg)}
+.choices input{margin-right:6px}.choices label.sel{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
+.item.todo{outline:2px solid color-mix(in srgb,var(--bad) 60%,transparent)}
+textarea{width:100%;min-height:34px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);cursor:pointer}button.sec{background:transparent;color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}.res{font-size:18px;font-weight:700;margin:10px 0}.res.pass{color:var(--ok)}.res.fail{color:var(--bad)}
+.ex .ans{font-weight:700}.note{color:var(--mut);font-size:13px}.locked{opacity:.75}.gate-lock{pointer-events:none}
+input.rater{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:150px}
+.banner{border:1px solid var(--bad);border-radius:6px;background:var(--card);padding:10px 12px;margin:12px 0}
+#sv.ok{color:var(--ok)}#sv.bad{color:var(--bad)}
+.needname .choices,.needname textarea,.needname #gsub{opacity:.45;pointer-events:none}
+</style>
+<header class="top"><b>Motion labelling sheet</b><span id="prog" class="note"></span><span class="sp"></span>
+<span id="sv" class="note"></span>
+<label class="note">Your name <input class="rater" id="rater" placeholder="e.g. yihao" maxlength="24"></label><button id="start" class="sec">Start</button>
+<button id="exp" class="sec">Export JSON</button></header>
+<main id="main" class="needname">
+<h1>Motion labelling / 動作標註</h1>
+<div class="banner" id="banner" hidden></div>
+<p>Type your name above and press <b>Start</b> first. Then work through the sections in order: 1 rubric, 2 worked examples, 3 gold gate, 4 audit items. Every answer is saved to the shared database as you click, under your name; closing the page loses nothing, and on reopening with the same name your answers come back. <b>Export JSON</b> is only a backup. / 請先在上方輸入名字並按 Start，再依序完成：1 規則、2 範例、3 gold gate、4 審核題。每次點選都會以你的名字自動存到共用資料庫，關掉頁面不會遺失；用同一個名字重開就會恢復。Export JSON 只是備份。</p>
+<h2>1. Rubric / 規則</h2><div id="rubric"></div>
+<h2>2. Ten worked examples / 十個範例</h2><p class="note">The answer and a one-line reason are shown. / 每題附正確答案與一句理由。</p><div id="examples"></div>
+<h2>3. Gold gate / Gold 測驗</h2>
+<p>Ten items with known answers. Answer all ten, then press Submit. You need <b id="gmin"></b> of 10 right. After Submit the gate is locked. / 十題有標準答案的題目。全部作答後按 Submit，需答對 <span id="gmin2"></span> 題；送出後即鎖定。</p>
+<div id="gold"></div><div id="gateres"></div><button id="gsub">Submit gold gate</button>
+<h2>4. Audit items / 審核題 <span class="note" id="acount"></span></h2><div id="audit"></div>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+const COLL = "motion_ratings";
+function cyrb53(str, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24); }
+let db = null, canWrite = true, rater = "", unsub = null, firstSnap = false;
+let S = {gold: {}, gate: null, audit: {}, comments: {}};
+const pending = new Map(), inflight = new Set(), timers = new Map();
+let failed = 0;
+
+function status() {
+  const busy = pending.size + inflight.size;
+  const el = $("sv");
+  if (!db) { el.textContent = "not connected: answers are NOT saved"; el.className = "note bad"; return; }
+  if (!rater) { el.textContent = ""; el.className = "note"; return; }
+  if (failed) { el.textContent = "not saved (" + failed + " failed), retrying on the next click"; el.className = "note bad"; return; }
+  el.textContent = busy ? "saving…" : "saved ✓"; el.className = "note" + (busy ? "" : " ok");
+}
+function docId(kind, id) { return rater + "__" + kind + "__" + id; }
+async function flush(did) {
+  if (inflight.has(did)) return;
+  inflight.add(did);
+  try {
+    while (pending.has(did)) {
+      const body = pending.get(did); pending.delete(did);
+      for (let tries = 0; ; tries++) {
+        try { await db.collection(COLL).doc(did).set(body); failed = Math.max(0, failed - (tries ? 1 : 0)); break; }
+        catch (e) {
+          if (tries < 1 && e && (e.code === "unavailable" || e.code === "resource_exhausted")) { await new Promise(r => setTimeout(r, 400 + Math.random() * 600)); continue; }
+          failed++; console.warn("save failed", did, e); break;
+        }
+      }
+    }
+  } finally { inflight.delete(did); status(); }
+}
+function put(kind, id, fields) {
+  if (!db || !rater || !canWrite) { status(); return; }
+  const did = docId(kind, id);
+  pending.set(did, Object.assign({rater: rater, kind: kind, id: id, t: new Date().toISOString()}, fields));
+  status(); flush(did);
+}
+function putAudit(id) { put("a", id, {answer: S.audit[id] || null, comment: S.comments[id] || ""}); }
+
+function choices(name, cur, locked) {
+  return '<div class="choices">' + DATA.answers.map(a => `<label class="${cur === a ? 'sel' : ''}"><input type="radio" name="${name}" value="${a}" ${cur === a ? 'checked' : ''} ${locked ? 'disabled' : ''}>${esc(DATA.gloss[a])}</label>`).join("") + "</div>";
+}
+function images(it) { return `<img src="${it.cam}" alt="camera crops at t-1 s, t, t+1 s" loading="lazy"><div class="row"><img class="bev" src="${it.bev}" alt="top-down map" loading="lazy">`; }
+$("rubric").innerHTML = DATA.rubric;
+$("rubric").querySelectorAll("table").forEach(t => { const w = document.createElement("div"); w.className = "tw"; t.replaceWith(w); w.appendChild(t); });
+$("gmin").textContent = DATA.gate_min; $("gmin2").textContent = DATA.gate_min;
+$("examples").innerHTML = DATA.examples.map((e, k) => `<div class="item ex"><header><span class="id">Example ${k + 1}</span><span class="ans">${esc(DATA.gloss[e.answer])}</span></header>${images(e)}<div class="side"><p>${esc(e.reason)}</p>${e.d === null ? "" : `<p class="note">Displacement read off the grid: about ${e.d} m.</p>`}</div></div></div>`).join("");
+
+function renderGold() {
+  const locked = !!S.gate;
+  $("gold").innerHTML = DATA.gold.map((it, k) => `<div class="item ${locked ? 'locked' : ''}" id="g_${it.id}"><header><span class="id">Gold ${k + 1}</span></header>${images(it)}<div class="side">${choices('g_' + it.id, S.gold[it.id], locked)}</div></div></div>`).join("");
+  $("gsub").disabled = locked;
+  if (S.gate) $("gateres").innerHTML = `<div class="res ${S.gate.passed ? 'pass' : 'fail'}">Gold gate: ${S.gate.correct} / ${DATA.gold.length} ${S.gate.passed ? "PASS" : "FAIL: below " + DATA.gate_min + ". Tell Po-Lin before you continue."}</div>`;
+  else $("gateres").innerHTML = "";
+}
+function renderAudit() {
+  $("acount").textContent = `(${DATA.audit.length} items)`;
+  $("audit").innerHTML = DATA.audit.map((it, k) => `<div class="item" id="a_${it.id}"><header><span class="id">${k + 1}</span><span class="note">${it.id}</span></header>${images(it)}<div class="side">${choices('a_' + it.id, S.audit[it.id], false)}<textarea placeholder="comment (optional) / 備註（選填）" data-id="${it.id}">${esc(S.comments[it.id] || "")}</textarea></div></div></div>`).join("");
+}
+function progress() {
+  const a = Object.keys(S.audit).filter(i => S.audit[i]).length;
+  $("prog").textContent = `gold ${Object.keys(S.gold).length}/${DATA.gold.length}${S.gate ? " (submitted)" : ""} · audit ${a}/${DATA.audit.length}`;
+}
+function renderAll() {
+  const y = window.scrollY;
+  renderGold(); renderAudit(); progress(); window.scrollTo(0, y);
+}
+
+// delegated handlers (the lists are re-rendered when a restored snapshot arrives)
+$("gold").addEventListener("change", e => {
+  if (!e.target.matches("input[type=radio]") || S.gate) return;
+  const id = e.target.name.slice(2); S.gold[id] = e.target.value; put("g", id, {answer: e.target.value});
+  e.target.closest(".choices").querySelectorAll("label").forEach(l => l.classList.toggle("sel", l.firstChild.checked)); progress();
+});
+$("audit").addEventListener("change", e => {
+  if (!e.target.matches("input[type=radio]")) return;
+  const id = e.target.name.slice(2); S.audit[id] = e.target.value; putAudit(id);
+  e.target.closest(".choices").querySelectorAll("label").forEach(l => l.classList.toggle("sel", l.firstChild.checked)); progress();
+});
+$("audit").addEventListener("input", e => {
+  if (!e.target.matches("textarea")) return;
+  const id = e.target.dataset.id; S.comments[id] = e.target.value;
+  clearTimeout(timers.get(id)); timers.set(id, setTimeout(() => putAudit(id), 700)); status();
+});
+$("audit").addEventListener("focusout", e => { if (e.target.matches("textarea")) { const id = e.target.dataset.id; if (timers.has(id)) { clearTimeout(timers.get(id)); timers.delete(id); putAudit(id); } } });
+$("gsub").addEventListener("click", () => {
+  const miss = DATA.gold.filter(it => !S.gold[it.id]);
+  if (miss.length) { miss.forEach(it => $("g_" + it.id).classList.add("todo")); $("gateres").innerHTML = `<div class="res fail">Answer all ${DATA.gold.length} items first (${miss.length} left).</div>`; return; }
+  const correct = DATA.gold.filter(it => cyrb53(DATA.salt + ":" + it.id + ":" + S.gold[it.id]) === it.h).length;
+  S.gate = {correct: correct, passed: correct >= DATA.gate_min};
+  put("gate", "gate", {correct: correct, passed: S.gate.passed, n: DATA.gold.length, gate_min: DATA.gate_min, gold: S.gold, sheet_id: DATA.sheet_id});
+  renderGold(); progress();
+});
+
+function setRater(name) {
+  rater = slug(name);
+  if (unsub) { unsub(); unsub = null; }
+  S = {gold: {}, gate: null, audit: {}, comments: {}};
+  $("rater").value = rater;
+  $("main").classList.toggle("needname", !rater);
+  try { localStorage.setItem("motion_sheet_rater", rater); } catch (e) {}
+  renderAll(); status();
+  if (!rater || !db) return;
+  firstSnap = false;
+  unsub = db.collection(COLL).where("rater", "==", rater).onSnapshot(snap => {
+    let changed = false;
+    snap.docs.forEach(d => {
+      if (pending.has(d.id) || inflight.has(d.id)) return;
+      const v = d.data(); if (!v) return;
+      if (v.kind === "a") { if ((S.audit[v.id] || null) !== (v.answer || null) || (S.comments[v.id] || "") !== (v.comment || "")) { S.audit[v.id] = v.answer || undefined; if (!v.answer) delete S.audit[v.id]; S.comments[v.id] = v.comment || ""; changed = true; } }
+      else if (v.kind === "g") { if (S.gold[v.id] !== v.answer) { S.gold[v.id] = v.answer; changed = true; } }
+      else if (v.kind === "gate") { if (!S.gate) { S.gate = {correct: v.correct, passed: v.passed}; changed = true; } }
+    });
+    if (changed && !(document.activeElement && document.activeElement.tagName === "TEXTAREA")) renderAll(); else if (changed) progress();
+    if (!firstSnap && !snap.metadata.fromCache) { firstSnap = true; status(); }
+  }, err => { console.warn("snapshot", err); $("sv").textContent = "could not read saved answers (" + (err && err.code || "error") + ")"; $("sv").className = "note bad"; });
+}
+$("start").addEventListener("click", () => { const n = slug($("rater").value); if (n) setRater(n); });
+$("rater").addEventListener("keydown", e => { if (e.key === "Enter") $("start").click(); });
+
+// backup export, same shape as the offline sheet's
+function payload() { return {sheet_id: DATA.sheet_id, rater: rater, exported_at: new Date().toISOString(), gold: S.gold, gate: S.gate, audit: Object.fromEntries(Object.keys(S.audit).map(id => [id, {answer: S.audit[id], comment: S.comments[id] || ""}]))}; }
+$("exp").addEventListener("click", async () => {
+  const text = JSON.stringify(payload(), null, 1), name = `motion_sheet_${rater || "rater"}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  let saved = false;
+  try { const dl = await claude.use("downloads"); if (dl) { await dl.save({filename: name, data: text}); saved = true; } } catch (e) {}
+  if (!saved) { try { await navigator.clipboard.writeText(text); $("sv").textContent = "export copied to the clipboard"; $("sv").className = "note ok"; } catch (e) { $("sv").textContent = "export is unavailable here; your answers are in the database"; $("sv").className = "note bad"; } }
+});
+
+function banner(msg) { $("banner").textContent = msg; $("banner").hidden = false; }
+(async function init() {
+  renderAll();
+  let timer = setTimeout(() => { if (!db) { banner("The shared database did not answer. Open this page in claude.ai while signed in; until then NOTHING you click is saved."); status(); } }, 10000);
+  try {
+    db = await claude.use("db");
+    const user = await claude.use("user");
+    if (user) { const w = await user.can("data.write"); if (w === false) { canWrite = false; banner("You can view this page but not save answers. Ask Po-Lin to share it with you as an Editor."); } }
+  } catch (e) { db = null; }
+  clearTimeout(timer);
+  if (!db) { banner("Answers can't be saved in this view. Open the page in claude.ai, signed in."); status(); return; }
+  let last = ""; try { last = localStorage.getItem("motion_sheet_rater") || ""; } catch (e) {}
+  if (last) setRater(last); else status();
+})();
+</script>

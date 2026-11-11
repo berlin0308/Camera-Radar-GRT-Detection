@@ -85,3 +85,16 @@ All 4,081 items have both models' answers; total spend 98.22 USD (Opus 35.56, Fa
 | vehicle | 200 | 364 | 909 | 1,048 | 232 | 2,753 |
 
 1,316 of 4,081 items (32 %) are disagreements; they get `unsure` in the consensus with both answers kept. The audit (`labels/motion_v5/sheet/motion_sheet.html`, 200 items) takes 100 from the disagreements (class x answer pair) and 100 from the agreed items (class x answer); `detect/motion_score.py` scores the export per consensus, Opus and Fable, with Wilson bounds and a weighted line.
+
+## Yihao's sheet as an Artifact (11/12)
+
+`detect/motion_sheet_artifact.py build --out <dir>` writes `index.html` (41 kB) + `img/<id>_{cam.jpg,bev.png}` (440 images, 31.7 MB; 441 files in all), from `detect/motion_sheet_page.html`. Same content and order as the offline sheet: rubric, ten examples, the ten-item gold gate (same hashed key, answers as in `gold/CONFIRMED.md`, pass bar 9 of 10), then the 200 audit items of `audit_key.json` in its order (not resampled). The page carries ids and images only (a test checks that no model answer, consensus or stratum string is in it). Publish in two calls to one URL (an artifact publish takes at most 255 files): `publish_plan.json` lists the two batches; capabilities `{"db": {}, "user": {}, "downloads": true}`.
+
+Rows go to the collection `motion_ratings`, one document per rater x item as the answer is clicked (comments after 0.7 s of no typing): `<rater>__a__<id>` (answer, comment), `<rater>__g__<id>` (gold answer), `<rater>__gate__gate` (correct, passed, gold answers). The rater name (letters, digits, `-`; lower-cased) is the key, so a test rater does not mix with Yihao. Reload restores from the database (the page reads only its own rater's rows). Export JSON stays as a backup (same shape as the offline export).
+
+Score (rows pulled by ArtifactData, then the existing scorer; `--rater yihao` scores only his rows):
+
+    ArtifactData list motion_ratings, out_dir=<dir>      # all rows as files
+    python detect/motion_score.py --rows <dir> --rater yihao --key $IQ1M_DATA/labels/motion_v5/sheet/audit_key.json --out report.md
+
+End-to-end test on the published page (rater `test-eng`, in a signed-in Chrome, then rows deleted): gate 10/10 pass, four audit items with one comment saved as they were clicked, reload restored them, the rows read back through ArtifactData and the scorer ran on them.

@@ -12,6 +12,7 @@ os.environ.setdefault("IQ1M_DATA", str(REPO))
 from detect import motion_rubric_v1 as RV  # noqa: E402
 from detect import motion_score as SC  # noqa: E402
 from detect import motion_sheet as SH  # noqa: E402
+from detect import motion_sheet_artifact as AR  # noqa: E402
 
 
 class RubricTests(unittest.TestCase):
@@ -97,6 +98,75 @@ class ScoreTests(unittest.TestCase):
         key = {"items": {"a": {"group": "vru", "consensus": "moving", "disagree": False, "opus": "moving", "fable": "moving", "stratum": "s"}}, "strata": {}}
         s = SC.score({"audit": {"x": {"answer": "moving"}}, "gate": None, "gold": {}, "raters": []}, key)
         self.assertEqual((s["answered"], s["unanswered"], s["unknown_ids"]), (0, 1, ["x"]))
+
+
+class RowsTests(unittest.TestCase):
+    def rows(self):
+        a = lambda r, i, ans, c="": {"rater": r, "kind": "a", "id": i, "answer": ans, "comment": c, "t": "x"}
+        return [a("yihao", "a1", "moving"), a("yihao", "a2", "stopped", "hmm"), a("yihao", "a3", None),
+                {"rater": "yihao", "kind": "g", "id": "g01", "answer": "moving"}, {"rater": "yihao", "kind": "gate", "id": "gate", "correct": 9, "passed": True, "gold": {}},
+                {"data": a("test-po", "a1", "ignore")}, {"rater": "odd", "kind": "zzz", "id": "q"}, {"kind": "a", "id": "a9", "answer": "moving"}]
+
+    def test_rows_become_one_export_per_rater(self):
+        ex = SC.rows_to_exports(self.rows())
+        self.assertEqual(set(ex), {"yihao", "test-po"})
+        self.assertEqual(ex["yihao"]["audit"], {"a1": {"answer": "moving", "comment": ""}, "a2": {"answer": "stopped", "comment": "hmm"}})   # a3 has no answer: not counted
+        self.assertEqual((ex["yihao"]["gold"], ex["yihao"]["gate"]), ({"g01": "moving"}, {"correct": 9, "passed": True}))
+        self.assertEqual(ex["test-po"]["audit"]["a1"]["answer"], "ignore")                                                                  # ArtifactData's {"data": ...} wrapper
+
+    def test_rows_score_like_the_offline_export(self):
+        key = {"items": {i: {"group": "vru", "consensus": "moving", "disagree": False, "opus": "moving", "fable": "moving", "stratum": "s"} for i in ("a1", "a2")}, "strata": {}}
+        ex = SC.rows_to_exports(self.rows())["yihao"]
+        s = SC.score(SC.merge_exports([ex]), key)
+        self.assertEqual((s["answered"], s["rates"]["consensus"]["all"]["agree"]), (2, 1))
+        self.assertEqual(s["raters"], ["yihao"])
+
+    def test_load_rows_from_a_folder_and_a_list(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "motion_ratings").mkdir()
+            for k, r in enumerate(self.rows()[:2]):
+                (Path(d) / "motion_ratings" / f"r{k}.json").write_text(json.dumps(r))
+            (Path(d) / "list.json").write_text(json.dumps(self.rows()))
+            self.assertEqual(len(SC.load_rows(str(Path(d) / "motion_ratings"))), 2)
+            self.assertEqual(len(SC.load_rows(str(Path(d) / "list.json"))), 8)
+
+
+class ArtifactTests(unittest.TestCase):
+    def test_artifact_build_is_blind_ordered_and_within_the_publish_limits(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ids = [f"p{k:04d}" for k in (7, 3, 99, 12)]
+            (d / "img_in").mkdir()
+            for i in ids:
+                (d / "img_in" / f"{i}_cam.jpg").write_bytes(b"j")
+                (d / "img_in" / f"{i}_bev.png").write_bytes(b"p")
+            key = {"items": {i: {"group": "vru", "consensus": "SECRETLABEL", "disagree": True, "opus": "OPUSANS", "fable": "FABLEANS", "stratum": "SECRETSTRATUM"} for i in ids}, "strata": {}}
+            (d / "key.json").write_text(json.dumps(key))
+            plan = AR.build(d / "out", d / "key.json", d / "img_in")
+            page = (d / "out/index.html").read_text()
+            for w in ("SECRETLABEL", "OPUSANS", "FABLEANS", "SECRETSTRATUM", "disagree"):
+                self.assertNotIn(w, page)
+            data = json.loads(page.split("const DATA = ", 1)[1].split(";\nconst COLL", 1)[0].replace("<\\/", "</"))
+            self.assertEqual([x["id"] for x in data["audit"]], ids)                     # the key's order, not sorted, not resampled
+            self.assertEqual(len(data["gold"]), 10)
+            self.assertEqual(data["gold"][0]["h"], SH.gold_hash("g01", "moving"))     # the confirmed gold key (gold/CONFIRMED.md)
+            self.assertEqual(data["gate_min"], 9)
+            self.assertNotIn("data:image", page)                                         # images are files, not data URIs
+            self.assertTrue(all(len(b) <= 250 for b in plan["batches"]))
+            self.assertEqual(sum(len(b) for b in plan["batches"]), plan["n_files"] - 1)
+            for b in plan["batches"]:
+                for p in b:
+                    self.assertTrue((d / "out" / p).is_file())
+            self.assertEqual(plan["capabilities"], {"db": {}, "user": {}, "downloads": True})
+
+    def test_page_saves_each_answer_and_restores(self):
+        page = AR.TEMPLATE.read_text()
+        for needle in ('db.collection(COLL).doc(did).set(', '.where("rater", "==", rater)', "onSnapshot(", "2654435761", "/*__DATA__*/null"):
+            self.assertIn(needle, page)
 
 
 class PassTests(unittest.TestCase):
