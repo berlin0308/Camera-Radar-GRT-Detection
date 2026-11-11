@@ -102,7 +102,7 @@ def link_plan() -> list:
         for v in (("clean",) if cache != "radar_bev" else ()) + LINKED_RADAR:
             out.append((v5c / cache / v, v4c / cache / v))
     for link, target in out:
-        assert link.name not in REBUILT, link
+        assert not (link.parent.name in RADAR_CACHES and link.name in REBUILT), link   # camera frames of every row are shared; rebuilt radar rows never
     return out
 
 
