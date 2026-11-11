@@ -112,13 +112,7 @@ def todo(s: str) -> list:
 # ----- GPU: the logit library -----
 
 def run(s: str, item: str, device: str, batch: int = 32, workers: int = 8, limit: int | None = None) -> None:
-    import hydra
-    import optree
-    import torch
-    from abstract_dataloader.generic import DatasetMeta
-    from nrdk.framework import Result
-    from torch.utils.data import Subset
-    from sbev.common_v5 import DEGRADATION_V5, config_sha256, writable
+    from sbev.common_v5 import writable
     sys.path.insert(0, str(REPO / "GRT/nrdk/grt"))
     variant, trace = item.split(":", 1)
     rows = set_rows(s)[variant][trace]
@@ -126,6 +120,27 @@ def run(s: str, item: str, device: str, batch: int = 32, workers: int = 8, limit
     if (out / "meta.json").exists():
         print(f"{out} is finished")
         return
+    out.mkdir(parents=True, exist_ok=True)
+    lock = out / "run.lock"                                  # one GPU chain per item: another chain skips a locked item (a stale lock after a crash is removed by hand)
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        print(f"{out} is being written by another chain ({lock}), skipped")
+        return
+    try:
+        _run(s, item, variant, trace, rows, out, device, batch, workers, limit)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _run(s, item, variant, trace, rows, out, device, batch, workers, limit) -> None:
+    import hydra
+    import optree
+    import torch
+    from abstract_dataloader.generic import DatasetMeta
+    from nrdk.framework import Result
+    from torch.utils.data import Subset
+    from sbev.common_v5 import DEGRADATION_V5, config_sha256
     cfg_path = os.environ.get("IQ1M_DEGRADATION_CONFIG")
     if variant != "clean" and (not cfg_path or config_sha256(Path(cfg_path)) != config_sha256(DEGRADATION_V5)):
         raise SystemExit(f"{item}: a degraded v5 row needs IQ1M_DEGRADATION_CONFIG = configs/degradation_v5.yaml (got {cfg_path!r})")
@@ -156,7 +171,6 @@ def run(s: str, item: str, device: str, batch: int = 32, workers: int = 8, limit
         frames = frames[:limit]
     idx = (frames - T.offset).tolist()
     loader = dm.dataloader(DatasetMeta(Subset(ds, idx), meta={"train": False, "split": "test"}), mode="test")
-    out.mkdir(parents=True, exist_ok=True)
     logit = np.lib.format.open_memmap(out / "logit.npy", "w+", np.float32, (len(frames), N_AZ, N_RNG))
     ts, i, t0 = [], 0, time.time()
     with torch.no_grad():
