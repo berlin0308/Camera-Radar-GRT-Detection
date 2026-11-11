@@ -29,8 +29,7 @@ COLUMNS_V5 = {"c": ("C", "none"), "cr_cfar": ("C+R-CFAR (5 sweeps)", "cfar"), "c
 RADAR_ONLY_HEADS_V5 = ("r_grt", "r_cfar_5", "r_cfar_1", "r_cfar_occ", "r_grt_5_mean", "r_grt_5_max", "r_ra")   # section 7
 NC_DERIVED_V5 = set(COLUMNS_V5)          # every Simple-BEV column starts from the nuScenes camera encoder (rule 11 by analogy)
 
-CONDITIONS = ("night", "rain", "snow", "smoke", "mud")
-ROWS21 = ["clean"] + [f"{c}_s{l}" for c in CONDITIONS for l in (1, 2, 3, 4)]
+from sbev.common import CONDITIONS, ROWS21  # noqa: E402,F401  (the same 21 rows as v4)
 REBUILT = tuple(f"{c}_s{l}" for c in ("rain", "snow", "mud") for l in (1, 2, 3, 4))   # radar rows rebuilt under degradation_v5.yaml
 LINKED_RADAR = tuple(f"smoke_s{l}" for l in (1, 2, 3, 4))                                # no cover or phase term: equal to v4's caches
 RADAR_CACHES = ("radar_bev", "cfar_meta", "ra")

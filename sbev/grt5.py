@@ -121,12 +121,25 @@ def run(s: str, item: str, device: str, batch: int = 32, workers: int = 8, limit
         print(f"{out} is finished")
         return
     out.mkdir(parents=True, exist_ok=True)
-    lock = out / "run.lock"                                  # one GPU chain per item: another chain skips a locked item (a stale lock after a crash is removed by hand)
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        print(f"{out} is being written by another chain ({lock}), skipped")
-        return
+    lock = out / "run.lock"                                  # one GPU chain per item: holds the writer's pid; a lock whose pid is gone is stale and taken over
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                pid = int(lock.read_text() or 0)
+                os.kill(pid, 0)
+            except (ValueError, ProcessLookupError, FileNotFoundError):
+                print(f"{lock}: stale (writer gone), taking over", flush=True)
+                lock.unlink(missing_ok=True)
+                continue
+            except PermissionError:
+                pass
+            print(f"{out} is being written by pid {pid} ({lock}), skipped", flush=True)
+            return
     try:
         _run(s, item, variant, trace, rows, out, device, batch, workers, limit)
     finally:
@@ -249,14 +262,15 @@ def combine_row(lib, pos: dict, T: TraceTime, row: int) -> tuple:
 
 
 def to_prob(logit: np.ndarray) -> np.ndarray:
-    """Track A's prob convention: uint8 floor(sigmoid x 255) (bev/grt_to_bev.py's (sigmoid * 255).to(uint8) truncates)."""
-    p = 1.0 / (1.0 + np.exp(-np.asarray(logit, np.float64)))
-    return np.floor(p * 255.0).clip(0, 255).astype(np.uint8)
+    """Track A's prob convention, in float32 as bev/grt_to_bev.py computes it: (sigmoid(logit) * 255) truncated to uint8."""
+    x = np.asarray(logit, np.float32)
+    with np.errstate(over="ignore"):
+        p = np.float32(1.0) / (np.float32(1.0) + np.exp(-x))
+    return np.clip(p * np.float32(255.0), 0, 255).astype(np.uint8)
 
 
 def _combine_chunk(args) -> tuple:
     s, variant, trace, lo, hi, scored = args
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
     from scoreboard.defs import FOV_COLS, gt_frame, quantise
     from scoreboard.metrics import cell_distance, threshold_curve
     lib_dir, out = item_dir("grt20", s, variant, trace), item_dir("grt5", s, variant, trace)
@@ -324,6 +338,7 @@ def combine(s: str, jobs: int) -> None:
                 for k in ("mean", "max", "cur"):
                     np.lib.format.open_memmap(out / f"curve_{k}.npy", "w+", np.float32, (len(rows), len(GRID), len(CURVE_VARS))).flush()
             tasks = [(s, variant, trace, lo, min(lo + CHUNK, len(rows)), scored) for lo in range(0, len(rows), CHUNK)]
+            os.environ["OMP_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"] = "1"   # before the spawned workers import numpy
             with mp.get_context("spawn").Pool(jobs) as pool:
                 for _ in pool.imap_unordered(_combine_chunk, tasks):
                     pass
@@ -388,6 +403,7 @@ def _port_chunk(args) -> tuple:
 
 
 def port(jobs: int) -> None:
+    os.environ["OMP_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"] = "1"
     from scoreboard.defs import GRID
     from scoreboard.metrics import CURVE_VARS
     for s in SCORED:

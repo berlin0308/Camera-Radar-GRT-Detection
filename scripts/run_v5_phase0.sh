@@ -55,7 +55,7 @@ case "$chain" in
         for t in $DEV; do
           out=$V5/cache/radar_bev/${cond}_s$lvl
           if [ -L "$out" ]; then echo "$out is a link: rebuilt rows are never linked" >&2; exit 1; fi
-          if [ -e "$out/$t/meta.json" ]; then continue; fi
+          if [ -e "$out/$t/meta.json" ]; then [ -e "$out/$t/v5_degradation.json" ] || stamp "$out/$t"; continue; fi
           gpu_step "grt v5 ${cond}_s$lvl $t (GPU $gpu)" 0.1 env CUDA_VISIBLE_DEVICES="$gpu" $PY bev/grt_to_bev.py --variant "${cond}_s$lvl" --degrade "$cond:$lvl" --traces "$t" \
             --out "$V5/cache/radar_bev" --device cuda:0 --workers 8
           stamp "$out/$t"
