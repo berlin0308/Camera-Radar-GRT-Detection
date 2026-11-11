@@ -25,8 +25,8 @@ All 29 come from OpenBox teacher boxes on the development traces (`outdoor/fifth
 | trap: standing, box yaw swings by 70 degrees or more (m14, m29) | 2 | stopped |
 | trap: slow shuffle 0.7-1.1 m in 2 s (m25, m27) | 2 | unsure |
 | trap: slow shuffle about 0.5 m (m08) | 1 | stopped |
-| trap: occluded or a short track (m02, m24) | 2 | unsure |
-| trap: walker and stander within 2.5 m, track could swap (m11, m07) | 2 | unsure |
+| trap: occluded or a short track (m02 moving after the pilot, m24) | 2 | m02 moving, m24 unsure |
+| trap: walker and stander within 2.5 m, track could swap (m11 moving after the pilot, m07) | 2 | m11 moving, m07 unsure |
 | trap: person inside a van or car (m23, m15) | 2 | ignore |
 
 **Not found / not as asked:**
@@ -62,3 +62,11 @@ Total 1.36 USD. Confusion (rows = proposed, columns = Claude), Opus and Fable th
 **The two image-vs-BEV traps did not catch Claude:** walks alongside the rig (m20, m13) and stands while the rig turns (m22, m10) were all right in every run, as were the two in-vehicle cards, the occluded one with a true gap (m24) and the unsure shuffles (m25, m27). Claude reads the grid, and its displacement estimates match the track's (a typical error of 0.1-0.5 m).
 
 **Limits of this pilot:** the BEV track hands Claude the displacement, so the cards test the reading rule, not the track. A harder test is a card where the teacher track itself is wrong (a box on a poster or a reflection, a swap between two walkers, a missed person): none of my 29 is one, and the 3 cards where Claude and I differ are cases where my proposal was the doubtful one. With 29 cards, one disagreement is 3.4 points. The unsure class is the weak one: 4 of 6 agree and the other 2 are cases where the evidence points to a definite answer.
+
+## Rubric v1, gold gate, Claude pass and Yihao's sheet (11/11, main's brief after the pilot)
+
+- **Rubric v1:** [rubric.md](rubric.md), English with a Chinese gloss per rule, generated from `detect/motion_rubric_v1.py` (a test checks the two agree). Changes from the draft: **ignore** also covers a box that is not on a real person or vehicle; a tolerance band at the boundaries (stopped up to 0.5 m, unsure 0.5-1.0 m, 1.0-1.4 m unsure unless the walking posture is clear, moving from 1.4 m). Main's brief gave the bands 0.5-0.7 m and 1.0-1.4 m; I read 0.7-1.0 m as unsure too, since the draft rule already made it unsure. m02 and m11 are now **moving** in `chosen.json` (my first proposals were the doubtful ones). The thresholds are ASSUMED.
+- **Ten worked examples:** m04, m12, m20, m11, m19, m26, m22, m25, m24, m23 (main's pick), with their answer and a one-line reason; no automatic speed anywhere.
+- **Gold gate:** [gold/index.html](gold/index.html), ten new items for Po-Lin to confirm through main (`gold_chosen.json`; images in `gold/`). Same eligibility rules as the cards, none of the 29 and no scene within 15 rows of one, none in any det-v1 item row. Answers: 5 moving, 4 stopped, 1 ignore; the traps with a certain answer are two "alongside the rig" walkers (moving) and a person on an advertising board (ignore). No certain rig-turns or in-vehicle case was left (the good ones are already cards), so there are 2 trap kinds beyond the clear cases, not 3-4 of different kinds. Pass bar 9 of 10.
+- **Claude pass:** `detect/motion_pass.py`. Items = the 4,081 counted Amendment A "unknown" boxes within 10 m (VRU and vehicle; OpenBox and VoxelNeXt) of the three development folds, from the stored motion labels (`results/v4_amend/motion_labels`); images in `data_s4/labels/motion_v5/images`. `claude-opus-5-5`, Message Batches, a cached prefix (rubric as the system prompt, ten examples by Files API id), effort medium, a cost probe of 100 items before the rest, cap 100 USD. Inputs per item: the camera crops and the BEV track only. Answers and the estimated displacement in `labels/motion_v5/claude/claude.json`, cost per batch in `claude/usage.jsonl`.
+- **Yihao's sheet:** `detect/motion_sheet.py` + `motion_sheet.html`, one offline HTML with embedded images (rubric, examples, gold gate scored in the page, audit); `detect/motion_score.py` scores his export (agreement per class with Wilson bounds, the v5 6.1 bar). No det-v1 file is touched.
