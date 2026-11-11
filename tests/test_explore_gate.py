@@ -167,5 +167,53 @@ class TestCues(unittest.TestCase):
             self.assertNotIn(bad, names)
 
 
+class TestB1(unittest.TestCase):
+    """B1 pieces that need no data: the gate cue and the per-bin normaliser (explore/gate/normaliser.py, b1_gate.py)."""
+
+    @staticmethod
+    def frame(profile: np.ndarray, seed: int = 0) -> np.ndarray:
+        """Complex I/Q [chirps 64, tx 3, rx 4, n] whose range spectra are white noise with power `profile[b]` per range bin."""
+        rng = np.random.default_rng(seed)
+        n = len(profile)
+        x = (rng.standard_normal((64, 3, 4, n)) + 1j * rng.standard_normal((64, 3, 4, n))) * np.sqrt(profile / 2)
+        return np.fft.ifft(x, axis=-1).astype(np.complex64)
+
+    def test_g_near_is_the_mean_db_excess_over_bins_8_to_63(self):
+        from explore.gate import b1_gate
+        ref = np.full(256, 100.0)
+        self.assertAlmostEqual(b1_gate.g_near(ref, ref), 0.0)
+        up = ref.copy()
+        up[8:64] *= 10                                       # +10 dB inside the near bins
+        self.assertAlmostEqual(b1_gate.g_near(up, ref), 10.0, places=6)
+        up2 = ref.copy()
+        up2[64:] *= 100                                      # outside them: no effect
+        up2[:8] *= 100
+        self.assertAlmostEqual(b1_gate.g_near(up2, ref), 0.0)
+
+    def test_bin_normaliser_whitens_to_the_reference(self):
+        from explore.gate.normaliser import Normaliser, floor_profile
+        n = 256
+        ref_profile = 50.0 * np.ones(n)
+        ref = {"floor_bin": ref_profile, "floor": 50.0, "signal": 1.0}
+        clutter = 50.0 * (1 + 30.0 / (1 + np.arange(n) / 8.0) ** 2)    # a 1/r^2-like excess near the radar
+        iq = self.frame(clutter)
+        before = floor_profile(np.fft.fft(iq, axis=-1))
+        out = Normaliser("bin", ref)(iq)
+        after = floor_profile(np.fft.fft(out, axis=-1))
+        self.assertGreater(np.median(before[8:64] / ref_profile[8:64]), 2.0)
+        self.assertLess(abs(np.median(after[8:64] / ref_profile[8:64]) - 1.0), 0.02)    # the gain is the exact inverse of the measured floor
+        self.assertLess(abs(np.median(after / ref_profile) - 1.0), 0.02)
+
+    def test_gate_is_off_on_a_clean_profile_and_on_under_clutter(self):
+        from explore.gate import b1_gate
+        from explore.gate.normaliser import floor_profile
+        ref = np.full(256, 50.0)
+        tau = 3.0
+        clean = b1_gate.g_near(floor_profile(np.fft.fft(self.frame(ref, 1), axis=-1)), ref)
+        rain = b1_gate.g_near(floor_profile(np.fft.fft(self.frame(ref * np.where(np.arange(256) < 64, 8.0, 1.0), 2), axis=-1)), ref)
+        self.assertLess(clean, tau)
+        self.assertGreater(rain, tau)
+
+
 if __name__ == "__main__":
     unittest.main()
