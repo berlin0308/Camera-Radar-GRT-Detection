@@ -74,3 +74,14 @@ Total 1.36 USD. Confusion (rows = proposed, columns = Claude), Opus and Fable th
 ## Two-model disagreement (11/11-11/12)
 
 On the first 100 items 29 disagreed, all of them "unsure" against a definite answer. On the 1,328 VRU items 20.2 % disagree (250 of 268 are unsure against a definite answer, 18 are opposite definite answers, 17 of them ignore vs stopped); on 2,122 vehicles 37.3 %, mostly Opus unsure / Fable stopped. Opus says unsure more often (VRU 51 % vs 43 %, vehicle 64 % vs 38 %). On the disagreements Opus reads displacement closer to the middle of the 0.5-1.0 m unsure band (VRU: unsure / stopped 0.7 m vs 0.3 m, unsure / moving 1.0 m vs 2.0 m). Read as a calibration difference at the band edge, not noise; rubric v1 is unchanged (Po-Lin via main, 11/12) and Yihao's audit, which oversamples the disagreements, shows which model is closer to a human reading. `python detect/motion_pass.py disagree [--group vru|vehicle]` prints the table.
+
+## Result of the pass (11/12): consensus label x class
+
+All 4,081 items have both models' answers; total spend 98.22 USD (Opus 35.56, Fable 61.31, pilot 1.36) of the 200 USD cap. `labels/motion_v5/consensus.json`.
+
+| class | moving | stopped | unsure (both said unsure) | unsure (disagree) | ignore | items |
+|---|---|---|---|---|---|---|
+| VRU | 136 | 108 | 496 | 268 | 320 | 1,328 |
+| vehicle | 200 | 364 | 909 | 1,048 | 232 | 2,753 |
+
+1,316 of 4,081 items (32 %) are disagreements; they get `unsure` in the consensus with both answers kept. The audit (`labels/motion_v5/sheet/motion_sheet.html`, 200 items) takes 100 from the disagreements (class x answer pair) and 100 from the agreed items (class x answer); `detect/motion_score.py` scores the export per consensus, Opus and Fable, with Wilson bounds and a weighted line.
