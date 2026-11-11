@@ -37,7 +37,7 @@ gpu_step() {  # <stage name> <margin GPU-h> <command...>: budget check, run, boo
   $PY -m sbev.budget add --file v5 --stage-name "$name" --seconds $(($(date +%s) - t0)) --approved 10.7 </dev/null
   if [ "$rc" != 0 ]; then say "FAILED ($rc): $name"; return "$rc"; fi
 }
-cpu() { nice -n 19 "$@"; }
+cpu() { nice -n 19 taskset -c "${V5_CPUS:-0-7}" "$@"; }   # CPU chains: nice 19, pinned to 8 cores (cfar_to_bev / ra_to_bev size their workers from os.cpu_count())
 stamp() { $PY -m sbev.common_v5 stamp "$1" </dev/null; }   # <cache dir of one trace>: record the degradation config it was built with
 
 case "$chain" in
