@@ -33,4 +33,5 @@ step "clite forward val (clean validation frames)" 0.15 nice -n 19 $PY -m explor
 if [ -z "${CLITE_DRY:-}" ]; then nice -n 19 $PY -m sbev.score curves --jobs 8 && nice -n 19 $PY -m sbev.score opoints; fi || { echo "FAILED at curves / opoints"; exit 1; }
 step "clite forward test (23 rows)" 0.7 nice -n 19 $PY -m explore.gate.clite_forward --split test --run-name clite_fifth_s0 --device cuda:0 || { echo "FAILED at forward test"; exit 1; }
 [ -n "${CLITE_DRY:-}" ] || nice -n 19 $PY -m sbev.score records --jobs 8 || { echo "FAILED at records"; exit 1; }
+[ -n "${CLITE_DRY:-}" ] || ( unset V4_ROOT; SCOREBOARD_ROOT="$IQ1M_DATA/scoreboard_v4" nice -n 19 $PY -m explore.gate.clite_report ) || echo "clite_report FAILED (rerun by hand)"
 echo "===== $(date '+%m-%d %H:%M') clite chain DONE"
