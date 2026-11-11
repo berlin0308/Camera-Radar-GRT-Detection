@@ -47,6 +47,7 @@ DRIVERS = {
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
     "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
+    "run_v5_phase0": (["grt", "0", "rain"], "V5 grt 0 DONE", "grt_to_bev.py --variant rain_s2 --degrade rain:2 --traces bike/ptbreeze.back"),
 }
 
 
