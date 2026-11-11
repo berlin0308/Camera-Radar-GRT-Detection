@@ -58,7 +58,7 @@ def forward(a) -> None:
     out = []
     t1 = time.time()
     with torch.no_grad():
-        for img, rad, _, kc, kr in DataLoader(RowSet(items, model_kind(kind)), batch_size=16, num_workers=4):
+        for img, rad, _, kc, kr in DataLoader(RowSet(items, model_kind(kind)), batch_size=a.batch, num_workers=4):
             radar = None if model.kind == "none" else (rad.to(dev).float() / 255.0 if model.kind == "grt" else rad.to(dev).float())
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 lg = model(img.to(dev), radar, None, kc.float().to(dev), kr.float().to(dev)).float()
@@ -69,7 +69,7 @@ def forward(a) -> None:
     props = torch.cuda.get_device_properties(dev)
     rec = {"host": socket.gethostname(), "gpu": props.name, "capability": f"{props.major}.{props.minor}", "torch": torch.__version__, "cuda": torch.version.cuda,
            "code_digest": code_digest(), "column": a.column, "fold": a.fold, "frames": len(items), "wall_s": round(wall, 1), "forward_s": round(time.time() - t1, 1),
-           "logit_sha256": hashlib.sha256(lg.tobytes()).hexdigest()[:16], "logit_shape": list(lg.shape)}
+           "logit_sha256": hashlib.sha256(lg.tobytes()).hexdigest()[:16], "logit_shape": list(lg.shape), "batch": a.batch}
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = socket.gethostname()
@@ -125,6 +125,7 @@ if __name__ == "__main__":
     f.add_argument("--fold", default="fifth", choices=["fifth", "central", "ptbreeze"])
     f.add_argument("--frames", type=int, default=48)
     f.add_argument("--device", default="cuda:0")
+    f.add_argument("--batch", type=int, default=16, help="sbev.forward uses 16; a 24 GB TITAN RTX runs out of memory at 16")
     f.set_defaults(fn=forward)
     l = sub.add_parser("loader")
     l.add_argument("--out", required=True)

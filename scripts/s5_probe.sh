@@ -3,6 +3,7 @@
 # session reads it from there. Reads data; no v5 work. Final folds are never opened (dev fold fifth only).
 #   bash scripts/s5_probe.sh info                          # host, GPUs (incl. foreign load), mounts, torch + sm support, code hash; no GPU work
 #   bash scripts/s5_probe.sh forward [N_FRAMES]            # one sbev_cfar1 forward on N clean fifth val frames on an idle GPU, booked on the `explore` ledger line
+#   bash scripts/s5_probe.sh train [STEPS]                 # training speed: STEPS smoke steps of sbev_cfar1 fifth (Track A recipe) into data_s4/explore/server5/train_smoke_<host>, booked on `explore`
 #   bash scripts/s5_probe.sh loader TAG CHUNK [START_EPOCH]  # dataloader throughput, up to 40 s, 8 workers, nice 19, no GPU; CHUNK picks a disjoint slice of the frames
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
@@ -40,12 +41,22 @@ forward)
   N=${2:-48}
   g=${S5_GPU:-$(gpu)}; t0=$(date +%s)   # S5_GPU=n forces a GPU (this machine has none idle while v5 runs)
   echo "$H: forward on GPU $g"
-  CUDA_VISIBLE_DEVICES=$g "$PY" scripts/s5_smoke.py forward --out "$OUT" --frames "$N" --device cuda:0 2>&1 | tee "$OUT/forward_$H.log"
+  CUDA_VISIBLE_DEVICES=$g "$PY" scripts/s5_smoke.py forward --out "$OUT" --frames "$N" --device cuda:0 --batch "${S5_BATCH:-16}" 2>&1 | tee "$OUT/forward_$H.log"
   "$PY" -m sbev.budget add --file explore --stage-name "server5 probe: forward $N clean fifth frames on $H GPU $g" --seconds $(( $(date +%s) - t0 ))
+  ;;
+train)
+  N=${2:-30}
+  g=${S5_GPU:-$(gpu)}; t0=$(date +%s)
+  echo "$H: train smoke on GPU $g"
+  "$PY" -c "import torch; print('bf16 supported', torch.cuda.is_bf16_supported(), 'native', torch.cuda.is_bf16_supported(including_emulation=False))" | tee "$OUT/train_$H.log"
+  rm -rf "$OUT/train_smoke_$H"
+  CUDA_VISIBLE_DEVICES=$g "$PY" -m sbev.train --column sbev_cfar1 --fold fifth --run-root "$OUT/train_smoke_$H" --smoke --steps "$N" --workers 8 2>&1 | grep -v Warning | tee -a "$OUT/train_$H.log"
+  rm -f "$OUT/train_smoke_$H"/*/final.pt
+  "$PY" -m sbev.budget add --file explore --stage-name "server5 probe: train smoke $N steps sbev_cfar1 fifth on $H GPU $g" --seconds $(( $(date +%s) - t0 ))
   ;;
 loader)
   [ $# -ge 3 ] || { echo "usage: s5_probe.sh loader TAG CHUNK [START_EPOCH]" >&2; exit 2; }
   nice -n 19 "$PY" scripts/s5_smoke.py loader --out "$OUT" --tag "$2" --chunk "$3" --start-at "${4:-0}" --seconds 40 --workers 8 2>&1 | tee -a "$OUT/loader_$H.log"
   ;;
-*) echo "usage: s5_probe.sh info | forward [N] | loader TAG CHUNK [START]" >&2; exit 2;;
+*) echo "usage: s5_probe.sh info | forward [N] | train [STEPS] | loader TAG CHUNK [START]" >&2; exit 2;;
 esac
