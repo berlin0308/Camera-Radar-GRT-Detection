@@ -201,7 +201,7 @@ def todo_ids(model: str, group: str, like: str | None, first: int) -> list:
     items = [it["id"] for it in json.load(open(OUTD / "items.json"))]
     key = json.load(open(OUTD / "key.json"))["items"]
     missing = set(load_json(OUTD / "render_missing.json", []))
-    done = {i for b in load_json(mdir(model) / "submitted.json", []) for i in b["ids"]}
+    done = {i for b in load_json(mdir(model) / "submitted.json", []) for i in b["ids"]} | set(load_json(mdir(model) / "claude.json", {}))
     ok = [i for i in items if i not in done and i not in missing and (IMG / f"{i}_bev.png").exists() and (group == "all" or key[i]["group"] == group)]
     if like:                                                          # the same items as another model's probe
         want = {i for b in load_json(mdir(like) / "submitted.json", []) if b["probe"] for i in b["ids"]}
@@ -293,6 +293,8 @@ def cmd_collect(a) -> None:
         with open(d / "usage.jsonl", "a") as f:
             f.write(json.dumps({"batch": s["batch_id"], "requests": len(s["ids"]), "errors": errs, **tot, "usd": round(c, 4)}) + "\n")
         s["collected"] = True
+        if s.get("canceled"):                                         # only what finished stays; the rest can be submitted again
+            s["ids"] = [i for i in s["ids"] if i in out]
         json.dump(subs, open(d / "submitted.json", "w"))
         json.dump(out, open(d / "claude.json", "w"))
         hit = tot["cr"] / max(tot["cr"] + tot["cw"] + tot["in"], 1)
@@ -323,6 +325,19 @@ def cmd_plan(a) -> None:
         print(f"PLAN: VRU with both models ({cost[('opus', 'vru')] + cost[('fable', 'vru')]:.2f}), vehicles with {cheaper} only ({cost[(cheaper, 'vehicle')]:.2f})")
 
 
+def cmd_cancel(a) -> None:
+    """Cancel this model's batches of one class that are still running (requests that already finished stay billed and are collected); the canceled ids are dropped from
+    submitted.json by `collect`, so they can be submitted again."""
+    cl = client()
+    subs = load_json(mdir(a.model) / "submitted.json", [])
+    for s in subs:
+        if s["group"] == a.group and not s["collected"] and not s["probe"]:
+            b = cl.messages.batches.cancel(s["batch_id"])
+            s["canceled"] = True
+            print("cancel", a.model, s["batch_id"], b.processing_status, flush=True)
+    json.dump(subs, open(mdir(a.model) / "submitted.json", "w"))
+
+
 def cmd_consensus(a) -> None:
     """Both models agree -> that label; they disagree (or one reply could not be parsed) -> unsure with a disagree flag; both answers and displacements are stored. A box one model has not labelled has no consensus."""
     ans = {m: load_json(mdir(m) / "claude.json", {}) for m in MODELS}
@@ -348,6 +363,48 @@ def cmd_consensus(a) -> None:
     print(dict(Counter((r["group"], r["label"], r["disagree"]) for r in both)))
 
 
+def cmd_disagree(a) -> None:
+    """Where Opus and Fable differ, over the items both have labelled (optionally one class): answer pairs, unsure shares, range and source, displacement estimates."""
+    from collections import Counter
+    key = json.load(open(OUTD / "key.json"))["items"]
+    A = {m: load_json(mdir(m) / "claude.json", {}) for m in MODELS}
+    ids = [i for i in A["opus"] if i in A["fable"] and (a.group == "all" or key[i]["group"] == a.group)]
+    dis = [i for i in ids if A["opus"][i]["answer"] != A["fable"][i]["answer"]]
+    print(f"{len(ids)} items with both models ({a.group}); {len(dis)} disagree ({len(dis) / max(len(ids), 1):.1%})")
+    print("answer pairs (opus -> fable) over all items:", dict(Counter((A["opus"][i]["answer"], A["fable"][i]["answer"]) for i in ids)))
+    print("disagreeing pairs:", dict(Counter((A["opus"][i]["answer"], A["fable"][i]["answer"]) for i in dis)))
+    for m in MODELS:
+        print(f"{m}: " + ", ".join(f"{w} {sum(A[m][i]['answer'] == w for i in ids) / max(len(ids), 1):.2f}" for w in ("moving", "stopped", "unsure", "ignore", "?")))
+    for g in ("vru", "vehicle"):
+        gi = [i for i in ids if key[i]["group"] == g]
+        if gi:
+            print(f"{g}: {len(gi)} items, disagree {sum(i in set(dis) for i in gi) / len(gi):.1%}")
+    for lo, hi in ((0, 3), (3, 6), (6, 10)):
+        ri = [i for i in ids if lo <= key[i]["range"] < hi]
+        if ri:
+            print(f"range {lo}-{hi} m: {len(ri)} items, disagree {sum(i in set(dis) for i in ri) / len(ri):.1%}")
+    for src in ("openbox", "voxelnext"):
+        si = [i for i in ids if key[i]["source"] == src]
+        if si:
+            print(f"source {src}: {len(si)} items, disagree {sum(i in set(dis) for i in si) / len(si):.1%}")
+    dd = [(A["opus"][i].get("displacement_m"), A["fable"][i].get("displacement_m"), A["opus"][i]["answer"], A["fable"][i]["answer"]) for i in dis]
+    both = [(o, f) for o, f, _, _ in dd if isinstance(o, (int, float)) and isinstance(f, (int, float))]
+    if both:
+        o, f = np.array(both).T
+        print(f"disagreements with both displacement estimates: {len(both)}; median opus {np.median(o):.2f} m, median fable {np.median(f):.2f} m, median |difference| {np.median(np.abs(o - f)):.2f} m")
+    for pair in sorted({(x[2], x[3]) for x in dd}):
+        sel = [(x[0], x[1]) for x in dd if (x[2], x[3]) == pair and isinstance(x[0], (int, float)) and isinstance(x[1], (int, float))]
+        if sel:
+            o, f = np.array(sel).T
+            print(f"  {pair[0]} / {pair[1]}: n {len(sel)}, displacement opus {np.median(o):.2f} (range {o.min():.1f}-{o.max():.1f}), fable {np.median(f):.2f} ({f.min():.1f}-{f.max():.1f})")
+    # the same two answers when one of them is unsure: is it a one-sided calibration gap?
+    one = sum((A["opus"][i]["answer"] == "unsure") != (A["fable"][i]["answer"] == "unsure") for i in dis)
+    print(f"{one} of {len(dis)} disagreements are 'unsure' against a definite answer; "
+          f"opus unsure / fable definite {sum(A['opus'][i]['answer'] == 'unsure' and A['fable'][i]['answer'] != 'unsure' for i in dis)}, "
+          f"fable unsure / opus definite {sum(A['fable'][i]['answer'] == 'unsure' and A['opus'][i]['answer'] != 'unsure' for i in dis)}, "
+          f"opposite definite answers {sum(A['opus'][i]['answer'] != 'unsure' and A['fable'][i]['answer'] != 'unsure' for i in dis)}")
+
+
 def cmd_cost(a) -> None:
     for m in MODELS:
         f = mdir(m) / "usage.jsonl"
@@ -369,7 +426,7 @@ def cmd_cleanup(a) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["items", "render", "submit", "collect", "cost", "cleanup", "plan", "consensus"])
+    ap.add_argument("cmd", choices=["items", "render", "submit", "collect", "cost", "cleanup", "plan", "consensus", "cancel", "disagree"])
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--shard", type=int, default=120, help="render: items per worker task")
     ap.add_argument("--force", action="store_true")
@@ -380,7 +437,7 @@ def main() -> None:
     ap.add_argument("--cap", type=float, default=CAP_USD, help="submit / plan: total budget in USD, the pilot included")
     ap.add_argument("--poll", type=int, default=60)
     a = ap.parse_args()
-    {"items": cmd_items, "render": cmd_render, "submit": cmd_submit, "collect": cmd_collect, "cost": cmd_cost, "cleanup": cmd_cleanup, "plan": cmd_plan, "consensus": cmd_consensus}[a.cmd](a)
+    {"items": cmd_items, "render": cmd_render, "submit": cmd_submit, "collect": cmd_collect, "cost": cmd_cost, "cleanup": cmd_cleanup, "plan": cmd_plan, "consensus": cmd_consensus, "cancel": cmd_cancel, "disagree": cmd_disagree}[a.cmd](a)
 
 
 if __name__ == "__main__":
