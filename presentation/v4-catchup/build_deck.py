@@ -89,10 +89,10 @@ def _(n, N):
         ("1", "Track A: C1, C1 degraded, C2 on 3 dev folds", "KILL on all three", "pre-registered", no("t1a", "t1b")),
         ("2", "Per-condition table", "GRT fusion flat in night, snow, smoke; behind in rain, mud", "dev-fold descriptive", no("t2a", "t2b")),
         ("3", "Paired GRT − CFAR with CIs (PR #25)", "62 of 69 fold cells exclude 0", "dev-fold descriptive", no("t3a", "t3b")),
-        ("4", "MetaBEV switched-modality training", "best on a missing sensor, worse on clean", "pre-registered secondary", no("t4a", "t4b")),
-        ("5", "Seed 1 on fifth", "C1 gap not larger than seed spread", "pre-registered", no("t5")),
-        ("6", "Rain noise-floor normaliser", "fixes rain S3 on all 3 folds, not S4", "exploratory", no("t6a", "t6b")),
-        ("7", "Sensor selection; radar representation", "radar rule works; token probe beats occupancy", "exploratory", no("t7a", "t7b", "t7c", "t7d")),
+        ("4", "MetaBEV switched-modality training; what counts as degraded", "best on a missing sensor, worse on clean; degraded = our simulator", "pre-registered secondary", no("t4a", "t4c")),
+        ("5", "Seed 1 on fifth", "C1 gap not larger than seed spread; no more seeds (Po-Lin 11/11)", "pre-registered", no("t5")),
+        ("6", "Rain noise-floor normaliser", "fixes rain S3 on all 3 folds, not S4; sample frame", "exploratory", no("t6a", "t6b")),
+        ("7", "Sensor selection (reference only); radar representation", "token probe beats occupancy; R-tok has no result yet", "exploratory", no("t7a", "t7d")),
         ("8", "Amendment A: strata, controls, latency", "some pre-score checks done; RA, CFAR-1, AP pending", "pre-registered, running", no("t8a", "t8d")),
         ("9", "Real-world captures (REAL)", "night reproduces; day radar weak", "pre-registered, REAL", no("t9a", "t9c")),
         ("10", "F@0.5 CIs and metric agreement (PR #27)", "54 agree, 0 disagree of 69", "added after readout", no("t10a", "t10b")),
@@ -140,9 +140,9 @@ def _(n, N):
 def _(n, N):
     im, h = img("c2grid", 1500, "Grid of 21 rows by 3 folds: which rows C+R-GRT is no worse than the best single sensor")
     cause = row(
-        card("MEASURED", "The same rows fail on all three folds: <b>night S3 to S4</b> and <b>smoke S2 to S4</b> (R-GRT alone beats the fusion), <b>mud S3 to S4</b> (C alone beats it). ptbreeze adds rain S2 to S4 and smoke S1.", TEAL, 25, grow=True),
-        card("HYPOTHESIS", "Training sees only clean frames, so the network never learns to ignore a near-useless input: fusion pays for the failing sensor. Not tested; MetaBEV (test 4) does not fix it (5, 3, 6 of 21 rows).", ORANGE, 25, grow=True),
-        card("NEXT (CPU)", "Per-range error of fusion vs R-GRT on night S3 from stored logits: does the loss sit in far cells (camera depth smear)?", INK, 25, grow=True), gap=16, align="stretch")
+        card("MEASURED", "三個 fold 掛掉的 row 幾乎一樣：<b>night S3 到 S4</b> 和 <b>smoke S2 到 S4</b>（R-GRT 單獨就贏 fusion），<b>mud S3 到 S4</b>（C 單獨贏）。ptbreeze 另外多 rain S2 到 S4 和 smoke S1。", TEAL, 25, grow=True),
+        card("HYPOTHESIS · 我的猜測", "訓練只看 clean frame，網路沒學過「這個 sensor 已經壞了，別信它」，所以 fusion 被壞掉的那個 sensor 拖下去。還沒測；test 4 的 MetaBEV 也沒救回來（5、3、6 of 21 rows）。", ORANGE, 25, grow=True),
+        card("NEXT (CPU)", "用存好的 logits 看 night S3：fusion 比 R-GRT 差的部分，是不是集中在遠處（camera depth 糊掉）？", INK, 25, grow=True), gap=16, align="stretch")
     body = col(f'<div style="align-self:center">{im}</div>', p("Each cell is one row of one fold. 12 / 13 / 9 of 21 rows pass; 14 / 14 / 10 if a CI that includes 0 counts as a pass.", 24, MUT), cause, gap=12)
     return slide("t1b", "Test 1 · Where C2 fails, and a likely reason", body, n, N,
                  f"{TA_SRC}, “C2 rows” of each fold (grid parsed from the doc). Reasons are hypotheses.",
@@ -184,8 +184,8 @@ def _(n, N):
     im, h = img("t_curves", round(1696 * h2 / h), "Chamfer in metres against severity per condition for C, R-GRT, C+R-CFAR and C+R-GRT (log scale)")
     cause = row(
         card("MEASURED", "Smoke S4: C+R-GRT 0.81 m, C+R-CFAR 2.36, C 3.30. Mud S4: 5.24 vs 3.66 vs 3.02. Rain S4: 2.11 vs 1.59 vs 1.97 (means of 3 folds).", TEAL, 25, grow=True),
-        card("HYPOTHESIS", "In night and smoke the simulation leaves the radar untouched, so the dense GRT map carries the fusion while the sparse CFAR input leaves the network leaning on the failing camera. In rain and mud the radar input itself is damaged.", ORANGE, 25, grow=True),
-        card("NEXT (CPU)", "Radar-only CFAR on the same 21 rows, so each fusion can be read against its own radar.", INK, 25, grow=True), gap=16, align="stretch")
+        card("HYPOTHESIS · 我的猜測", "night 和 smoke 的模擬完全沒動 radar，所以密的 GRT map 撐得起 fusion；稀疏的 CFAR 輸入給得太少，網路只好繼續靠壞掉的 camera。rain 和 mud 是 radar 輸入自己被弄壞，結論就反過來。", ORANGE, 25, grow=True),
+        card("NEXT (CPU)", "把 radar-only CFAR 也跑同樣 21 個 row，每個 fusion 才能跟自己的 radar 對照。", INK, 25, grow=True), gap=16, align="stretch")
     body = col(f'<div style="align-self:center">{im}</div>', cause, gap=14)
     return slide("t2b", "Test 2 · The curves: GRT fusion stays flat where the camera fails", body, n, N,
                  f"{TA_SRC}, “By condition, mean over the folds”. Reasons are hypotheses.",
@@ -209,9 +209,9 @@ def _(n, N):
 def _(n, N):
     im, h = img("spread", 1130, "Per-fold paired differences with CIs at severity S2 and S4 for five conditions")
     right = col(
-        card("MEASURED", "The sign is the same on the three folds; the size is not. Smoke S4: −1.07 / −0.85 / −2.74 m (fifth / central / ptbreeze). Rain S4: +0.32 / +0.08 / +1.18. Mud S4: +0.03 / +3.16 / +1.55.", TEAL, 24),
-        card("HYPOTHESIS", "ptbreeze (bike traces, higher ego speed than the handheld folds) amplifies every effect; CFAR's planar 5-sweep compensation with an ASSUMED radar-to-LiDAR frame may degrade with speed. Untested.", ORANGE, 24),
-        card("NEXT (CPU)", "Split each fold by ego speed from the stored pose and re-read the paired differences: is the 3 to 10 times spread speed?", INK, 24), width=540, gap=12)
+        card("MEASURED", "三個 fold 的正負號一致，大小不一致。Smoke S4: −1.07 / −0.85 / −2.74 m (fifth / central / ptbreeze). Rain S4: +0.32 / +0.08 / +1.18. Mud S4: +0.03 / +3.16 / +1.55.", TEAL, 24),
+        card("HYPOTHESIS · 我的猜測", "ptbreeze 是 bike trace，車速比兩個手持 fold 高，可能把每個效果都放大；CFAR 的 5-sweep 補償用的是 ASSUMED 的 radar-to-LiDAR frame，速度一高可能就不準。還沒測。", ORANGE, 24),
+        card("NEXT (CPU)", "用存好的 pose 把每個 fold 依 ego speed 切開，再看 paired difference：3 到 10 倍的差距是不是速度造成的？", INK, 24), width=540, gap=12)
     body = row(col(im, p("Dots: fold differences with 95 % CI; hollow = CI includes 0. Diamond: mean of 3 folds.", 24, MUT), width=1130, gap=8), right, gap=26)
     return slide("t3b", "Test 3 · Same direction on every fold, very different size", body, n, N,
                  f"{TA_SRC}, paired table (plot parsed from it). Hypothesis about speed is not tested.",
@@ -245,12 +245,30 @@ def _(n, N):
     im, h = img("metabev", 940, "Bars of Chamfer for clean, camera absent and radar absent: C+R-GRT, C+R-CFAR and MetaBEV")
     right = col(
         card("MEASURED", "Mean of 3 folds: camera absent 0.56 m (MetaBEV) vs 1.00 (GRT) vs 1.73 (CFAR); radar absent 0.71 vs 2.80 vs 2.10; clean 0.63 vs 0.45 vs 0.48. On fifth, its follow-the-worse-sensor score at night S3 to S4 is 0.81 to 0.84, against 0.13 to 0.16 for plain GRT fusion.", TEAL, 24),
-        card("HYPOTHESIS", "Modality dropout teaches the network to survive an absent input, not a present but bad one: it still follows the failing camera at night. It also pays a clean cost.", ORANGE, 24),
-        card("NEXT (GPU, needs OK)", "Dropout over degraded inputs, about 11 to 13 GPU-h per run, only if Po-Lin wants to test it; the plan excludes degraded-data training of single sensors.", INK, 24), width=700, gap=12)
+        card("HYPOTHESIS · 我的猜測", "Modality dropout 教網路「sensor 不見了怎麼辦」，沒教「sensor 還在但很爛怎麼辦」，所以夜裡它照樣跟著壞掉的 camera。clean 也要付代價。", ORANGE, 24),
+        card("NEXT (GPU, needs OK)", "Dropout over degraded inputs（用 simulator 弄壞的 frame 來做 dropout），每個 run 約 11 到 13 GPU-h，你想測才做；plan 本來把「用 degraded data 訓練單一 sensor」排除在外。什麼叫 degraded 見下一張。", INK, 24), width=700, gap=12)
     body = row(col(im, p("Mean of 3 folds with 95 % CI.", 24, MUT), width=940, gap=8), right, gap=30)
     return slide("t4b", "Test 4 · MetaBEV trades clean accuracy for a missing sensor", body, n, N,
                  f"{TA_SRC} (“Mean over the folds”); phi from data_s4/results/v4_amend/controls.md (sbev.controls, fold fifth; not yet in a merged doc).",
                  "Bars parsed from the mean-over-folds table. The follow-the-failing-sensor score phi is from the Amendment A control output, fold fifth, MetaBEV column: 0.36 clean rising to 0.84 at night S4. The estimated GPU cost is from the protocol, not measured for a new run.", tag="pre")
+
+
+@reg("t4c", "s1")
+def _(n, N):
+    rows = [
+        ["Track A: C, C+R-CFAR, C+R-GRT", "<b>我們</b>。Simulator 把一個 clean frame 變成 condition × severity S1 到 S4（參數在 configs/degradation.yaml），只用在 test", "沒有。只用 clean frame 訓練，zero-shot 去測 21 個 row"],
+        ["MetaBEV (test 4)", "<b>我們</b>決定整個 sensor 隨機消失（camera only、radar only、兩個都有，各 1/3）", "沒有看過壞資料，只看過「不見」，也不會被告知哪個不見"],
+        ["Dropout over degraded inputs（提案，GPU）", "<b>我們</b>決定哪些 frame 被 simulator 弄壞、壞多少", "仍然沒有 label；網路只能從輸入本身猜自己被弄壞了沒"],
+        ["Learned indicator（較早 protocol 的 gated head）", "<b>網路</b>自己估每個 cell 的 sensor 可靠度", "它是被訓練出來的，不是我們給的；Track A 沒用這個"],
+    ]
+    tbl = table(["Setting", "Who decides what is degraded", "Does the network get a label?"], rows, [24, 42, 34], size=23)
+    ask = card("你的問題 · Po-Lin 11/11（留言）", "怎麼定義怎麼樣算 degraded？是我們自己幫它分，還是 network 要學習這個指標？", TEAL, 25)
+    ans = card("MEASURED · 目前的做法", "Degraded 是 <b>benchmark 的定義</b>，不是模型的輸入：我們用 simulator 決定哪個 row 算壞、壞多少（S1 mild、S2 heavy、S3 violent、S4 extreme），結果才對得上。網路從頭到尾沒被告知。較早的 fusion head 只在 S2 到 S3 訓練、S4 留作測試（train_levels in degradation.yaml）；Track A 完全不用壞資料訓練。", BLUE, 24)
+    hyp = card("HYPOTHESIS · 我的猜測", "要讓網路自己學「這個 sensor 現在不可靠」，它得有東西可以推：要嘛訓練時看過壞資料，要嘛輸入裡有品質訊號（例如測量 entropy）。Dropout over degraded inputs 測的就是前者；但 plan 把「用 degraded data 訓練單一 sensor」排除了，所以要 GPU 之前你得點頭。", ORANGE, 24)
+    body = row(col(ask, ans, width=700, gap=12), col(tbl, hyp, width=980, gap=14), gap=36)
+    return slide("t4c", "Test 4 · What counts as degraded: we decide, the network is never told", body, n, N,
+                 "configs/degradation.yaml (levels, train_levels); docs/experiments.md Protocol v4 (clean-only training, MetaBEV switching); docs/designs/v4-amendment-strata.md. Answer to Po-Lin's comment on the previous slide.",
+                 "Answer to the comment on slide 12. Degraded is defined by the simulator parameters per condition and severity; at test time only. The network never receives the severity. MetaBEV drops whole sensors; it is not trained on degraded frames. The learned-indicator row refers to the gated head of the earlier protocols; Track A does not use it.", tag="dev")
 
 
 # ===================================================================== Test 5
@@ -263,7 +281,7 @@ def _(n, N):
     ran = card("RAN · COST", "2 training runs (GRT 12.7 GPU-h, assumed 10.5; CFAR about 11) plus forwards; approval raised to about 171, stop 178.", BLUE, 25)
     cause = col(
         card("MEASURED", "The clean gap (−0.001 m) is not larger than the largest seed-to-seed difference of one column (0.026 m). Seed 1 alone: C1 clean pass, mCE 0.929, C2 11 / 21. CFAR moved 0.026; GRT moved 0.001.", TEAL, 25),
-        card("HYPOTHESIS / NEXT", "Two seeds on one fold cannot say whether CFAR training is noisier. Seed 1 on central and ptbreeze would cost about 11 to 13 GPU-h per run (4 runs); needs Po-Lin's OK.", ORANGE, 25), width=800, gap=12)
+        card("DECISION · Po-Lin 11/11", "你在這張的留言：「我现在觉得不用继续跑。Clean 的结果差不多就好了啊。」所以 seed 1 on central 和 ptbreeze（4 個 run，約 45 到 50 GPU-h）<b>不做</b>，dig-deeper 的清單也拿掉了。限制照舊：兩個 seed、一個 fold，沒辦法說 CFAR training 是不是比較吵。", PURPLE, 25), width=800, gap=12)
     body = row(col(ask, ran, width=800), col(p("RESULT", 26, weight=600), tbl, cause, width=800, gap=14), gap=36)
     return slide("t5", "Test 5 · Seed check on fifth: the clean gap is inside seed noise", body, n, N,
                  f"{TA_SRC}, “Seed check”; costs from main-handoff.md 11/10 to 11/11.",
@@ -283,14 +301,27 @@ def _(n, N):
                  "Numbers are from the Notion explore page (the branch was bundled). The reference for central and ptbreeze came from the same trace's clean validation frames, not strictly out-of-fold; central's clean cost 0.030 m excludes 0.", tag="exp")
 
 
+@reg("t6s", "s2")
+def _(n, N):
+    im, h = img("rainsample", 1696, "One fold-fifth frame as a top-down fan: LiDAR ground truth, R-GRT clean and rain S3 stored maps at p above 0.5, and the normaliser probability maps for clean and rain S3")
+    st = json.loads((HERE / "figs/rainsample.json").read_text())["mean_cells"]
+    read = card("怎麼看這張圖", "同一個 fifth frame（row 10240）。左到右：LiDAR GT、clean 的 R-GRT、rain S3 的 R-GRT（兩張都是存好的 map，p > 0.5）、加 normaliser 後 clean 和 rain S3 的機率圖（亮黃 = 1）。這個 frame 是 2,727 個 scored row 裡「rain 比 clean 多出的 cell 數」取中位數的那張，不是挑過的。", TEAL, 23, grow=True)
+    meas = card("MEASURED · DERIVED HERE", f"p > 0.5 的 map，rain S3 平均只剩 clean 的一半左右：{st['rain_s3']:,.0f} vs {st['clean']:,.0f} cells（GT {st['gt']:,.0f}；每 10 個 scored row 取 1 個，273 個 frame）。這個 frame 上約 6 m 的牆縮短了，右邊的 pole 不見；normaliser 的機率圖也變暗，牆從亮黃變淡綠。", BLUE, 23, grow=True)
+    hyp = card("HYPOTHESIS · 我的猜測", "Simulated rain 不只是加雜訊：radome film 把真的物體回波壓低，GRT 的 confidence 掉下去，cell 就消失（Chamfer 兩個方向都變大：pred→GT 0.743 到 1.375，GT→pred 0.295 到 0.903 m）。Normaliser 拉得回被 clutter 抬高的底噪，拉不回被 film 壓低的訊號。注意：計分用的門檻低很多（prob ≥ 3/255），這張圖看的是 confidence 下降，不是計分的 cell。", ORANGE, 23, grow=True)
+    body = col(f'<div style="align-self:center">{im}</div>', row(read, meas, hyp, gap=16, align="stretch"), gap=12)
+    return slide("t6s", "Test 6 · One frame in rain S3: the map thins and dims", body, n, N,
+                 "Figure: presentation/v4-catchup/make_rain_sample.py on data_s4 caches (CPU); Chamfer directions from the Explore tables (Notion 414503add8a681e29af4fca34c87fdd3).",
+                 "Answer to the comment on the rain mechanism slide: a sample picture. Stored maps are at logit 0; the normaliser panels use the Explore probability output. Cell counts are only comparable within a pair. There is no CFAR rain panel: the CFAR rain cache is not stored, so it would need a CPU rerun.", tag="exp", pad_top=158, gap=10)
+
+
 @reg("t6b", "s2")
 def _(n, N):
     left = col(
-        card("MEASURED (SIMULATED RAIN)", "Rain S3: volume clutter alone +0.29 m, the ASSUMED radome film alone about 0, both +0.65 m; path attenuation (ITU-R P.838-3) does nothing measurable. Side finding: radar-only CFAR gets better in rain (clean 1.123 to rain S3 0.958 m).", TEAL, 26),
-        card("HYPOTHESIS", "CFAR improves because rain removes its weak clutter false alarms, not because it is invariant to signal loss. The noise-floor normaliser can act only on the clutter-raised floor, not on film or attenuation.", ORANGE, 26), width=830, gap=12)
+        card("MEASURED（模擬的雨）", "Rain S3: volume clutter alone +0.29 m, the ASSUMED radome film alone about 0, both +0.65 m; path attenuation (ITU-R P.838-3) does nothing measurable. Side finding: radar-only CFAR gets better in rain (clean 1.123 to rain S3 0.958 m).", TEAL, 26),
+        card("HYPOTHESIS · 我的猜測", "CFAR 在雨裡變好，是因為雨把它那些弱的 clutter 假警報洗掉了，不是因為它不怕訊號變弱。Noise-floor normaliser 只能處理被 clutter 抬高的底噪，處理不了 film 和 attenuation 把訊號壓低。", ORANGE, 26), width=830, gap=12)
     right = col(
-        card("WHAT REAL RAIN SAYS", "No paper compares a learned raw-radar model with CFAR in real rain; the closest, K-Radar, shows a learned tensor model losing little (58.5 to 58.4 AP-BEV). The film term dominates S2 to S4 and has no rain-rate mapping: word the result as unknown for real rain.", PURPLE, 26),
-        card("NEXT", "(1) Normaliser inside C+R-GRT (retrain; GPU). (2) Gated normaliser (CPU). (3) A real light-rain capture, the only direct test (Po-Lin's hours and the weather). Normaliser = a known principle: a baseline section, not a contribution.", INK, 26), width=830, gap=12)
+        card("WHAT REAL RAIN SAYS · 真的雨呢", "No paper compares a learned raw-radar model with CFAR in real rain; the closest, K-Radar, shows a learned tensor model losing little (58.5 to 58.4 AP-BEV). The film term dominates S2 to S4 and has no rain-rate mapping，所以對真的雨只能寫「不知道」。", PURPLE, 26),
+        card("NEXT", "(1) 把 normaliser 放進 C+R-GRT（要重訓，GPU）。(2) Gated normaliser（CPU）。(3) 錄一段真的小雨，這是唯一的直接測試（要你的時間和天氣）。Normaliser 是已知原理，只能放 baseline，不算 contribution。", INK, 26), width=830, gap=12)
     body = row(left, right, gap=36)
     return slide("t6b", "Test 6 · Why rain hurts GRT, and what real rain says", body, n, N,
                  "Notion “Explore: multi-frame GRT and the rain normaliser” (414503add8a681e29af4fca34c87fdd3); “Rain at 77 GHz: real evidence vs our simulator” (412503add8a681c99abed0f07fdec25d).",
@@ -301,11 +332,12 @@ def _(n, N):
 @reg("t7a", "s2")
 def _(n, N):
     im, h = img("selector", 940, "Dot chart of mCE per fold for C+R-GRT, the selector, the radar rule only, the camera rule only and the per-row oracle")
-    ask = card("TEST 7a · ASKED (11/09)", "Track A's fusion loses to R-GRT in night S3 to S4 and smoke S2 to S4, and to C in mud S3 to S4. Can label-free per-frame signals pick C, R-GRT or C+R-GRT with thresholds from validation only?", TEAL, 24)
-    ran = card("RAN · COST", "Explore, no training, CPU, 0 GPU-h, post hoc. v1 had a signal-convention bug found after the test; v2 was refit on validation (not blind).", BLUE, 24)
-    res = card("RESULT", "Selector mCE 0.858 / 0.812 / 0.800 against 0.872 / 1.010 / 0.904 for C+R-GRT; worst row 5.324 vs 4.202 m (fifth, worse), 1.987 vs 5.347 (central), 4.295 vs 6.564 (ptbreeze). C1-style test vs CFAR holds on central and ptbreeze, not fifth.", PURPLE, 24)
-    body = row(col(ask, ran, res, width=740, gap=12), col(im, p("mCE vs C+R-CFAR = 1; lower is better. Post hoc.", 24, MUT), width=940, gap=8), gap=26)
-    return slide("t7a", "Test 7a · Choosing a sensor per frame without training", body, n, N,
+    ask = card("TEST 7a · ASKED (11/09)", "Track A's fusion loses to R-GRT in night S3 to S4 and smoke S2 to S4, and to C in mud S3 to S4. Can label-free per-frame signals pick C, R-GRT or C+R-GRT with thresholds from validation only?", TEAL, 22)
+    ran = card("RAN · COST", "Explore, no training, CPU, 0 GPU-h, post hoc. v1 had a signal-convention bug found after the test; v2 was refit on validation (not blind).", BLUE, 22)
+    res = card("RESULT（參考數字）", "Selector mCE 0.858 / 0.812 / 0.800 against 0.872 / 1.010 / 0.904 for C+R-GRT; worst row 5.324 vs 4.202 m (fifth, worse), 1.987 vs 5.347 (central), 4.295 vs 6.564 (ptbreeze). C1-style test vs CFAR holds on central and ptbreeze, not fifth.", PURPLE, 24)
+    note = card("READING · Po-Lin 11/11", "你的留言：這個可以當參考，但<b>不要去學怎麼挑最好的 sensor</b>，也不要只拿挑出來的結果當成果；重點是它能學到什麼有用的資訊。所以下一張把 selector 降成診斷工具：數字只做對照，重點放在它用的訊號帶了什麼資訊。", ORANGE, 24)
+    body = row(col(ask, ran, res, note, width=740, gap=10), col(im, p("mCE vs C+R-CFAR = 1; lower is better. Post hoc.", 24, MUT), width=940, gap=8), gap=26)
+    return slide("t7a", "Test 7a · A per-frame sensor selector, kept as a reference", body, n, N,
                  "Notion “Explore: sensor selection without training” (413503add8a6817d8a85e4d885974e68), branch bundled 11/9.",
                  "Selector v2. The radar rule (GRT map mass below a threshold goes to camera) alone gives mCE 0.837, 0.829, 0.823; the camera-contrast rule alone hurts. Per-row oracle gap 0.087, 0.027, 0.071.", tag="exp")
 
@@ -314,12 +346,12 @@ def _(n, N):
 def _(n, N):
     left = col(
         card("MEASURED", "The radar rule (“the GRT map is dead”, send to C) does most of the work: alone mCE 0.837 / 0.829 / 0.823. The camera-contrast rule alone hurts (0.925 / 1.075 on fifth / central): it fires on mud frames too and routes them to a blocked radar. Gap to the per-row oracle: +0.087 / +0.027 / +0.071.", TEAL, 26),
-        card("CAVEATS", "Night radar = clean by construction and smoke leaves the GRT map nearly unchanged (R-GRT 0.51 to 0.53 m), so routing to R-GRT wins there because the simulation does not touch the radar; not evidence about real fog or night. The radar threshold sits 9 to 14 % above the dead-map floor.", ORANGE, 26), width=830, gap=12)
+        card("CAVEATS", "Night radar = clean by construction and smoke leaves the GRT map nearly unchanged (R-GRT 0.51 to 0.53 m), so routing to R-GRT wins there because the simulation does not touch the radar; not evidence about real fog or night. The radar threshold sits 9 to 14 % above the dead-map floor，所以數字只當參考。", ORANGE, 26), width=830, gap=12)
     right = col(
-        card("HYPOTHESIS", "A one-line health check on the radar map is worth more than camera quality signals, because the worst failures in this benchmark are a blocked radar.", ORANGE, 26),
-        card("NEXT (CPU)", "Run the radar rule on the REAL night and day maps (does “dead map” fire wrongly?); add a C+R-CFAR column; temporal smoothing. Not a method for the paper: the gated head is outside the architecture budget.", INK, 26), width=830, gap=12)
+        card("HYPOTHESIS · 我的猜測", "「radar map 還活著嗎」這一行檢查，比 camera 品質訊號更有用，因為這個 benchmark 裡最慘的失敗是 radar 被擋住。這是<b>訊號</b>帶的資訊，不是一個要拿去贏的方法。", ORANGE, 26),
+        card("NEXT (CPU)", "照你的方向：不比誰挑得準，改量每個訊號<b>帶了多少資訊</b>。(1) 每個訊號和「哪個 sensor 在這個 frame 比較好」的 AUC；(2) 把 radar-map 訊號放到 REAL night 和 day 的 map 上，看「dead map」會不會誤觸發；(3) 和 token probe（test 7b）比：訊號能看到的，token 裡是不是早就有。Selector 本身不當成果。", INK, 26), width=830, gap=12)
     body = row(left, right, gap=36)
-    return slide("t7b", "Test 7a · The radar rule does the work", body, n, N,
+    return slide("t7b", "Test 7a · What the selector signals carry", body, n, N,
                  "Notion “Explore: sensor selection without training” (413503add8a6817d8a85e4d885974e68).",
                  "Reading of the selector. The hypothesis is mine: nothing here tests it beyond the simulated rows.", tag="exp")
 
@@ -336,16 +368,34 @@ def _(n, N):
                  "Probe table. Evidence is for a richer representation, not for radar seeing something LiDAR cannot. Pedestrian TPR at 1 % FPR is about six false patches per frame, so absolute numbers are low.", tag="exp")
 
 
+@reg("t7e", "s2")
+def _(n, N):
+    rows = [
+        ["1", "Probe more attributes on the <b>frozen</b> token: moving or stopped, vehicle type, radial velocity", "token 裡本來就有、occupancy 卻丟掉的屬性有哪些", "CPU (token cache on fifth exists; other folds to check)", "new"],
+        ["2", "Look inside the token: PCA or clustering of tokens at person, car and clutter cells, drawn as an image", "哪些方向把「人」和 clutter 分開，和 occupancy 那個方向一不一樣", "CPU, same cache", "new"],
+        ["3", "R-tok: a head on frozen tokens, per-class outputs", "第一個「不是 LiDAR-like 的 target」，但 label 還是從 LiDAR 來", "at most 6 GPU-h (est. ~3.5)", "approved, waits freeze"],
+        ["4", "Unfreeze the decoder, then redo steps 1 and 2 before vs after", "fine-tune 之後 token 多學了什麼，就是 radar 自己找到的 representation", "not estimated; needs OK (rule 7)", "NO-GO before 12/7"],
+        ["5", "Independent GT: a person walking behind a parked car", "唯一能證明 radar 看得到 LiDAR 看不到的東西", "Po-Lin's hours", "pending his decision"],
+    ]
+    tbl = table(["#", "Step", "What we would see", "Cost (estimate)", "State"], rows, [4, 32, 32, 18, 14], size=22)
+    ask = card("你的問題 · Po-Lin 11/11（留言）", "Probe 很有幫助。解凍之後，能不能看到它真的學到什麼？搞不好會發現比 LiDAR-like 更好的 radar representation？", TEAL, 24)
+    why = card("HYPOTHESIS · 我的猜測", "「看見 token 學了什麼」和「證明 radar 比 LiDAR 看得多」是兩件事。前者用 probe 和 PCA 就能做，不用解凍，也不用新 label，先做 1 和 2。後者做不到：fine-tune 的 label（det-v1 teacher、OpenBox）都要 LiDAR 點打在物體上，所以最多學到「LiDAR 看得到的東西的更好 radar 版」，要證明更多得靠 5。", ORANGE, 24)
+    body = row(col(ask, why, width=640, gap=12), col(p("從便宜到貴：一步一步看 token（步驟 1、2、4 是新提案，沒有一個已排進 queue）", 26, weight=600), tbl, width=1040, gap=10), gap=36)
+    return slide("t7e", "Test 7b · Could we see what unfreezing learns? Cheapest looks first", body, n, N,
+                 "Notion radar-representation page (413503add8a681838e0ada7e85c3e3ff) for the probe and label-source finding; main-handoff.md (R-tok approval, unfreeze NO-GO); costs are estimates.",
+                 "Answer to the comment on the probe slide. Steps 1 and 2 are new CPU ideas from this deck. The claim that both label sources need LiDAR points on the object is from the Explore page. Unfreezing was ruled NO-GO before 12/7 by the plan; any GPU cost here needs approval.", tag="exp", pad_top=170)
+
+
 @reg("t7d", "s2")
 def _(n, N):
     left = col(
         card("MEASURED", "Radar energy at objects the occupancy target omits (AUC 0.81 GRT, 0.75 CFAR, pedestrians; 0.85 / 0.68 vehicles), but they are objects with LiDAR returns just outside the band. One radar frame gives pedestrian radial velocity matching two-frame tracking (Pearson 0.54 [0.44, 0.61]). 7.5 % of pedestrian and 16.5 % of vehicle boxes have no band cell within 0.5 m.", TEAL, 25),
-        card("HYPOTHESIS", "GRT's decoder holds attributes (class, motion) that the thresholded occupancy throws away. Independent ground truth is the only way to show radar sees what LiDAR cannot.", ORANGE, 25), width=830, gap=12)
+        card("HYPOTHESIS · 我的猜測", "GRT 的 decoder 裡有 class、motion 這類屬性，被 threshold 成 occupancy 的時候丟掉了。要證明 radar 看得到 LiDAR 看不到的東西，只有獨立的 GT 才行。", ORANGE, 25), width=830, gap=12)
     right = col(
-        card("STATUS", "<b>R-tok</b> (a head on frozen tokens): GO, approved 11/9 at most 6 GPU-h (estimate about 3.5); runs in tmux rtok_s0, waiting for the det-v1 freeze. Unfreezing the decoder: NO-GO before 12/7.", PURPLE, 25),
+        card("有結果嗎？ 還沒有。", "<b>R-tok</b>（frozen token 上的 head）：GO，11/9 核准、最多 6 GPU-h（估約 3.5）。tmux <b>rtok_s0</b> 的 log 到 11/11 08:55 還在「waiting for the det-gt-v1-dev freeze」，沒有訓練、沒有分數。11/9 在 fifth 只跑過一次 smoke（確認 pipeline 通，不是結果，不引用數字）。Freeze 預計 11/14 左右，要等你的 label queue 和 audit。解凍 decoder：NO-GO before 12/7。", PURPLE, 24),
         card("NEXT (Po-Lin's hours)", "The capture that gives independent GT: a person walking behind a parked car, tape-marked waypoints (Scheiner-style), before 11/20. Still pending his decision.", INK, 25), width=830, gap=12)
     body = row(left, right, gap=36)
-    return slide("t7d", "Test 7b · What follows: R-tok runs, an independent capture is the open item", body, n, N,
+    return slide("t7d", "Test 7b · R-tok: no result yet; an independent capture is the open item", body, n, N,
                  "Notion radar-representation page (413503add8a681838e0ada7e85c3e3ff); main-handoff.md (R-tok approval, status).",
                  "Sub-answers of the explore plus the status from the handoff. R-tok waits for the frozen det-v1 labels.", tag="exp")
 
@@ -480,7 +530,7 @@ def _(n, N):
     rows = [[mn(r[0] if r[1] in ("night - day", "night") and r[0][:2] in ("A.", "B.", "C.") else f"{r[1]}: {r[0]}"), mn(r[2]), mn(r[3]), r[4].replace("(", "").replace(")", "")] for r in pairs]
     tbl = table(["statistic / pair", "Chamfer (m) [CI]", "F@0.5 [CI]", "agreement"], rows, [38, 22, 22, 18], size=22)
     body = col(tbl, p("Primary windows. “a − b”: negative Chamfer or positive F favours a. Day C+R-GRT vs C+R-CFAR is the case that looked like a split: ahead for CFAR in both metrics, but only the Chamfer CI excludes 0.", 24, MUT), gap=10)
-    cause = card("HYPOTHESIS", "Chamfer reacts to far, outlying cells that a 0.5 m threshold ignores, so it resolves differences that F cannot; no resolved case runs the other way.", ORANGE, 24)
+    cause = card("HYPOTHESIS · 我的猜測", "Chamfer 會被遠處、離群的 cell 拉動，F@0.5 的 0.5 m 門檻看不到這些，所以 Chamfer 分得出的差異 F 分不出；目前沒有哪個分得出的 case 是反方向。還沒測。", ORANGE, 24)
     return slide("t10b", "Test 10 · The real-world pairs in both metrics", col(body, cause, gap=10), n, N,
                  "docs/results/v4-realworld-f05-report.md (primary windows, PR #27). Hypothesis not tested.",
                  "Twelve cells: A, B, C and three pairs per condition. B is counted twice because it equals the night C+R-GRT minus C+R-CFAR cell.", tag="added", pad_top=166, gap=10)
@@ -520,7 +570,7 @@ def _(n, N):
     left = col(p("Box counts (descriptive, no matching)", 26, weight=600), tbl,
                card("MEASURED", "59 teacher VRU boxes against 5 head VRU boxes over 30 frames; only the person within about 2 m is found. Some close parked cars are found. A few ghost vehicle boxes sit on strong GRT returns. Night looks like day for radar-only heads.", TEAL, 25), width=830, gap=12)
     right = col(
-        card("HYPOTHESIS (MAIN), THEN TESTED", "In the BEV panels GRT's probability map looked empty where the teacher's VRUs at 3 to 10 m are, so the miss might start in GRT's map, not in the head. PR #29 tested it on stored maps (CPU): <b>partly refuted</b>, next slide.", ORANGE, 25),
+        card("HYPOTHESIS（main 提的）→ 已測", "BEV 圖上 teacher 在 3 到 10 m 的 VRU 那邊，GRT 的機率圖看起來是空的，所以問題可能出在 GRT 的 map，不是 head。PR #29 用存好的 map 測了（CPU）：<b>部分被推翻</b>，看下一張。", ORANGE, 25),
         card("CAVEATS", "30 frames and no AP; labels are a provisional VoxelNeXt teacher, unaudited; 5 night LiDAR frames had too few voxels (recorded with no boxes); the night route is a different route.", PURPLE, 25), width=830, gap=12)
     body = row(left, right, gap=36)
     return slide("t11c", "Test 11 · Real-world detection: the heads find 5 of 59 people", body, n, N,
@@ -537,7 +587,7 @@ def _(n, N):
                tbl, p("Legacy R head boxes within 1 m of a teacher VRU on fifth (2,725 test rows).", 23, MUT), width=700, gap=8)
     right = col(
         card("MEASURED (PARTLY REFUTED)", "2 to 10 m: the map is not empty. At 3 to 10 m the median in-box max is 0.73 on the captures (648 boxes) and 0.70 on fifth (222); 67 % and 69 % reach 0.5, 10 to 14 times the background; at 2 to 5 m the median is at least 0.93. Yet where the map is at least 0.5 the head has a box for 28 of 83 (2 to 5 m) and 33 of 95 (5 to 10 m): the head fires only at map about 0.79. Beyond 10 m the map is empty (median 0.02 to 0.11). Real is close to fifth.", TEAL, 23),
-        card("HYPOTHESES · NEXT", "Head: it cannot tell a person blob from clutter; Doppler or multi-frame input, or a calibrated threshold. Far: the map is empty beyond 10 m (low RCS, occlusion, 20 to 34 % of far VRUs have no GT cell), so a different target or finer range resolution. Not tested.", ORANGE, 23), width=960, gap=8)
+        card("HYPOTHESES · NEXT · 我的猜測", "Head：它分不出「人」和 clutter 的 blob；可能要 Doppler 或 multi-frame 輸入，或校正 threshold。遠處：10 m 以外 map 本身是空的（RCS 低、被遮、20 到 34 % 的遠處 VRU 在 GT 裡連一個 cell 都沒有），要換 target 或更細的 range resolution。都還沒測。", ORANGE, 23), width=960, gap=8)
     body = col(f'<div style="align-self:center">{im}</div>', row(left, right, gap=30, align="stretch"), gap=8)
     return slide("t11d", "Test 11 · At 2 to 10 m the map is not empty: the head is the bottleneck", body, n, N,
                  "docs/results/v4-realworld-grt-vru.md and .png (PR #29, realworld/grt_vru.py). Descriptive; provisional VoxelNeXt labels; explanations not tested.",
@@ -620,9 +670,9 @@ def _(n, N):
     w = NUM = json.loads((HERE / "figs/numbers.json").read_text())["whofails"]
     im, h = img("whofails", 980, "Scatter of C+R-GRT minus C+R-CFAR against camera-only error minus radar-only error for 63 fold-rows")
     right = col(
-        card("DERIVED HERE · WHAT THE PLOT SHOWS", f"Across the {w['n']} fold-rows of the Track A tables, the GRT-minus-CFAR difference falls almost linearly as the camera becomes worse than the radar (rank correlation {w['spearman']:.2f}). Camera weaker: {w['camera_weaker'][0]} rows, GRT ahead in {w['camera_weaker'][1]}. Radar weaker or tied: {w['radar_weaker_or_tie'][0]} rows, GRT ahead in {w['radar_weaker_or_tie'][1]}.", PURPLE, 24),
-        card("HYPOTHESIS", "The better single sensor is the one the network should follow; a dense GRT map lets it, a sparse CFAR input does not. This is insight 3 drawn in simulation.", ORANGE, 24),
-        warn("Partly circular: the x axis contains R-GRT, GRT's own output, so a GRT fusion that follows its radar moves both axes. Descriptive; computed for this deck, not in a merged doc.", 24), width=680, gap=10)
+        card("DERIVED HERE · 這張圖在說什麼", f"Track A 表裡 {w['n']} 個 fold-row：camera 比 radar 越差，GRT 減 CFAR 就越往下掉，幾乎是一條直線（rank correlation {w['spearman']:.2f}）。Camera 較弱的 {w['camera_weaker'][0]} 個 row，GRT 領先 {w['camera_weaker'][1]} 個；radar 較弱或打平的 {w['radar_weaker_or_tie'][0]} 個 row，GRT 只領先 {w['radar_weaker_or_tie'][1]} 個。", PURPLE, 24),
+        card("HYPOTHESIS · 我的猜測", "網路應該跟著比較好的那個 sensor 走；密的 GRT map 讓它做得到，稀疏的 CFAR 輸入就做不到。這是 insight 3 在模擬裡的樣子。", ORANGE, 24),
+        warn("有點循環論證：x 軸裡有 R-GRT，也就是 GRT 自己的輸出，GRT fusion 只要跟著它的 radar 走，兩個軸就一起動。只是描述；這個相關係數是為這份 deck 算的，不在已 merge 的文件裡。", 24), width=680, gap=10)
     body = row(col(im, width=980), right, gap=36)
     return slide("pat2", "Insights · Who fails decides who wins", body, n, N,
                  "Derived from the per-fold Chamfer and paired tables of docs/v4-trackA-results.md (make_figs.py fig_whofails); not pre-registered.",
@@ -632,10 +682,10 @@ def _(n, N):
 @reg("pat3", "s6")
 def _(n, N):
     cards = [
-        card("SIMULATED WEATHER", "Every weather row is simulated (v3.2). Night radar = clean by construction; the rain film is ASSUMED; smoke leaves the radar nearly unchanged. Only one real night capture exists.", ORANGE, 25),
-        card("DEVELOPMENT FOLDS, ONE SEED", "Three folds, seed 0; the one seed check shows CFAR moving as much as the gap. Fold-mean CIs cover within-fold sampling, not fold-to-fold variation. Final folds untouched.", ORANGE, 25),
-        card("ASYMMETRIES THAT FAVOUR CFAR", "CFAR gets 5 sweeps, GRT one frame; CFAR has power and Doppler channels. These work against GRT: the GRT wins are not an artefact of favouring GRT.", TEAL, 25),
-        card("WHAT IS NOT A CLAIM", "C1 and C2 are killed. “GRT helps when the camera fails” is a finding to confirm, not a claim; the paper frame favoured by the positioning page is analysis + protocol, not “GRT wins”.", INK, 25),
+        card("SIMULATED WEATHER · 天氣是模擬的", "每個天氣 row 都是模擬（v3.2）。Night radar = clean（構造上就是）；rain film 是 ASSUMED；smoke 幾乎沒動 radar。真實 night 只有一次 capture。", ORANGE, 25),
+        card("DEVELOPMENT FOLDS, ONE SEED · 只有三個 fold、一個 seed", "三個 fold、seed 0；唯一的 seed check 顯示 CFAR 換 seed 動的幅度跟 gap 差不多。Fold-mean CI 只涵蓋 fold 內的抽樣，不含 fold 之間的差異。Final fold 沒碰。", ORANGE, 25),
+        card("ASYMMETRIES THAT FAVOUR CFAR · 對 CFAR 比較有利的地方", "CFAR 有 5 個 sweep，GRT 只有 1 個 frame；CFAR 還多了 power 和 Doppler channel。這些條件都對 GRT 不利，所以 GRT 贏的地方不是因為偏袒它。", TEAL, 25),
+        card("WHAT IS NOT A CLAIM · 不能當 claim 的", "C1 和 C2 都 KILL 了。「camera 壞掉時 GRT 有幫助」是要再確認的發現，不是 claim；positioning 那頁偏好的 paper 框架是 analysis + protocol，不是「GRT 贏」。", INK, 25),
     ]
     body = col(row(cards[0], cards[1], gap=24, align="stretch"), row(cards[2], cards[3], gap=24, align="stretch"), gap=24)
     return slide("pat3", "Insights · What limits every statement", body, n, N,
@@ -650,7 +700,7 @@ def _(n, N):
         ["RA, 3 folds", "Is GRT's gain learning, or just a dense map?", "about 58 GPU-h (line 65)", "running, GPU 3"],
         ["CFAR 1 sweep, fifth", "Separates the sweep asymmetry from the representation", "about 11 GPU-h", "running"],
         ["Strata AP (B2) + R-CFAR head", "When is CFAR good enough? (Tables A to C)", "about 2 to 4 GPU-h", "waits det-v1 freeze, ~11/14"],
-        ["R-tok head on frozen tokens", "Does the token beat occupancy at detection?", "at most 6 GPU-h (est. ~3.5)", "waits the freeze"],
+        ["R-tok head on frozen tokens", "Does the token beat occupancy at detection?", "at most 6 GPU-h (est. ~3.5)", "no result yet; waits the freeze"],
         ["Real-world RA / CFAR-1 add-on", "Does the real night result survive the controls?", "about 0.1 GPU-h each", "after their fifth runs"],
         ["Real-world qualitative detection", "Do radar-only boxes look sensible on real frames?", "0.14 GPU-h", "done, PR #28, #29 (slides " + no("t11b", "t11d") + ")"],
         ["C3 + Track B", "Is C+L+R most robust when LiDAR fails?", "about 200 GPU-h", "decision due by 11/23"],
@@ -669,15 +719,15 @@ def _(n, N):
         ["N2", "Radar-only CFAR Chamfer on the same 21 rows", "Breaks the circularity in “who fails decides who wins”; gives C2 an independent radar baseline", "CPU if caches exist (to check)", "yes"],
         ["N3", "Paired differences split by ego speed (stored pose)", "Why ptbreeze effects are 3 to 10 times larger", "CPU", "yes"],
         ["N4", "Fusion vs R-GRT error by range on night S3, smoke S3", "Where C2 fails: far cells, camera depth smear?", "CPU, stored logits", "yes"],
-        ["N5", "Radar-health rule on REAL day and night maps", "Does “dead map” fire wrongly on real data?", "CPU", "yes"],
+        ["N5", "Selector signals as diagnostics: AUC per signal, then on REAL day and night maps", "每個訊號帶多少資訊；“dead map” 在真實資料上會不會誤觸發（不比誰挑得準）", "CPU", "yes (Po-Lin 11/11)"],
         ["N6", "Calibrate the R head threshold on fifth maps (it fires only at map about 0.79); later Doppler or multi-frame head input", "Is the head the bottleneck at 2 to 10 m? Threshold: CPU; retrain about 0.65 GPU-h per head (B2 rate)", "CPU, then small GPU", "yes (main's idea)"],
-        ["N7", "Seed 1 on central and ptbreeze, both columns", "How much of C1 is seed noise (4 runs)", "about 11 to 13 GPU-h per run", "needs OK (rule 7)"],
+        ["N7", "Token probes on more attributes, plus a PCA picture of the frozen token (slide " + no("t7e") + ")", "解凍之前，token 裡已經有哪些 radar 屬性", "CPU, fifth cache exists", "yes (Po-Lin 11/11)"],
         ["N8", "Second night route; snow capture; person behind a car", "More than one night; independent GT for the radar claim", "Po-Lin's hours and weather", "his call"],
     ]
     tbl = table(["#", "New analysis", "What it would tell us", "Cost", "Needs"], rows, [5, 31, 32, 20, 12], size=23)
     return slide("dig2", "How to dig deeper (2): new ideas, cheapest first", tbl, n, N,
-                 "Proposals from the analysis of tests 1 to 10; none is approved or queued. GPU-h per run from the Track A ledger (10.5 to 12.7).",
-                 "New ideas, ranked by cost. N1 to N6 are CPU only and use stored records. N7 is four runs, about 45 to 50 GPU-h, far above the one GPU-hour threshold of rule 7, so it needs approval. N8 is Po-Lin's calendar.", tag="pend", pad_top=170)
+                 "Proposals from the analysis of tests 1 to 11 and from Po-Lin's comments of 11/11; none is approved or queued.",
+                 "New ideas, ranked by cost. N1 to N7 are CPU only and use stored records, except N6 whose retrain is small GPU. Seed 1 on central and ptbreeze was dropped on Po-Lin's comment of 11/11. N8 is Po-Lin's calendar.", tag="pend", pad_top=170)
 
 
 @reg("src", "s6")
