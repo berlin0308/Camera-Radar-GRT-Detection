@@ -1,9 +1,9 @@
-"""Scores Yihao's export of the motion sheet against Claude's answers: agreement per class (VRU, vehicle) and overall with Wilson 95% bounds, the bar of v5 6.1
-(agreement >= 0.85 and Wilson lower bound >= 0.75), per Claude answer, the confusion matrix, and the gold gate. Reads the audit key written by detect/motion_sheet.py.
+"""Scores Yihao's export of the motion sheet against the Opus / Fable consensus label and against each model on its own: agreement per class (VRU, vehicle), agreed vs disagreed
+items and per stratum with Wilson 95% bounds, the bar of v5 6.1 (agreement >= 0.85 and Wilson lower bound >= 0.75), who is right where the models disagree, and the gold gate. Reads the audit key written by detect/motion_sheet.py.
 
   python detect/motion_score.py export.json [export2.json ...] --key $IQ1M_DATA/labels/motion_v5/sheet/audit_key.json [--out report.md]
 
-The sample is stratified by class x Claude's answer, so a class rate is the rate over the sampled items, not an estimate of the population rate; the per-stratum table shows where it comes from.
+The sample is stratified and oversamples the disagreements, so a rate over items is a rate over the sample; the weighted line re-weights the strata to the pass.
 """
 import argparse
 import json
@@ -48,33 +48,54 @@ def rate(k: int, n: int) -> dict:
             "bar": bool(n and k / n >= BAR_RATE and lo >= BAR_LOWER)}
 
 
-def score(exp: dict, key: dict) -> dict:
-    rows = [(key[i], v["answer"]) for i, v in exp["audit"].items() if i in key and v["answer"] in ANSWERS]
-    unknown = [i for i in exp["audit"] if i not in key]
-    out = {"answered": len(rows), "items_in_key": len(key), "unanswered": len(key) - len(rows), "unknown_ids": unknown, "gate": exp["gate"], "raters": exp["raters"]}
-    out["overall"] = rate(sum(k["claude"] == a for k, a in rows), len(rows))
-    out["by_class"] = {g: rate(sum(k["claude"] == a for k, a in rows if k["group"] == g), sum(k["group"] == g for k, _ in rows)) for g in ("vru", "vehicle")}
-    out["by_stratum"] = {f"{g}/{c}": rate(sum(k["claude"] == a for k, a in rows if k["group"] == g and k["claude"] == c), sum(k["group"] == g and k["claude"] == c for k, _ in rows))
-                         for g in ("vru", "vehicle") for c in ANSWERS}
-    out["confusion"] = {c: {a: sum(k["claude"] == c and a == y for k, y in rows) for a in ANSWERS} for c in ANSWERS}
+COLUMNS = ("consensus", "opus", "fable")
+
+
+def score(exp: dict, keyfile: dict) -> dict:
+    """Yihao's answers against the consensus label and against each model on its own. `keyfile` = {"items": {id: {group, consensus, disagree, opus, fable, stratum}}, "strata": {name: {pop, n}}}."""
+    key, strata = keyfile["items"], keyfile.get("strata", {})
+    done = {i: v["answer"] for i, v in exp["audit"].items() if i in key and v["answer"] in ANSWERS}
+    out = {"answered": len(done), "items_in_key": len(key), "unanswered": len(key) - len(done), "unknown_ids": [i for i in exp["audit"] if i not in key], "gate": exp["gate"], "raters": exp["raters"]}
+    sel = {"all": lambda k: True, "vru": lambda k: k["group"] == "vru", "vehicle": lambda k: k["group"] == "vehicle",
+           "agreed": lambda k: not k["disagree"], "disagreed": lambda k: k["disagree"]}
+    out["rates"] = {col: {name: rate(sum(key[i][col] == y for i, y in done.items() if f(key[i])), sum(1 for i in done if f(key[i]))) for name, f in sel.items()} for col in COLUMNS}
+    out["by_stratum"] = {st: {col: rate(sum(key[i][col] == y for i, y in done.items() if key[i]["stratum"] == st), sum(1 for i in done if key[i]["stratum"] == st)) for col in COLUMNS}
+                         for st in sorted({key[i]["stratum"] for i in done})}
+    # which model is closer to Yihao where they disagree
+    dis = [(i, y) for i, y in done.items() if key[i]["disagree"]]
+    out["on_disagreements"] = {"n": len(dis), "opus_only_right": sum(key[i]["opus"] == y != key[i]["fable"] for i, y in dis), "fable_only_right": sum(key[i]["fable"] == y != key[i]["opus"] for i, y in dis),
+                               "neither": sum(y not in (key[i]["opus"], key[i]["fable"]) for i, y in dis)}
+    # population-weighted point estimate (each stratum counts as many items as it has in the pass); no interval: the strata are small
+    w = {st: (strata[st]["pop"] / max(sum(1 for i in done if key[i]["stratum"] == st), 1)) if st in strata else None for st in {key[i]["stratum"] for i in done}}
+    out["weighted"] = {col: (sum(w[key[i]["stratum"]] * (key[i][col] == y) for i, y in done.items() if w[key[i]["stratum"]] is not None) /
+                             max(sum(w[key[i]["stratum"]] for i in done if w[key[i]["stratum"]] is not None), 1e-9)) for col in COLUMNS} if strata else None
+    out["confusion_consensus"] = {c: {a: sum(key[i]["consensus"] == c and y == a for i, y in done.items()) for a in ANSWERS} for c in ANSWERS}
     return out
 
 
 def fmt(r: dict) -> str:
     if not r["n"]:
         return "n = 0"
-    return f"{r['agree']}/{r['n']} = {r['rate']:.3f}, Wilson 95% [{r['wilson_lo']:.3f}, {r['wilson_hi']:.3f}]" + ("  BAR MET" if r["bar"] else "")
+    return f"{r['agree']}/{r['n']} = {r['rate']:.3f} [{r['wilson_lo']:.3f}, {r['wilson_hi']:.3f}]" + (" BAR" if r["bar"] else "")
 
 
 def report(s: dict) -> str:
-    md = ["# Motion audit: Yihao vs Claude", "", f"Rater(s): {', '.join(s['raters']) or '?'}. Answered {s['answered']} of {s['items_in_key']} items ({s['unanswered']} left).", ""]
+    md = ["# Motion audit: Yihao vs the Opus / Fable consensus", "", f"Rater(s): {', '.join(s['raters']) or '?'}. Answered {s['answered']} of {s['items_in_key']} items ({s['unanswered']} left).", ""]
     g = s["gate"]
     md += [f"Gold gate: {g['correct']}/10, {'PASS' if g['passed'] else 'FAIL'}" if g else "Gold gate: not submitted", "",
-           f"Bar (v5 6.1): agreement >= {BAR_RATE} and Wilson lower >= {BAR_LOWER}.", "", "| group | agreement |", "|---|---|", f"| overall | {fmt(s['overall'])} |"]
-    md += [f"| {k} | {fmt(v)} |" for k, v in s["by_class"].items()]
-    md += ["", "Per stratum (class / Claude's answer):", "", "| stratum | agreement |", "|---|---|"] + [f"| {k} | {fmt(v)} |" for k, v in s["by_stratum"].items() if v["n"]]
-    md += ["", "Confusion (rows Claude, columns Yihao):", "", "| Claude \\ Yihao | " + " | ".join(ANSWERS) + " |", "|---|" + "---|" * len(ANSWERS)]
-    md += [f"| {c} | " + " | ".join(str(s['confusion'][c][a]) for a in ANSWERS) + " |" for c in ANSWERS]
+           f"Agreement with Yihao, Wilson 95% in brackets; BAR = agreement >= {BAR_RATE} and lower bound >= {BAR_LOWER} (v5 6.1).",
+           "The sample oversamples the disagreements: a row over all items is a rate over the sample, the weighted line below re-weights it to the pass.", "",
+           "| items | consensus | Opus | Fable |", "|---|---|---|---|"]
+    for name in ("all", "vru", "vehicle", "agreed", "disagreed"):
+        md.append(f"| {name} | " + " | ".join(fmt(s["rates"][c][name]) for c in COLUMNS) + " |")
+    if s["weighted"]:
+        md += ["", "Weighted to the pass (point estimate): " + ", ".join(f"{c} {v:.3f}" for c, v in s["weighted"].items())]
+    d = s["on_disagreements"]
+    md += ["", f"Where Opus and Fable disagree ({d['n']} audited): only Opus right {d['opus_only_right']}, only Fable right {d['fable_only_right']}, neither {d['neither']}.",
+           "", "Per stratum:", "", "| stratum | consensus | Opus | Fable |", "|---|---|---|---|"]
+    md += [f"| {st} | " + " | ".join(fmt(v[c]) for c in COLUMNS) + " |" for st, v in s["by_stratum"].items()]
+    md += ["", "Confusion (rows consensus, columns Yihao):", "", "| consensus \\ Yihao | " + " | ".join(ANSWERS) + " |", "|---|" + "---|" * len(ANSWERS)]
+    md += [f"| {c} | " + " | ".join(str(s['confusion_consensus'][c][a]) for a in ANSWERS) + " |" for c in ANSWERS]
     if s["unknown_ids"]:
         md += ["", f"Ids not in the key (ignored): {len(s['unknown_ids'])}"]
     return "\n".join(md) + "\n"

@@ -3,7 +3,7 @@ pass / fail) -> audit section. A blind sample of the Claude-labelled items: Yiha
 Progress is kept in localStorage; Export writes a JSON (or CSV) file he sends back; detect/motion_score.py reads it.
 
   gold    docs/designs/motion-rubric/gold_chosen.json (answers confirmed by Po-Lin through main) -> $IQ1M_DATA/labels/motion_v5/sheet/motion_sheet_gold.html
-  audit   adds the audit section (200 items, stratified by class x Claude's answer) -> motion_sheet.html and audit_key.json (id -> Claude's answer, for the scorer only)
+  audit   adds the audit section (200 items: class x agree x answer, up to 100 from the Opus / Fable disagreements) -> motion_sheet.html and audit_key.json (id -> both models' answers, for the scorer only)
 
   IQ1M_DATA=.../data_s4 envs/grt/bin/python detect/motion_sheet.py gold
 """
@@ -82,14 +82,8 @@ def gold_payload() -> list:
     return out
 
 
-def audit_sample(claude: dict, key: dict, n: int = AUDIT_N, seed: int = AUDIT_SEED) -> list:
-    """Stratified by class x Claude's answer: equal quotas, a stratum with fewer items gives all of them and the remainder is shared out over the larger strata; shuffled."""
-    import numpy as np
-    strata = {}
-    for i, c in claude.items():
-        if c["answer"] in ANSWERS:
-            strata.setdefault((key[i]["group"], c["answer"]), []).append(i)
-    rng = np.random.default_rng(seed)
+def _alloc(strata: dict, n: int, rng) -> list:
+    """Equal quotas over the strata; a stratum with fewer items gives all of them and the remainder is shared out over the larger strata. -> picked ids (not shuffled)."""
     quota = {s: 0 for s in strata}
     left = n
     while left > 0:
@@ -107,7 +101,28 @@ def audit_sample(claude: dict, key: dict, n: int = AUDIT_N, seed: int = AUDIT_SE
     for s, ids in sorted(strata.items()):
         ids = sorted(ids)
         picked += [ids[j] for j in rng.permutation(len(ids))[:quota[s]]]
-    return [picked[j] for j in rng.permutation(len(picked))]
+    return picked
+
+
+def audit_sample(consensus: dict, n: int = AUDIT_N, seed: int = AUDIT_SEED, disagree_n: int = 100) -> tuple:
+    """Blind audit sample over the items both models labelled. Strata: class x agree x answer (agree) and class x the pair of answers (disagree). Disagreements are
+    oversampled: up to `disagree_n` of the n come from them, the rest from the agreed items. -> (ids shuffled, {stratum: {pop, n}})."""
+    import numpy as np
+    agree, dis = {}, {}
+    for i, r in consensus.items():
+        if r.get("label") is None:
+            continue
+        if r["disagree"]:
+            dis.setdefault(f"{r['group']}/disagree/{r['opus']['answer']}-{r['fable']['answer']}", []).append(i)
+        else:
+            agree.setdefault(f"{r['group']}/agree/{r['label']}", []).append(i)
+    rng = np.random.default_rng(seed)
+    n_dis = min(disagree_n, sum(len(v) for v in dis.values()))
+    picked = _alloc(dis, n_dis, rng) + _alloc(agree, n - n_dis, rng)
+    strata = {**dis, **agree}
+    where = {i: s for s, ids in strata.items() for i in ids}
+    info = {s: {"pop": len(ids), "n": sum(where[i] == s for i in picked)} for s, ids in strata.items()}
+    return [picked[j] for j in rng.permutation(len(picked))], info
 
 
 TEMPLATE = (Path(__file__).with_name("motion_sheet.html")).read_text() if Path(__file__).with_name("motion_sheet.html").exists() else ""
@@ -131,10 +146,13 @@ def main() -> None:
     if a.cmd == "gold":
         build(base / "sheet/motion_sheet_gold.html", None, None)
         return
-    claude = json.load(open(base / "claude/claude.json"))
-    key = json.load(open(base / "key.json"))["items"]
-    ids = audit_sample(claude, key)
-    json.dump({i: {"claude": claude[i]["answer"], "group": key[i]["group"], "source": key[i]["source"], "fold": key[i]["fold"]} for i in ids}, open(base / "sheet/audit_key.json", "w"))
+    cons = json.load(open(base / "consensus.json"))
+    ids, info = audit_sample(cons)
+    items = {i: {"group": cons[i]["group"], "consensus": cons[i]["label"], "disagree": cons[i]["disagree"], "opus": cons[i]["opus"]["answer"], "fable": cons[i]["fable"]["answer"],
+                 "opus_d": cons[i]["opus"]["displacement_m"], "fable_d": cons[i]["fable"]["displacement_m"]} for i in ids}
+    for i, v in items.items():
+        v["stratum"] = f"{v['group']}/disagree/{v['opus']}-{v['fable']}" if v["disagree"] else f"{v['group']}/agree/{v['consensus']}"
+    json.dump({"items": items, "strata": info}, open(base / "sheet/audit_key.json", "w"))
     build(base / "sheet/motion_sheet.html", ids, base / "images")
 
 

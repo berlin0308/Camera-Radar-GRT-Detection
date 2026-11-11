@@ -57,15 +57,20 @@ class SheetTests(unittest.TestCase):
         self.assertIn("2654435761", SH.TEMPLATE)
         self.assertIn("/*__DATA__*/null", SH.TEMPLATE)
 
-    def test_audit_sample_is_stratified_and_blind_of_extras(self):
-        claude = {f"p{i}": {"answer": a} for i, a in enumerate(["moving"] * 300 + ["stopped"] * 300 + ["unsure"] * 40 + ["ignore"] * 5)}
-        key = {i: {"group": "vru" if int(i[1:]) % 2 else "vehicle"} for i in claude}
-        ids = SH.audit_sample(claude, key, n=100)
+    def test_audit_sample_oversamples_disagreements(self):
+        cons = {}
+        for i in range(600):
+            g = "vru" if i % 2 else "vehicle"
+            ans = ["moving", "stopped"][i % 3 == 0]
+            cons[f"p{i}"] = {"group": g, "label": ans, "disagree": False, "opus": {"answer": ans}, "fable": {"answer": ans}}
+        for i in range(600, 640):
+            cons[f"p{i}"] = {"group": "vru", "label": "unsure", "disagree": True, "opus": {"answer": "moving"}, "fable": {"answer": "stopped"}}
+        ids, info = SH.audit_sample(cons, n=100, disagree_n=30)
         self.assertEqual(len(ids), 100)
         self.assertEqual(len(set(ids)), 100)
-        self.assertEqual(ids, SH.audit_sample(claude, key, n=100))
-        strata = {(key[i]["group"], claude[i]["answer"]) for i in ids}
-        self.assertEqual(len(strata), 8)                       # the small ones are all in
+        self.assertEqual(sum(cons[i]["disagree"] for i in ids), 30)
+        self.assertEqual(ids, SH.audit_sample(cons, n=100, disagree_n=30)[0])
+        self.assertEqual(info["vru/disagree/moving-stopped"], {"pop": 40, "n": 30})
 
 
 class ScoreTests(unittest.TestCase):
@@ -76,17 +81,21 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(SC.wilson(0, 0)[0] != SC.wilson(0, 0)[0], True)
 
     def test_score_and_bar(self):
-        key = {f"a{i}": {"claude": "moving", "group": "vru"} for i in range(100)} | {f"b{i}": {"claude": "stopped", "group": "vehicle"} for i in range(40)}
-        ans = {f"a{i}": {"answer": "moving" if i < 95 else "unsure"} for i in range(100)} | {f"b{i}": {"answer": "stopped" if i < 20 else "moving"} for i in range(40)}
+        items = {f"a{i}": {"group": "vru", "consensus": "moving", "disagree": False, "opus": "moving", "fable": "moving", "stratum": "vru/agree/moving"} for i in range(100)}
+        items |= {f"d{i}": {"group": "vehicle", "consensus": "unsure", "disagree": True, "opus": "moving", "fable": "stopped", "stratum": "vehicle/disagree/moving-stopped"} for i in range(20)}
+        key = {"items": items, "strata": {"vru/agree/moving": {"pop": 500, "n": 100}, "vehicle/disagree/moving-stopped": {"pop": 40, "n": 20}}}
+        ans = {f"a{i}": {"answer": "moving" if i < 95 else "unsure"} for i in range(100)} | {f"d{i}": {"answer": "stopped" if i < 12 else ("moving" if i < 16 else "unsure")} for i in range(20)}
         s = SC.score(SC.merge_exports([{"audit": ans, "gate": {"correct": 9, "passed": True}, "rater": "yihao"}]), key)
-        self.assertEqual(s["by_class"]["vru"]["agree"], 95)
-        self.assertTrue(s["by_class"]["vru"]["bar"])
-        self.assertFalse(s["by_class"]["vehicle"]["bar"])
-        self.assertEqual(s["confusion"]["moving"]["unsure"], 5)
-        self.assertIn("BAR MET", SC.report(s))
+        self.assertEqual(s["rates"]["consensus"]["vru"]["agree"], 95)
+        self.assertTrue(s["rates"]["consensus"]["vru"]["bar"])
+        self.assertEqual(s["on_disagreements"], {"n": 20, "opus_only_right": 4, "fable_only_right": 12, "neither": 4})
+        self.assertEqual(s["rates"]["fable"]["disagreed"]["agree"], 12)
+        self.assertAlmostEqual(s["weighted"]["opus"], (95 * 5 + 4 * 2) / (100 * 5 + 20 * 2), places=6)
+        self.assertIn("BAR", SC.report(s))
 
     def test_unanswered_and_unknown_ids(self):
-        s = SC.score({"audit": {"x": {"answer": "moving"}}, "gate": None, "gold": {}, "raters": []}, {"a": {"claude": "moving", "group": "vru"}})
+        key = {"items": {"a": {"group": "vru", "consensus": "moving", "disagree": False, "opus": "moving", "fable": "moving", "stratum": "s"}}, "strata": {}}
+        s = SC.score({"audit": {"x": {"answer": "moving"}}, "gate": None, "gold": {}, "raters": []}, key)
         self.assertEqual((s["answered"], s["unanswered"], s["unknown_ids"]), (0, 1, ["x"]))
 
 
@@ -96,15 +105,17 @@ class PassTests(unittest.TestCase):
         files = {f"{c}_{v}": f"file_{c}_{v}" for c, _, _ in RV.EXAMPLES for v in ("cam.jpg", "bev.png")}
         blocks = MP.prefix_blocks(files)
         self.assertEqual(sum("cache_control" in b for b in blocks), 1)
-        self.assertIn("cache_control", blocks[-1])
+        self.assertEqual(blocks[-1]["cache_control"], {"type": "ephemeral", "ttl": "1h"})
         self.assertEqual(sum(b["type"] == "image" for b in blocks), 20)
-        self.assertEqual(MP.MODEL, "claude-opus-5-5")
+        self.assertEqual({m["id"] for m in MP.MODELS.values()}, {"claude-opus-5-5", "claude-fable-5-1"})
 
-    def test_usd(self):
+    def test_usd_prices_both_models(self):
         from detect import motion_pass as MP
-        self.assertAlmostEqual(MP.usd(1_000_000, 0), 2.0)                       # Batches halve 4 USD / M
-        self.assertAlmostEqual(MP.usd(0, 1_000_000), 10.0)
-        self.assertAlmostEqual(MP.usd(0, 0, cache_read=1_000_000), 0.2)
+        self.assertAlmostEqual(MP.usd("opus", 1_000_000, 0), 2.0)                       # Batches halve 4 USD / M
+        self.assertAlmostEqual(MP.usd("fable", 0, 1_000_000), 25.0)
+        self.assertAlmostEqual(MP.usd("opus", 0, 0, cache_read=1_000_000), 0.2)
+        self.assertAlmostEqual(MP.usd("fable", 0, 0, cache_read=1_000_000), 0.25)
+        self.assertAlmostEqual(MP.usd("opus", 0, 0, cache_write=1_000_000), 8.0)       # 1-hour write, 2 x the input price, no discount
 
 
 if __name__ == "__main__":
