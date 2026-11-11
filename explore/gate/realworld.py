@@ -82,7 +82,7 @@ def stage_score() -> None:
         cd = {k: np.concatenate(v) for k, v in cd.items()}
         fv = {k: np.concatenate(v) for k, v in fv.items()}
         cond_obj = vs.Cond(ts, COND_SEED[cond])
-        res = {"frames": len(X), "blocks": cond_obj.nblocks, "G": [float(cd["G"].mean()), float(fv["G"].mean())], "C": [float(cd["C"].mean()), float(fv["C"].mean())],
+        res = {"frames": int(len(X)), "blocks": int(cond_obj.nblocks), "G": [float(cd["G"].mean()), float(fv["G"].mean())], "C": [float(cd["C"].mean()), float(fv["C"].mean())],
                "Rg": [float(cd["Rg"].mean()), float(fv["Rg"].mean())], "Cam": [float(cd["Cam"].mean()), float(fv["Cam"].mean())], "sel": {}}
         series = {"cd": (cd["G"], cd["C"]), "f": (-fv["G"], -fv["C"])}      # cost form
         of = {m: oracle.frame_oracle(a, b) for m, (a, b) in series.items()}

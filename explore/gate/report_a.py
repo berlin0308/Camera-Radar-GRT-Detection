@@ -147,6 +147,10 @@ class Report:
                        "| selector | " + " | ".join(FOLDS + ["mean over the folds"]) + " |", "|---|" + "---:|" * (len(FOLDS) + 1))
                 for s in PRIMARY + SECOND:
                     self.w(f"| {s} | " + " | ".join(f"{pct(st[s][f]['share_f'][0])} [{pct(np.nanpercentile(st[s][f]['share_f'][1], 2.5))}, {pct(np.nanpercentile(st[s][f]['share_f'][1], 97.5))}]" for f in FOLDS + ["mean"]) + " |")
+                self.w("", "Share of the per-row oracle gap recovered (above 100%: the selector beats the per-row oracle by using frame-level information):\n",
+                       "| selector | " + " | ".join(FOLDS + ["mean over the folds"]) + " |", "|---|" + "---:|" * (len(FOLDS) + 1))
+                for s in PRIMARY + SECOND:
+                    self.w(f"| {s} | " + " | ".join(f"{pct(st[s][f]['share_r'][0])} [{pct(np.nanpercentile(st[s][f]['share_r'][1], 2.5))}, {pct(np.nanpercentile(st[s][f]['share_r'][1], 97.5))}]" for f in FOLDS + ["mean"]) + " |")
                 self.w("")
 
     def group_table(self, scheme: str, title: str, sels: list, metric: str = "cd") -> None:
@@ -175,6 +179,226 @@ class Report:
             self.w(f"| {c} | " + " | ".join(f"{a['all']['by_group'][g][c]:.3f}" for g in ["clean"] + GROUPS) + " |")
         self.w("")
 
+
+    # ---- numbers used by the summary and the reading aids
+    def key(self, scheme, rows, sel, metric="cd"):
+        return self.stats(scheme, rows, sel, metric)
+
+    def per_row_table(self) -> None:
+        self.w("## 6. Where it fails: every row, selector S-iii (radar + camera cues) under the three splits (mean over the folds, Chamfer m)\n",
+               "`S - best of the two` is the selector minus the better of the two columns on that row (positive = the selector is worse than simply choosing the right column for the row). `*`: CI excludes 0.\n",
+               "| row | C+R-GRT | C+R-CFAR | per-frame oracle | S-iii LOFO | S-iii LOCO | S-iii strict | LOFO: S - best of two | LOCO: S - best of two | strict: S - best of two | GRT choice rate (LOFO) |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for r in self.rows:
+            cells, diffs = {}, {}
+            for sch in ("lofo", "loco", "strict"):
+                if r == "clean" and sch != "lofo":
+                    cells[sch], diffs[sch] = "n/a", "n/a"
+                    continue
+                st = self.A.get(sch, FOLDS, lambda f: [r], "S:S-iii", "cd")
+                b = self.A.get(sch, FOLDS, lambda f: [r], "Or", "cd")
+                cells[sch] = fmt(st[0])
+                diffs[sch] = fmt(st[0] - b[0], st[1] - b[1], signed=True)
+            g, c, o = (self.A.get("lofo", FOLDS, lambda f: [r], n, "cd") for n in ("G", "C", "Of"))
+            rate = np.mean([self.res["choice_rate"]["lofo"][(f, r)]["S-iii"] for f in FOLDS])
+            self.w(f"| {r} | {fmt(g[0])} | {fmt(c[0])} | {fmt(o[0])} | {cells['lofo']} | {cells['loco']} | {cells['strict']} | {diffs['lofo']} | {diffs['loco']} | {diffs['strict']} | {rate:.2f} |")
+        self.w("")
+
+    def aids(self) -> list:
+        """The three reading aids of design 3.7, evaluated."""
+        out = []
+        wk = self.key("lofo", self.weather, "S-iii")["mean"]
+        rel = (wk["B"][0] - wk["Of"][0]) / wk["B"][0]
+        out.append(("gap worth chasing: per-frame oracle beats the best fixed column by >= 10% of its Chamfer on the weather mean", rel >= 0.10, f"{100 * rel:.1f}% (best fixed {wk['B'][0]:.3f}, per-frame oracle {wk['Of'][0]:.3f})"))
+        for sel in ("S-ii", "S-iii"):
+            ok, det = True, []
+            for f in FOLDS:
+                st = self.stats("lofo", list(self.rows), sel, "cd")[f]
+                lo, hi = ci(st["S-B"][1])
+                good = hi < 0 and st["share_f"][0] >= 0.30
+                ok &= good
+                det.append(f"{f}: {100 * st['share_f'][0]:.0f}%, S-B {st['S-B'][0]:+.3f} [{lo:+.3f}, {hi:+.3f}]")
+            out.append((f"works on a new trace (LOFO, all 23 rows), {sel}: CI of S - best fixed below 0 on every fold and >= 30% of the per-frame gap", ok, "; ".join(det)))
+        for sel in ("S-ii", "S-iii"):
+            n, det = 0, []
+            for g in CONDS:
+                st = self.stats("loco", self.sets[g], sel, "cd")["mean"]
+                lo, hi = ci(st["S-B"][1])
+                good = hi < 0 and st["share_f"][0] >= 0.30
+                n += good
+                det.append(f"{g}: {100 * st['share_f'][0]:.0f}% ({'yes' if good else 'no'})")
+            out.append((f"works in unseen weather (LOCO, group by group), {sel}: same criteria, at least 4 of 5 weather groups", n >= 4, f"{n} of 5; " + ", ".join(det)))
+        return out
+
+    def aids_section(self) -> None:
+        self.w("## 7. Reading aids of the design (3.7), evaluated\n", "These are reading aids fixed before scoring, not tests; no verdict is attached.\n", "| aid | met | numbers |", "|---|---|---|")
+        for a, ok, d in self.aids():
+            self.w(f"| {a} | **{'yes' if ok else 'no'}** | {d} |")
+        self.w("")
+
+    def realworld_section(self) -> None:
+        f = OUT / "realworld_result.json"
+        rw = Path(str(OUT).replace("data_s4/explore", "data_s4/realworld_v4/explore")) / "realworld_result.json"
+        if not rw.exists():
+            return
+        r = json.load(open(rw))
+        self.w("## 8. Real-world sanity check (descriptive; red-rover captures, primary windows)\n",
+               "The final selectors (fitted on the three development folds, all 23 rows) applied unchanged to Po-Lin's captures: day (3 captures), dusk, night. Same cue code on the captures' own I/Q, CFAR meta, GRT map, "
+               "camera frames and `_radar/pose.npz`; the noise-floor and peak-power references are each capture's own medians (every real frame is \"clean\"). Frames and windows as `docs/v4-realworld-results.md`. "
+               "Chamfer (m) / F@0.5 on the same frames. `GRT choice` = share of frames sent to C+R-GRT. One night capture, one dusk capture: descriptive only.\n",
+               "| condition (frames / blocks) | C+R-GRT | C+R-CFAR | per-frame oracle | y rate (GRT better) | " + " | ".join(f"{s} (GRT choice)" for s in PRIMARY) + " |", "|---|---:|---:|---:|---:|" + "---:|" * len(PRIMARY))
+        for cond, v in r.items():
+            self.w(f"| {cond} ({v['frames']} / {v['blocks']}) | {v['G'][0]:.3f} / {v['G'][1]:.3f} | {v['C'][0]:.3f} / {v['C'][1]:.3f} | {v['Of'][0]:.3f} / {v['Of'][1]:.3f} | {v['y_rate']:.2f} | "
+                   + " | ".join(f"{v['sel'][s]['cd']:.3f} / {v['sel'][s]['f']:.3f} ({100 * v['sel'][s]['to_grt']:.0f}%)" for s in PRIMARY) + " |")
+        self.w("", "Selector minus the better fixed column (Chamfer m, paired 10 s block bootstrap CI; negative = better) and share of the per-frame gap recovered:\n",
+               "| condition | better fixed | " + " | ".join(PRIMARY) + " |", "|---|---|" + "---:|" * len(PRIMARY))
+        for cond, v in r.items():
+            self.w(f"| {cond} | {'C+R-GRT' if v['sel']['S-i']['best_fixed'] == 'G' else 'C+R-CFAR'} | " + " | ".join(
+                f"{v['sel'][s]['d_best'][0]:+.3f} [{v['sel'][s]['d_best'][1]:+.3f}, {v['sel'][s]['d_best'][2]:+.3f}], {100 * v['sel'][s]['share']:.0f}%" for s in PRIMARY) + " |")
+        self.w("", "Cue AUC for \"GRT better\" on the real frames (pooled over the captures of a condition):\n", "| cue | " + " | ".join(r) + " |", "|---|" + "---:|" * len(r))
+        for c in r[next(iter(r))]["auc"]:
+            self.w(f"| {c} | " + " | ".join(f"{r[k]['auc'][c]:.3f}" for k in r) + " |")
+        self.w("")
+
+    def percell_section(self) -> None:
+        f = OUT / "percell.json"
+        if not f.exists():
+            return
+        r = json.load(open(f))
+        rows = sorted({k.split("/")[1] for k in r}, key=lambda x: self.rows.index(x))
+        self.w("## 9. Per-cell oracle (optional; subset of rows, every 4th scored frame)\n",
+               "From the stored logits (`scoreboard_v4/logits`), recomputed at each column's `cd_min` threshold: the map that equals the two columns' shared value where they agree and the GT where they differ "
+               "(right wherever either column is right). It bounds a per-cell gate between the two columns; it is a heuristic bound for Chamfer, not a strict one (removing a false positive can raise the distance to the GT). "
+               f"Cost: about {0.2:.1f} CPU-h. Mean over the folds; the G and C columns are recomputed from the logits on the subset, so they differ slightly from the full-row means above.\n",
+               "| row | C+R-GRT | C+R-CFAR | per-cell oracle | reduction vs the better column |", "|---|---:|---:|---:|---:|")
+        for row in rows:
+            v = {k: np.mean([r[f"{fo}/{row}"][k] for fo in FOLDS]) for k in ("G", "C", "O")}
+            b = min(v["G"], v["C"])
+            self.w(f"| {row} | {v['G']:.3f} | {v['C']:.3f} | {v['O']:.3f} | {100 * (1 - v['O'] / b):.0f}% |")
+        self.w("")
+
+    def summary(self) -> list:
+        L = ["## 0. Summary\n"]
+        def line(scheme, rows, sel, tag):
+            st = self.stats(scheme, rows, sel, "cd")["mean"]
+            lo, hi = ci(st["S-B"][1])
+            sf, sr = st["share_f"][0], st["share_r"][0]
+            return (f"{tag}: {sel} {st['S'][0]:.3f} against best fixed {st['B'][0]:.3f} ({st['S-B'][0]:+.3f} [{lo:+.3f}, {hi:+.3f}]), per-row oracle {st['Or'][0]:.3f}, per-frame oracle {st['Of'][0]:.3f}; "
+                    f"recovers {100 * sf:.0f}% of the per-frame gap and {100 * sr:.0f}% of the per-row gap")
+        w20 = self.stats("lofo", self.weather, None, "cd")["mean"]
+        a23 = self.stats("lofo", list(self.rows), None, "cd")["mean"]
+        f23 = self.stats("lofo", list(self.rows), None, "f")["mean"]
+        L += ["Exploratory, development folds only (fifth, central, ptbreeze), simulated weather, stored per-frame records, no model run, CPU. Mean over the three folds unless a fold is named; Chamfer in m; brackets are 95% CIs of the paired 10 s block bootstrap.\n",
+              "**Oracle bounds.** Choosing the better of C+R-GRT and C+R-CFAR would help a lot, but mostly by knowing the *condition*:",
+              f"- 20 weather rows: best fixed column {w20['B'][0]:.3f}; per-row oracle {w20['Or'][0]:.3f} ({100 * (1 - w20['Or'][0] / w20['B'][0]):.0f}% lower); per-frame oracle {w20['Of'][0]:.3f} ({100 * (1 - w20['Of'][0] / w20['B'][0]):.0f}% lower).",
+              f"- all 23 rows: best fixed {a23['B'][0]:.3f}; per-row oracle {a23['Or'][0]:.3f}; per-frame oracle {a23['Of'][0]:.3f}. F@0.5: best fixed {f23['B'][0]:.3f}; per-row oracle {f23['Or'][0]:.3f}; per-frame oracle {f23['Of'][0]:.3f}.",
+              "- The per-frame oracle takes the minimum of two noisy per-frame scores, so part of its gain is luck no cue can predict: on the clean row, where the two columns tie, it is still about 21% below either column.\n",
+              "**Selectors** (target: C+R-GRT better than C+R-CFAR on the frame):"]
+        for scheme, tag, rows in (("lofo", "leave-one-fold-out, 23 rows", list(self.rows)), ("lofo", "leave-one-fold-out, 20 weather rows", self.weather),
+                                  ("loco", "leave-one-condition-out, 20 weather rows (weather never seen)", self.weather), ("strict", "fold and condition both held out, 20 weather rows", self.weather)):
+            L.append(f"- {line(scheme, rows, 'S-iii', tag)}.")
+        for scheme, tag, rows in (("loco", "leave-one-condition-out, 20 weather rows", self.weather),):
+            L.append(f"- {line(scheme, rows, 'S-ii', tag)}.")
+        sh = lambda sch, rows, sel: 100 * self.stats(sch, rows, sel, "cd")["mean"]["share_f"][0]
+        L.append(f"- Share of the per-frame gap, LOFO / LOCO / strict (weather rows): S-i {sh('lofo', self.weather, 'S-i'):.0f} / {sh('loco', self.weather, 'S-i'):.0f} / {sh('strict', self.weather, 'S-i'):.0f}%, "
+                 f"S-ii {sh('lofo', self.weather, 'S-ii'):.0f} / {sh('loco', self.weather, 'S-ii'):.0f} / {sh('strict', self.weather, 'S-ii'):.0f}%, S-iii {sh('lofo', self.weather, 'S-iii'):.0f} / {sh('loco', self.weather, 'S-iii'):.0f} / {sh('strict', self.weather, 'S-iii'):.0f}%, "
+                 f"S-iv (camera cues only) {sh('lofo', self.weather, 'S-iv'):.0f} / {sh('loco', self.weather, 'S-iv'):.0f} / {sh('strict', self.weather, 'S-iv'):.0f}%.\n")
+        a = self.res["auc"]["all"]
+        best_pooled = sorted(((a["pooled"][c], c) for c in a["pooled"]), key=lambda x: -abs(x[0] - 0.5))[:3]
+        wr = max(abs(v[0] - 0.5) for v in a["within_row"].values())
+        L += ["**What the selector actually does.** Pooled over rows, the best cues are " + ", ".join(f"`{c}` (AUC {v:.3f})" for v, c in best_pooled) + "; inside a single row every cue is at chance "
+              f"(largest within-row distance from 0.5: {wr:.3f}). The selector therefore works as a *condition detector*: it sends rain and heavy mud to CFAR and night, snow, smoke and camera-absent to GRT, "
+              "which captures most of the per-row gap, but within a group it is worse than the right fixed column (section 6), and it adds nothing at frame level. None of the reading aids in 3.7 for "
+              "\"unseen weather, group by group\" is met (section 7). Camera cues add little: nothing under LOFO, a few points under LOCO and the strict split (S-iii against S-ii).\n",
+              "**Real-world** (section 8): on the red-rover captures S-i and S-ii send 99-100% of the frames to C+R-GRT: equal to the better column at night and dusk, 0.20 m behind it in the day, where C+R-CFAR is better on the primary windows. "
+              "Nothing in the cues marks the day captures as a CFAR case; S-iii and S-iv drift at dusk (+0.19 and +0.35 m, CI includes 0).\n",
+              "**Per-cell oracle** (section 9, subset of rows): a gate between the two columns per BEV cell could in principle cut Chamfer by about 23-30% on clean, night, rain, snow and camera-absent rows: the headroom is at cell level, not at frame level.\n"]
+        return L
+
+    def tail_sections(self) -> list:
+        return ["## 10. Detection follow-up (F@0.5 now, AP later)\n",
+                "F@0.5 is reported beside Chamfer in every table above; the `-F` selectors are fitted on F@0.5 and give about the same share as the Chamfer-fitted ones. To re-score on box-head AP once Amendment A's B2 heads exist: "
+                "`decisions_lofo.npz` (in the data root, `explore/classical-learned/`) stores each selector's choice bit per fold, row and frame, keyed by the radar timestamp; the cue builder takes any list of (trace, row), "
+                "so it runs on the det-v1 rows; the detector for a row takes the GRT head's boxes where the bit says GRT and the CFAR head's boxes otherwise, and AP comes from `eval/det_score.py`. "
+                "A detection-fitted selector uses the same `selector.py` with a per-frame detection quality as the target. Design section 3.8.\n",
+                "## 11. Deviations from the design, caveats\n",
+                "- One pre-score amendment (peak echo and noise-floor cues clipped below at -30 dB; committed in the design before the fit). Nothing else in 3.3-3.6 changed.",
+                "- The logistic regression is `0.5 |beta|^2 + C sum w logloss` with C = 1 (scikit-learn's convention); with about 200,000 training frames the penalty is negligible, so it is close to unregularised.",
+                "- The bootstrap covers test-frame variability only; the selector is fitted once per split. Intervals are optimistic about fit variance. The LOCO and strict folds share clean-fold scenes with their training data (strict removes the fold).",
+                "- Weather is simulated (radar protocol v3.2), the radome film is ASSUMED, and night radar = clean by construction, so the night rows test only the camera cues' ability to say \"camera is dark\" and the radar cues have nothing to see. "
+                "The noise-floor and peak-power references are per-trace clean medians (a start-up calibration).",
+                "- `radar_absent` and `camera_absent` are one-row groups with trivially extreme cues (zero input); the `radar_absent` row is easy for any selector (GRT map mass and CFAR count are 0) and should not be read as evidence of generalisation.",
+                "- Seed 0 only; the C+R-GRT and C+R-CFAR columns are the clean-trained Track A models. Hindsight best-fixed is favourable to the baselines.",
+                "- The per-cell oracle covers 8 rows, every 4th scored frame, and is a heuristic bound.\n",
+                "## 12. Reproduce\n",
+                "`explore/gate/run_cues_radar.sh` and `run_cues_other.sh` (cue caches; about 6 CPU-h and 1 CPU-h), `python -m explore.gate.table`, `python -m explore.gate.analysis` (2 min), `python -m explore.gate.realworld cues|score`, "
+                "`python -m explore.gate.percell --rows ... --every 4`, `python -m explore.gate.report_a`. Environment: `IQ1M_DATA=<root>/data_s4 SCOREBOARD_PROFILE=v31 SCOREBOARD_ROOT=$IQ1M_DATA/scoreboard_v4`, "
+                "GRT env python, `nice -n 19`, no GPU. Tests: `tests/test_explore_gate.py`.\n"]
+
+    def figure(self, path: Path) -> None:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        col = {"G": "#0072B2", "C": "#D55E00", "S": "#009E73", "Or": "#7f7f7f", "Of": "#222222"}
+        fig, ax = plt.subplots(1, 3, figsize=(17, 4.6), gridspec_kw={"width_ratios": [2.3, 1.3, 1.5]})
+        groups = ["clean"] + list(CONDS) + ["camera_absent", "radar_absent"]
+        x = np.arange(len(groups))
+        wd = 0.14
+        for i, (name, lab) in enumerate((("G", "C+R-GRT"), ("C", "C+R-CFAR"), ("S", "S-iii, LOFO"), ("S2", "S-iii, LOCO"), ("Or", "per-row oracle"), ("Of", "per-frame oracle"))):
+            vals = []
+            for g in groups:
+                rows = self.sets[g]
+                if name == "S":
+                    vals.append(self.A.get("lofo", FOLDS, lambda f: rows, "S:S-iii", "cd")[0])
+                elif name == "S2":
+                    vals.append(self.A.get("loco", FOLDS, lambda f: rows, "S:S-iii", "cd")[0] if g != "clean" else np.nan)
+                else:
+                    vals.append(self.A.get("lofo", FOLDS, lambda f: rows, name, "cd")[0])
+            c = {"G": col["G"], "C": col["C"], "S": col["S"], "S2": "#66c2a5", "Or": col["Or"], "Of": col["Of"]}[name]
+            ax[0].bar(x + (i - 2.5) * wd, np.minimum(vals, 4.0), wd, label=lab, color=c, hatch="//" if name == "S2" else None, edgecolor="white" if name != "S2" else col["S"])
+        ax[0].set_xticks(x, [g.replace("_", "\n") for g in groups], fontsize=8)
+        ax[0].set_ylabel("mean Chamfer (m), mean over folds (bars cut at 4)")
+        ax[0].set_title("a  Chamfer by group")
+        ax[0].legend(fontsize=7, ncol=2, frameon=False)
+        # b: share recovered
+        labs, vals, errs = [], [], []
+        for scheme, nm in (("lofo", "LOFO"), ("loco", "LOCO"), ("strict", "fold+cond")):
+            rows = list(self.rows) if scheme == "lofo" else self.sets_agg["23 rows minus clean (22)"]
+            for sel in ("S-ii", "S-iii"):
+                st = self.stats(scheme, rows, sel, "cd")["mean"]
+                for k, lab2 in (("share_f", "per-frame"), ("share_r", "per-row")):
+                    labs.append((nm, sel, lab2))
+                    vals.append(100 * st[k][0])
+                    lo, hi = np.nanpercentile(st[k][1], [2.5, 97.5])
+                    errs.append((100 * (st[k][0] - lo), 100 * (hi - st[k][0])))
+        xi = np.arange(len(labs))
+        ax[1].barh(xi, vals, xerr=np.array(errs).T, color=[col["S"] if l[2] == "per-frame" else "#66c2a5" for l in labs], height=0.7)
+        ax[1].set_yticks(xi, [f"{l[0]} {l[1]} / {l[2]}" for l in labs], fontsize=7)
+        ax[1].axvline(0, color="k", lw=0.6)
+        ax[1].invert_yaxis()
+        ax[1].set_xlabel("share of oracle gap recovered (%)")
+        ax[1].set_title("b  gap recovered (23 / 22 rows)")
+        # c: AUC
+        a = self.res["auc"]["all"]
+        from explore.gate.table import CAM, RADAR
+        cues = RADAR + CAM
+        yy = np.arange(len(cues))
+        ax[2].barh(yy - 0.18, [a["pooled"][c] - 0.5 for c in cues], 0.34, left=0.5, color=col["G"], label="pooled over rows")
+        ax[2].barh(yy + 0.18, [a["within_row"][c][0] - 0.5 for c in cues], 0.34, left=0.5, color=col["C"], label="within a row (mean)")
+        ax[2].set_yticks(yy, cues, fontsize=8)
+        ax[2].invert_yaxis()
+        ax[2].axvline(0.5, color="k", lw=0.6)
+        ax[2].set_xlim(0.3, 0.75)
+        ax[2].set_xlabel("AUC for \"GRT better\" (0.5 = chance)")
+        ax[2].set_title("c  cue AUC")
+        ax[2].legend(fontsize=7, frameon=False, loc="lower right")
+        for a_ in ax:
+            for sp in ("top", "right"):
+                a_.spines[sp].set_visible(False)
+        fig.suptitle("Explore A (exploratory, dev folds, simulated weather): oracle bounds and no-training selectors between C+R-GRT and C+R-CFAR", fontsize=10)
+        fig.tight_layout()
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+
     def write(self, path: Path) -> None:
         path.write_text("\n".join(self.L) + "\n")
 
@@ -199,8 +423,25 @@ def main() -> None:
     R.w("### 4c. Strict split by held-out group, mean over the folds\n")
     R.group_table("strict", "Chamfer (m)", PRIMARY)
     R.auc_table()
-    R.write(OUT / "report_a_body.md")
-    print("report body written:", len(R.L), "lines")
+    R.per_row_table()
+    R.aids_section()
+    R.realworld_section()
+    R.percell_section()
+    body = R.L
+    R.L = []
+    R.L += ["# Explore: classical vs learned radar, experiment A (oracle bound and no-training selector)\n",
+            "**EXPLORATORY: not a claim.** Development folds only (fifth, shadyside.central, ptbreeze), simulated weather (radar protocol v3.2, ASSUMED radome film), seed 0, CPU only, 0 GPU-h, stored per-frame records and cues only. "
+            "Final folds and Tartan/AOP data never read. Design (committed before any selector score): `docs/designs/explore-classical-learned.md`. Branch `explore/classical-learned`. "
+            "Figure: `docs/results/explore-classical-learned-A.png`.\n"]
+    R.L += R.summary()
+    R.L += ["![Explore A](explore-classical-learned-A.png)\n"]
+    R.L += body
+    R.L += R.tail_sections()
+    out = REPO / "docs/results/explore-classical-learned-A.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    R.write(out)
+    R.figure(out.with_suffix(".png"))
+    print("written", out, len(R.L), "blocks")
 
 
 if __name__ == "__main__":
