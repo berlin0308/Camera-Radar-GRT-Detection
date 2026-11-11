@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 3.5, "reason": "The scooter rider rides away across the crosswalk, and the ego-compensated track spans several metres on the 1 m grid over the 2 s."}

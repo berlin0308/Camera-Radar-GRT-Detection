@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "On the ego-compensated map the footprints at t-1 s, t and t+1 s nearly overlap within a fraction of a 1 m cell, consistent with the man standing at the curb waiting to cross."}

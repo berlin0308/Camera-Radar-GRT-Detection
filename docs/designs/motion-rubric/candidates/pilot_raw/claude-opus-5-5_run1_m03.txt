@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "On the ego-compensated map the three footprints overlap almost exactly while the camera drives toward the truck, so its growth in the image comes from the camera's own approach; the pickup is parked at the curb."}

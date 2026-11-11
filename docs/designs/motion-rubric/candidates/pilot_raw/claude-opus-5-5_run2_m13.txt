@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 3.2, "reason": "On the ego-compensated map the track moves steadily forward about 3 m over the 2 s, and in the crops the person is walking away along the sidewalk past the static building and fire hydrant."}

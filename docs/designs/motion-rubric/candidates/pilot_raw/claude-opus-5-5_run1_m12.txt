@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 12.0, "reason": "On the ego-compensated map the white car's track runs steadily about 12 m along the road over the 2 s, and in the crops it drives from far down the street to right beside the camera, passing the parked cars."}

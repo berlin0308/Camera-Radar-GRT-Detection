@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.4, "reason": "The boxed pedestrian waits at the corner with the group, partly hidden behind the woman in purple, and the BEV track stays clustered within about 0.4 m over the 2 s."}

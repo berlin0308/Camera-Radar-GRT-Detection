@@ -1,0 +1,1 @@
+{"answer": "ignore", "displacement_m": null, "reason": "The yellow box sits on the rear side window of a passing white car, so the tracked object is a person inside a vehicle."}

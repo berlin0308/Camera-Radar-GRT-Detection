@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.0, "reason": "The ego-compensated track moves steadily about 2 m toward the camera over the 2 s, well beyond the 1.2 m threshold, and the person is mid-stride walking along the path in the crops, although only the middle frame has a detector box."}

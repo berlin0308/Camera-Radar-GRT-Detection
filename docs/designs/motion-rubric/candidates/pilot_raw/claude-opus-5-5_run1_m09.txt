@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "In the ego-compensated map the car's footprints at t-1 s, t and t+1 s nearly coincide and its track dots are clustered, while the camera advances about 3 m, so the car's growth in the image comes from the camera approaching a parked or stopped car."}

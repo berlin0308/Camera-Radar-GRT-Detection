@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 4.7, "reason": "The cyclist is riding forward alongside the camera; on the ego-compensated map the box track advances about 3 m between t-1 s and t and keeps going afterward, about 4–5 m over the 2 s, well above 1.2 m."}

@@ -1,0 +1,1 @@
+{"answer": "ignore", "displacement_m": null, "reason": "The yellow box sits on the side window of the passing Mr. Rooter van, i.e. a person inside a vehicle, and only one frame has a box."}

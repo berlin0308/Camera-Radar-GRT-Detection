@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.0, "reason": "On the ego-compensated map the person's track runs steadily about 2 m toward the camera over the 2 s, and the crops agree, showing them walking along the sidewalk toward the camera as the box grows."}

@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": null, "reason": "There is no box at t-1 s, and the boxed figure looks like a reflection or mannequin in the shop window. Its short track jumps about 1 m between t and t+1 s, which is inconsistent and too short to judge reliably."}

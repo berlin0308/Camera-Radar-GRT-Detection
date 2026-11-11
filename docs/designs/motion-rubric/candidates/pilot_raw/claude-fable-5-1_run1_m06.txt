@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.4, "reason": "The person partially hidden behind the man with the backpack stays at the same spot by the pole across all three frames, and the map track shows well under 1 m of displacement."}

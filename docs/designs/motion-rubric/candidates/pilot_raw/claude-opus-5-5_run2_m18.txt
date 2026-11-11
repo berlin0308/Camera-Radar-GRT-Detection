@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.8, "reason": "The pedestrian is walking across the intersection, and the ego-compensated track moves steadily up and to the left by about 2.8 m over the 2 s."}

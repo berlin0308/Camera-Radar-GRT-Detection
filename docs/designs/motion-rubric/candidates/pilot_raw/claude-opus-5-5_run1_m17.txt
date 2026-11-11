@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 17.0, "reason": "The pickup crosses the intersection from the left edge at t-1 s to out of frame at t+1 s while the poles and fence stay fixed, and the map track covers roughly 17 m in 2 s."}

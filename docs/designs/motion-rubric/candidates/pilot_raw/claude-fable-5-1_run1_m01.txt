@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 3.5, "reason": "The scooter rider on the map travels about 3-4 m forward-right over the window, and in the images they pull away from the camera and exit the frame."}

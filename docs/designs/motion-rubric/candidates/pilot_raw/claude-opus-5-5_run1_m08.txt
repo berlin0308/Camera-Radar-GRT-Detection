@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.7, "reason": "The person stands at the curb at t and t+1 s, but in the map the track drifts about 0.7 m, which falls in the ambiguous band, and the t-1 s frame has no teacher box, with the person likely hidden behind the passing pedestrian."}

@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 1.0, "reason": "The map track moves only about 0.5–1.1 m over the frames available, which falls in the ambiguous range, and there is no box at t+1 s, so the full 2 s displacement cannot be confirmed."}

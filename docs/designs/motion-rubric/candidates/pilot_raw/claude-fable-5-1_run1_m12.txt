@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 14.0, "reason": "The car approaches from far down the road at t-1 to passing right beside the camera at t+1, and the map track spans roughly 14 m."}

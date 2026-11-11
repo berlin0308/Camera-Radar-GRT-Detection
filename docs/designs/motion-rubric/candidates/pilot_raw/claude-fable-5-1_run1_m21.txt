@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.2, "reason": "The pedestrian walks away from the camera, with the map track advancing about 2.2 m forward over the 2 s relative to the static scene."}

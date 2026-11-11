@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The person stands still at the curb by the crosswalk, and the map track is clustered in one spot with almost no displacement over the 2 s."}

@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 16, "reason": "The white pickup crosses the whole frame in 2 s and the map shows its track spanning roughly 16 m from left to right against the static LiDAR background."}

@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.15, "reason": "In the ego-compensated map the truck's footprints at t-1 s, t and t+1 s overlap almost exactly while the camera drives up toward it, so its growth in the image comes from the camera approaching a stationary (parked or waiting) pickup."}

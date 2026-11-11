@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The person stands waiting at the curb next to the pole, and the map shows all of their positions overlapping within about 0.1 m over the 2 s."}

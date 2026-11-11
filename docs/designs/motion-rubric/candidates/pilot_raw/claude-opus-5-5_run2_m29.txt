@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.4, "reason": "The person is waiting with the group at the crosswalk, and on the map the track dots and footprints stay within about half a metre of each other relative to the static scene."}

@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "The person in the purple hoodie stands at the curb waiting beside the same pole and other pedestrians across all three frames, and the map track stays within a few tenths of a metre."}

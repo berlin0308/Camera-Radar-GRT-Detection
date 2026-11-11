@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion rubric candidates</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1d1f24;--mut:#5d636e;--card:#fff;--line:#d8d6cf;--moving:#1f7a46;--stopped:#8a5a00;--unsure:#555;--ignore:#6b3fa0;--ok:#1f7a46;--no:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8e9ec;--mut:#9aa0ab;--card:#1d2026;--line:#323741;--moving:#5ccb8a;--stopped:#e0b04a;--unsure:#b5b9c2;--ignore:#c39bf0;--ok:#5ccb8a;--no:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+main{max-width:1180px;margin:0 auto}h1{font-size:26px;margin:0 0 4px}h2{margin:34px 0 10px;font-size:19px;border-bottom:1px solid var(--line);padding-bottom:4px}
+p{max-width:75ch}table{border-collapse:collapse;font-size:13px;margin:8px 0}td,th{border:1px solid var(--line);padding:3px 8px;text-align:left}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,560px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.card header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}.cid{font:700 15px ui-monospace,monospace}.cat{color:var(--mut);font-size:12.5px}
+.prop{margin-left:auto;font-weight:700;font-size:13px}.prop.moving{color:var(--moving)}.prop.stopped{color:var(--stopped)}.prop.unsure{color:var(--unsure)}.prop.ignore{color:var(--ignore)}
+.cam{width:100%;height:auto;display:block;border-radius:4px}.row{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}.bev{width:min(100%,250px);height:auto;border-radius:4px}.meta{flex:1;min-width:200px}
+.why{margin:0 0 6px}.small{font-size:11.5px;color:var(--mut);margin:4px 0}.hide{opacity:.85}
+.pilot{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.ans{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px}.ans.ok{color:var(--ok);border-color:var(--ok)}.ans.no{color:var(--no);border-color:var(--no)}
+code{font-size:12.5px}
+</style></head><body><main>
+<h1>Motion rubric: candidate examples</h1>
+<p>29 candidates for the moving / stopped / unsure rubric (Protocol det-v1 motion pass, v5). Each card: camera crops at t-1 s, t and t+1 s (one fixed window, the track's own teacher box in yellow) and the ego-compensated BEV track (forward up, 1 m grid, dots every 0.2 s, rig path in green, LiDAR cells of the three frames in gray as static context). The proposed answer is mine (Claude Code), with a one-line reason; Po-Lin picks.</p>
+<table><tr><th>category</th><th>what it tests</th><th>cards</th><th>proposed</th></tr><tr><td>mov_fast_vru</td><td>VRU moving fast (cyclist)</td><td>2</td><td>moving</td></tr><tr><td>trap_occluded</td><td>occluded for part of the window</td><td>2</td><td>unsure</td></tr><tr><td>car_in_lane</td><td>car stopped in front of the rig</td><td>1</td><td>stopped</td></tr><tr><td>mov_ped</td><td>pedestrian walking</td><td>3</td><td>moving</td></tr><tr><td>stop_group</td><td>standing group</td><td>2</td><td>stopped</td></tr><tr><td>trap_crowd</td><td>walker and stander within 2.5 m, track could swap</td><td>2</td><td>unsure</td></tr><tr><td>trap_shuffle_edge</td><td>slow shuffle, about 0.5 m in 2 s (under the draft rule's 0.6 m: stopped)</td><td>1</td><td>stopped</td></tr><tr><td>parked_car</td><td>parked car</td><td>2</td><td>stopped</td></tr><tr><td>trap_rig_turns</td><td>stands still while the rig turns: sweeps across the image, static in BEV</td><td>2</td><td>stopped</td></tr><tr><td>mov_car</td><td>car driving</td><td>2</td><td>moving</td></tr><tr><td>trap_alongside</td><td>walks alongside the rig at its speed: still in the image, moving in BEV</td><td>2</td><td>moving</td></tr><tr><td>trap_inplace</td><td>turns in place / waves / holds a bike: stopped</td><td>2</td><td>stopped</td></tr><tr><td>ignore_vehicle</td><td>person inside a bus or car: ignore, as in det-v1</td><td>2</td><td>ignore</td></tr><tr><td>stop_ped</td><td>pedestrian standing alone</td><td>2</td><td>stopped</td></tr><tr><td>trap_shuffle</td><td>slow shuffle, 0.7-1.1 m in 2 s (between the draft rule's 0.6 and 1.2 m)</td><td>2</td><td>unsure</td></tr></table>
+<p>Claude pilot per card: green = same as the proposed answer, red = different. Draft rubric prompt, camera crops and BEV track only (no radar, no Doppler, no automatic speed). Totals in <code>pilot.json</code> and <code>README.md</code>.</p>
+<h2>Clear moving</h2><div class="grid">
+<article class="card" id="m01">
+  <header><span class="cid">m01</span><span class="cat">mov_fast_vru</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m01_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m01" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m01_bev.png" alt="ego-compensated BEV track of m01" loading="lazy">
+    <div class="meta">
+      <p class="why">Scooter rider with a backpack, rolling away from the rig along the crossing.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/fifth, row 5314 (t = 1062.8 s into the trace; shown rows 5309, 5314, 5319; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 2.56 m/s, 9 samples, class pedestrian, range 3.2 m, world displacement 4.07 m, displacement in the sensor frame 2.67 m, rig speed 1.10 m/s, rig yaw change -11 deg, neighbours within 2.5 m: 1, box yaw span 126 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m04">
+  <header><span class="cid">m04</span><span class="cat">mov_ped</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m04_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m04" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m04_bev.png" alt="ego-compensated BEV track of m04" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian walking along the far kerb; about 2 m of travel in the BEV track against the static scene, while the rig itself walks at 1.4 m/s.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 5794 (t = 1158.8 s into the trace; shown rows 5789, 5794, 5799; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.10 m/s, 11 samples, class pedestrian, range 6.7 m, world displacement 2.15 m, displacement in the sensor frame 5.20 m, rig speed 1.42 m/s, rig yaw change +12 deg, neighbours within 2.5 m: 1, box yaw span 154 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m12">
+  <header><span class="cid">m12</span><span class="cat">mov_car</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m12_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m12" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m12_bev.png" alt="ego-compensated BEV track of m12" loading="lazy">
+    <div class="meta">
+      <p class="why">Yellow car coming along the kerbside lane towards the rig; the BEV track is long and straight.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 5090 (t = 1018.1 s into the trace; shown rows 5085, 5090, 5095; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 6.54 m/s, 11 samples, class car, range 9.8 m, world displacement 11.94 m, displacement in the sensor frame 14.81 m, rig speed 1.46 m/s, rig yaw change -1 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m16">
+  <header><span class="cid">m16</span><span class="cat">mov_fast_vru</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m16_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m16" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m16_bev.png" alt="ego-compensated BEV track of m16" loading="lazy">
+    <div class="meta">
+      <p class="why">Cyclist riding next to the rig (which is on a bike too) at about the rig's speed: nearly still in the image, 4.8 m of travel against the static scene and the BEV grid. A clear mover that the image alone would call stopped.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 7054 (t = 1410.8 s into the trace; shown rows 7049, 7054, 7059; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 3.04 m/s, 9 samples, class pedestrian, range 2.8 m, world displacement 4.83 m, displacement in the sensor frame 0.27 m, rig speed 3.02 m/s, rig yaw change -0 deg, neighbours within 2.5 m: 1, box yaw span 36 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m17">
+  <header><span class="cid">m17</span><span class="cat">mov_car</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m17_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m17" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m17_bev.png" alt="ego-compensated BEV track of m17" loading="lazy">
+    <div class="meta">
+      <p class="why">White pickup crossing left to right in front of the rig at speed; the BEV track is a long line.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 6962 (t = 1392.4 s into the trace; shown rows 6957, 6962, 6967; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 8.64 m/s, 11 samples, class car, range 11.5 m, world displacement 17.35 m, displacement in the sensor frame 17.42 m, rig speed 0.02 m/s, rig yaw change +0 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m18">
+  <header><span class="cid">m18</span><span class="cat">mov_ped</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m18_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m18" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m18_bev.png" alt="ego-compensated BEV track of m18" loading="lazy">
+    <div class="meta">
+      <p class="why">Crosses the street in front of the rig with a group; clear displacement against the road markings and the BEV grid.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 474 (t = 94.8 s into the trace; shown rows 469, 474, 479; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.41 m/s, 11 samples, class pedestrian, range 4.4 m, world displacement 2.85 m, displacement in the sensor frame 2.62 m, rig speed 0.86 m/s, rig yaw change -2 deg, neighbours within 2.5 m: 1, box yaw span 138 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m21">
+  <header><span class="cid">m21</span><span class="cat">mov_ped</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m21_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m21" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m21_bev.png" alt="ego-compensated BEV track of m21" loading="lazy">
+    <div class="meta">
+      <p class="why">Walks away from the rig along the pavement, in the rig's own direction at about its speed: 2.6 m of travel in the world but only 0.8 m relative to the rig, so the image position barely changes.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 6426 (t = 1285.2 s into the trace; shown rows 6421, 6426, 6431; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.31 m/s, 11 samples, class pedestrian, range 7.6 m, world displacement 2.60 m, displacement in the sensor frame 0.76 m, rig speed 1.49 m/s, rig yaw change +5 deg, neighbours within 2.5 m: 1, box yaw span 169 deg.</p>
+    </div>
+  </div>
+</article></div><h2>Clear stopped</h2><div class="grid">
+<article class="card" id="m03">
+  <header><span class="cid">m03</span><span class="cat">car_in_lane</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m03_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m03" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m03_bev.png" alt="ego-compensated BEV track of m03" loading="lazy">
+    <div class="meta">
+      <p class="why">Pickup standing in the lane ahead; the rig closes in on it and its box does not move in the BEV track.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 6290 (t = 1258.0 s into the trace; shown rows 6285, 6290, 6295; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.06 m/s, 11 samples, class car, range 5.0 m, world displacement 0.13 m, displacement in the sensor frame 4.45 m, rig speed 2.19 m/s, rig yaw change -0 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m05">
+  <header><span class="cid">m05</span><span class="cat">stop_group</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m05_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m05" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m05_bev.png" alt="ego-compensated BEV track of m05" loading="lazy">
+    <div class="meta">
+      <p class="why">Group waiting at the crossing; the box is on the person half hidden behind the pole, it stays there.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 742 (t = 148.4 s into the trace; shown rows 737, 742, 747; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.02 m/s, 11 samples, class pedestrian, range 5.5 m, world displacement 0.02 m, displacement in the sensor frame 0.30 m, rig speed 0.06 m/s, rig yaw change +2 deg, neighbours within 2.5 m: 2, box yaw span 16 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m06">
+  <header><span class="cid">m06</span><span class="cat">stop_group</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m06_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m06" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m06_bev.png" alt="ego-compensated BEV track of m06" loading="lazy">
+    <div class="meta">
+      <p class="why">Two pedestrians standing and talking at the kerb; the box stays on the same person.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 5054 (t = 1010.8 s into the trace; shown rows 5049, 5054, 5059; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.03 m/s, 11 samples, class pedestrian, range 6.8 m, world displacement 0.05 m, displacement in the sensor frame 0.06 m, rig speed 0.01 m/s, rig yaw change +0 deg, neighbours within 2.5 m: 3, box yaw span 117 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m09">
+  <header><span class="cid">m09</span><span class="cat">parked_car</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m09_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m09" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m09_bev.png" alt="ego-compensated BEV track of m09" loading="lazy">
+    <div class="meta">
+      <p class="why">White car waiting ahead at the junction; static in the BEV while the rig approaches.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 6722 (t = 1344.4 s into the trace; shown rows 6717, 6722, 6727; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.03 m/s, 11 samples, class car, range 8.3 m, world displacement 0.08 m, displacement in the sensor frame 3.39 m, rig speed 1.55 m/s, rig yaw change +5 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m19">
+  <header><span class="cid">m19</span><span class="cat">stop_ped</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m19_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m19" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m19_bev.png" alt="ego-compensated BEV track of m19" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian waiting at the kerb with a group; box and body do not move in the BEV track while the rig is almost still.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 682 (t = 136.4 s into the trace; shown rows 677, 682, 687; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.04 m/s, 11 samples, class pedestrian, range 5.7 m, world displacement 0.10 m, displacement in the sensor frame 0.12 m, rig speed 0.01 m/s, rig yaw change -0 deg, neighbours within 2.5 m: 0, box yaw span 110 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m26">
+  <header><span class="cid">m26</span><span class="cat">parked_car</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m26_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m26" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m26_bev.png" alt="ego-compensated BEV track of m26" loading="lazy">
+    <div class="meta">
+      <p class="why">Black sedan parked at the kerb; the rig moves past it, the BEV box does not move.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 9578 (t = 1915.7 s into the trace; shown rows 9573, 9578, 9583; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.04 m/s, 11 samples, class car, range 5.7 m, world displacement 0.15 m, displacement in the sensor frame 2.88 m, rig speed 1.50 m/s, rig yaw change -2 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m28">
+  <header><span class="cid">m28</span><span class="cat">stop_ped</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m28_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m28" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m28_bev.png" alt="ego-compensated BEV track of m28" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian standing on the pavement; same place at -1 s, t and +1 s.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 1530 (t = 306.0 s into the trace; shown rows 1525, 1530, 1535; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.02 m/s, 11 samples, class pedestrian, range 8.0 m, world displacement 0.04 m, displacement in the sensor frame 0.11 m, rig speed 0.02 m/s, rig yaw change +0 deg, neighbours within 2.5 m: 0, box yaw span 94 deg.</p>
+    </div>
+  </div>
+</article></div><h2>Traps</h2><div class="grid">
+<article class="card" id="m02">
+  <header><span class="cid">m02</span><span class="cat">trap_occluded</span><span class="prop unsure">proposed: unsure</span></header>
+  <img class="cam" src="m02_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m02" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m02_bev.png" alt="ego-compensated BEV track of m02" loading="lazy">
+    <div class="meta">
+      <p class="why">Walker coming out of the trees while the rig rides at about 9 m/s; the teacher box exists on 7 of the 11 samples and is missing at -1 s and +1 s although the person is visible at -1 s. A short track and a fast rig: unsure.</p>
+      <div class="pilot"><span class="ans no">claude-opus-5-5#1: moving</span> <span class="ans no">claude-opus-5-5#2: moving</span> <span class="ans no">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: bike/ptbreeze.back, row 6326 (t = 1265.2 s into the trace; shown rows 6321, 6326, 6331; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.76 m/s, 7 samples, class pedestrian, range 10.0 m, world displacement 2.15 m, displacement in the sensor frame 12.43 m, rig speed 8.71 m/s, rig yaw change -3 deg, neighbours within 2.5 m: 0, box yaw span 176 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m07">
+  <header><span class="cid">m07</span><span class="cat">trap_crowd</span><span class="prop unsure">proposed: unsure</span></header>
+  <img class="cam" src="m07_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m07" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m07_bev.png" alt="ego-compensated BEV track of m07" loading="lazy">
+    <div class="meta">
+      <p class="why">Group at a junction where some people walk and some stand; the box sits between them and is small at t. The track says about 0.7 m of travel, but the box could have jumped between a walker and a stander: unsure.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: unsure</span> <span class="ans ok">claude-opus-5-5#2: unsure</span> <span class="ans ok">claude-fable-5-1#1: unsure</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 5014 (t = 1002.8 s into the trace; shown rows 5009, 5014, 5019; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.22 m/s, 10 samples, class pedestrian, range 6.2 m, world displacement 0.69 m, displacement in the sensor frame 0.68 m, rig speed 0.00 m/s, rig yaw change -0 deg, neighbours within 2.5 m: 2, box yaw span 20 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m08">
+  <header><span class="cid">m08</span><span class="cat">trap_shuffle_edge</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m08_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m08" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m08_bev.png" alt="ego-compensated BEV track of m08" loading="lazy">
+    <div class="meta">
+      <p class="why">Two people standing and talking, the box person sways about 0.5 m: under the draft rule's 0.6 m, so stopped. Tests the lower threshold: main's brief listed 0.5 m as unsure, the draft rule says stopped.</p>
+      <div class="pilot"><span class="ans no">claude-opus-5-5#1: unsure</span> <span class="ans no">claude-opus-5-5#2: unsure</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: outdoor/fifth, row 8466 (t = 1693.1 s into the trace; shown rows 8461, 8466, 8471; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = unknown, speed 0.38 m/s, 10 samples, class pedestrian, range 3.9 m, world displacement 0.53 m, displacement in the sensor frame 2.75 m, rig speed 1.32 m/s, rig yaw change +1 deg, neighbours within 2.5 m: 1, box yaw span 150 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m10">
+  <header><span class="cid">m10</span><span class="cat">trap_rig_turns</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m10_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m10" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m10_bev.png" alt="ego-compensated BEV track of m10" loading="lazy">
+    <div class="meta">
+      <p class="why">Stands at the crossing while the rig turns: gone from the image at +1 s, but static in the BEV.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: outdoor/fifth, row 3678 (t = 735.6 s into the trace; shown rows 3673, 3678, 3683; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.05 m/s, 11 samples, class pedestrian, range 3.8 m, world displacement 0.08 m, displacement in the sensor frame 3.33 m, rig speed 1.18 m/s, rig yaw change +26 deg, neighbours within 2.5 m: 2, box yaw span 82 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m11">
+  <header><span class="cid">m11</span><span class="cat">trap_crowd</span><span class="prop unsure">proposed: unsure</span></header>
+  <img class="cam" src="m11_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m11" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m11_bev.png" alt="ego-compensated BEV track of m11" loading="lazy">
+    <div class="meta">
+      <p class="why">Walker and standers within 2.5 m of each other, the teacher track could jump between them; a standing person is next to the box.</p>
+      <div class="pilot"><span class="ans no">claude-opus-5-5#1: moving</span> <span class="ans no">claude-opus-5-5#2: moving</span> <span class="ans no">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 5798 (t = 1159.6 s into the trace; shown rows 5793, 5798, 5803; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.08 m/s, 11 samples, class pedestrian, range 4.8 m, world displacement 2.03 m, displacement in the sensor frame 5.01 m, rig speed 1.40 m/s, rig yaw change +12 deg, neighbours within 2.5 m: 2, box yaw span 178 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m13">
+  <header><span class="cid">m13</span><span class="cat">trap_alongside</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m13_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m13" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m13_bev.png" alt="ego-compensated BEV track of m13" loading="lazy">
+    <div class="meta">
+      <p class="why">Walks away along the pavement at the rig's speed: still in the image, moving against the static background and the grid.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/fifth, row 3134 (t = 626.8 s into the trace; shown rows 3129, 3134, 3139; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.61 m/s, 11 samples, class pedestrian, range 10.5 m, world displacement 3.20 m, displacement in the sensor frame 0.13 m, rig speed 1.54 m/s, rig yaw change +5 deg, neighbours within 2.5 m: 1, box yaw span 168 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m14">
+  <header><span class="cid">m14</span><span class="cat">trap_inplace</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m14_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m14" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m14_bev.png" alt="ego-compensated BEV track of m14" loading="lazy">
+    <div class="meta">
+      <p class="why">Stands at the bus-stop kerb; the teacher box's yaw swings by more than 70 degrees but the position does not change. (Not confirmed to be a turn in place or a wave: the stills cannot show it.)</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: outdoor/fifth, row 3642 (t = 728.4 s into the trace; shown rows 3637, 3642, 3647; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.10 m/s, 11 samples, class pedestrian, range 9.7 m, world displacement 0.21 m, displacement in the sensor frame 3.25 m, rig speed 1.37 m/s, rig yaw change -7 deg, neighbours within 2.5 m: 0, box yaw span 169 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m15">
+  <header><span class="cid">m15</span><span class="cat">ignore_vehicle</span><span class="prop ignore">proposed: ignore</span></header>
+  <img class="cam" src="m15_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m15" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m15_bev.png" alt="ego-compensated BEV track of m15" loading="lazy">
+    <div class="meta">
+      <p class="why">A teacher VRU box on the side window of a white car: a person inside a car, ignore.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: ignore</span> <span class="ans ok">claude-opus-5-5#2: ignore</span> <span class="ans ok">claude-fable-5-1#1: ignore</span></div>
+      <p class="small">Source: bike/ptbreeze.back, row 6958 (t = 1391.6 s into the trace; shown rows 6953, 6958, 6963; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = unknown, speed 2.22 m/s, 5 samples, class pedestrian, range 3.2 m, world displacement 1.62 m, displacement in the sensor frame 1.43 m, rig speed 0.72 m/s, rig yaw change +22 deg, neighbours within 2.5 m: 1, box yaw span 27 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m20">
+  <header><span class="cid">m20</span><span class="cat">trap_alongside</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="m20_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m20" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m20_bev.png" alt="ego-compensated BEV track of m20" loading="lazy">
+    <div class="meta">
+      <p class="why">The pedestrian walks ahead of the rig at the rig's own speed: the box barely moves in the image, but it moves about 2 m in the BEV.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 6422 (t = 1284.4 s into the trace; shown rows 6417, 6422, 6427; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.36 m/s, 11 samples, class pedestrian, range 8.6 m, world displacement 2.85 m, displacement in the sensor frame 0.07 m, rig speed 1.46 m/s, rig yaw change +1 deg, neighbours within 2.5 m: 1, box yaw span 85 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m22">
+  <header><span class="cid">m22</span><span class="cat">trap_rig_turns</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m22_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m22" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m22_bev.png" alt="ego-compensated BEV track of m22" loading="lazy">
+    <div class="meta">
+      <p class="why">Stands on the pavement while the rig turns: sweeps across the image, static in the BEV track.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 6298 (t = 1259.6 s into the trace; shown rows 6293, 6298, 6303; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.07 m/s, 11 samples, class pedestrian, range 3.1 m, world displacement 0.14 m, displacement in the sensor frame 2.05 m, rig speed 1.38 m/s, rig yaw change +41 deg, neighbours within 2.5 m: 1, box yaw span 65 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m23">
+  <header><span class="cid">m23</span><span class="cat">ignore_vehicle</span><span class="prop ignore">proposed: ignore</span></header>
+  <img class="cam" src="m23_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m23" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m23_bev.png" alt="ego-compensated BEV track of m23" loading="lazy">
+    <div class="meta">
+      <p class="why">A teacher VRU box in the rear window of a van: a person inside a vehicle, an ignore region in det-v1.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: ignore</span> <span class="ans ok">claude-opus-5-5#2: ignore</span> <span class="ans ok">claude-fable-5-1#1: ignore</span></div>
+      <p class="small">Source: bike/ptbreeze.back, row 4658 (t = 931.6 s into the trace; shown rows 4653, 4658, 4663; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = unknown, speed 0.10 m/s, 3 samples, class pedestrian, range 5.0 m, world displacement 0.04 m, displacement in the sensor frame 1.87 m, rig speed 4.63 m/s, rig yaw change -7 deg, neighbours within 2.5 m: 0, box yaw span 4 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m24">
+  <header><span class="cid">m24</span><span class="cat">trap_occluded</span><span class="prop unsure">proposed: unsure</span></header>
+  <img class="cam" src="m24_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m24" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m24_bev.png" alt="ego-compensated BEV track of m24" loading="lazy">
+    <div class="meta">
+      <p class="why">Person behind the building corner at t, visible again at +1 s: occluded for part of the window.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: unsure</span> <span class="ans ok">claude-opus-5-5#2: unsure</span> <span class="ans ok">claude-fable-5-1#1: unsure</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 842 (t = 168.5 s into the trace; shown rows 837, 842, 847; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = unknown, speed 1.03 m/s, 6 samples, class pedestrian, range 9.1 m, world displacement 0.83 m, displacement in the sensor frame 1.58 m, rig speed 1.62 m/s, rig yaw change +2 deg, neighbours within 2.5 m: 3, box yaw span 167 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m25">
+  <header><span class="cid">m25</span><span class="cat">trap_shuffle</span><span class="prop unsure">proposed: unsure</span></header>
+  <img class="cam" src="m25_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m25" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m25_bev.png" alt="ego-compensated BEV track of m25" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian at a shop front who shifts about 0.7 m over the 2 s: above the draft rule's 0.6 m and below its 1.2 m, so unsure.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: unsure</span> <span class="ans ok">claude-opus-5-5#2: unsure</span> <span class="ans ok">claude-fable-5-1#1: unsure</span></div>
+      <p class="small">Source: outdoor/shadyside.central, row 6054 (t = 1210.8 s into the trace; shown rows 6049, 6054, 6059; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = unknown, speed 0.42 m/s, 11 samples, class pedestrian, range 5.8 m, world displacement 0.73 m, displacement in the sensor frame 3.63 m, rig speed 1.44 m/s, rig yaw change -2 deg, neighbours within 2.5 m: 1, box yaw span 173 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m27">
+  <header><span class="cid">m27</span><span class="cat">trap_shuffle</span><span class="prop unsure">proposed: unsure</span></header>
+  <img class="cam" src="m27_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m27" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m27_bev.png" alt="ego-compensated BEV track of m27" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian next to a parked van who shifts about 1.1 m while the rig rides at 6 m/s; the box is lost at +1 s. Between 0.6 and 1.2 m: unsure.</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: unsure</span> <span class="ans ok">claude-opus-5-5#2: unsure</span> <span class="ans ok">claude-fable-5-1#1: unsure</span></div>
+      <p class="small">Source: bike/ptbreeze.back, row 70 (t = 14.0 s into the trace; shown rows 65, 70, 75; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 0.67 m/s, 9 samples, class pedestrian, range 8.9 m, world displacement 1.08 m, displacement in the sensor frame 10.45 m, rig speed 6.02 m/s, rig yaw change +2 deg, neighbours within 2.5 m: 0, box yaw span 58 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="m29">
+  <header><span class="cid">m29</span><span class="cat">trap_inplace</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="m29_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m29" loading="lazy">
+  <div class="row">
+    <img class="bev" src="m29_bev.png" alt="ego-compensated BEV track of m29" loading="lazy">
+    <div class="meta">
+      <p class="why">Stands in a small group behind the pole; the box yaw swings by more than 70 degrees, the position does not change. (Same caveat as trap_inplace_2.)</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: stopped</span> <span class="ans ok">claude-opus-5-5#2: stopped</span> <span class="ans ok">claude-fable-5-1#1: stopped</span></div>
+      <p class="small">Source: bike/ptbreeze.out, row 666 (t = 133.2 s into the trace; shown rows 661, 666, 671; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.09 m/s, 11 samples, class pedestrian, range 9.3 m, world displacement 0.36 m, displacement in the sensor frame 0.78 m, rig speed 0.08 m/s, rig yaw change +2 deg, neighbours within 2.5 m: 2, box yaw span 177 deg.</p>
+    </div>
+  </div>
+</article></div>
+</main></body></html>

@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.8, "reason": "In the ego-compensated map the track moves steadily forward-left by about 2.8 m over the 2 s, and the crops show a pedestrian walking across the intersection."}

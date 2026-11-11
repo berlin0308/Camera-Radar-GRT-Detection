@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 4.0, "reason": "The person is riding an e-scooter away across the crosswalk; on the ego-compensated map the track runs steadily about 4 m up and to the right, well over the 1.2 m threshold."}

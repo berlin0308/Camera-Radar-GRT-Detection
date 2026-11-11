@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.65, "reason": "The person looks like they are standing at the curb with a companion, but the map track spreads about 0.65 m, just over the 0.6 m stopped limit, and the t-1 s frame has no box, so the reading is borderline."}

@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The boxed pedestrian is waiting at the crosswalk corner with others, and the map track stays clustered in one spot across the 2 s, relative to the static curb and pole."}

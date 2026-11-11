@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.0, "reason": "On the map the footprint moves about 2 m toward the camera over the 2 s, and in the crops the person is walking along the sidewalk toward the camera past the static signs and building."}

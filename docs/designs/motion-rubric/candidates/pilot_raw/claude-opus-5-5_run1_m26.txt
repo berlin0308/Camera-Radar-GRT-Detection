@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "In the ego-compensated map the car's three footprints nearly coincide and its track dots sit in one tight cluster, so it stayed at the curb while it only grows larger in the image because the camera walks toward it."}

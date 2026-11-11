@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The boxed figure stands with the group waiting at the crosswalk corner, and the BEV track dots sit on essentially one spot across the 2 s, well under 0.6 m of displacement."}

@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 1.7, "reason": "On the ego-compensated map the track's dots are evenly spaced and run about 1.6–2 m toward the camera over the 2 s, which fits the person walking along the path with a helmet in hand."}

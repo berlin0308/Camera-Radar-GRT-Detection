@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "In the ego-compensated map the track dots and the three footprints overlap within well under a metre beside the building wall, and the crops show the man standing still with a hand on his hip while the camera walks up to him."}

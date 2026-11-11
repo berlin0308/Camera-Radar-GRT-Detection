@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": null, "reason": "There is no box at t-1 s, and the detections at t and t+1 s look like a reflection or figure in the shop window that jumps about 1 m on the map, so the real motion cannot be judged."}

@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.9, "reason": "On the map the track moves steadily forward about 3 m over the 2 s, and in the crops the person walks along the sidewalk past the brick building, so the motion is real and not caused by the camera."}

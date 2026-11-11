@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "On the map the footprints at t-1 s, t and t+1 s overlap tightly near the building while the camera walks toward the person, and the crops show the man standing in place in a line by the storefront."}

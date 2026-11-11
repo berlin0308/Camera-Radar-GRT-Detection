@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 1.3, "reason": "The pedestrian carrying bags is mid-stride walking along the road edge, and the ego-compensated track shows roughly 1.2-1.4 m of displacement across the grid over the window."}

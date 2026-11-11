@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.7, "reason": "The map track shows the pedestrian shifting only about 0.6-0.7 m over the 2 s, while the image growth is mostly explained by the camera advancing ~2 m, so the displacement sits in the ambiguous range."}

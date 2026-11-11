@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 1.0, "reason": "The map track shows about 0.5–0.6 m of motion per second between t-1 s and t, putting the 2 s displacement near 1 m, between the two thresholds, and the t+1 s frame has no box to confirm it."}

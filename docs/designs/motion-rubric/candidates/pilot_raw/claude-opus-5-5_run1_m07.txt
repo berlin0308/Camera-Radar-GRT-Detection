@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": null, "reason": "The box is only present at t-1 s and t, its shape is inconsistent (large and elongated, then tiny), and the map shows about 0.6–0.7 m of movement over just 1 s, so the full 2 s displacement cannot be judged reliably."}

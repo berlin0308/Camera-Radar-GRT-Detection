@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.4, "reason": "The person in the green hoodie stands at the curb in the same spot relative to the sidewalk and bus in both frames, and the map track stays within about 0.4 m."}

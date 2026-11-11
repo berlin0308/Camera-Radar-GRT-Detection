@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.6, "reason": "The box at t sits on a small ambiguous object near the shop window while at t+1 it covers a walking pedestrian, so the track may have jumped and only two frames are available; the map shows roughly 0.5 m between t and t+1 footprints, which is inconclusive."}

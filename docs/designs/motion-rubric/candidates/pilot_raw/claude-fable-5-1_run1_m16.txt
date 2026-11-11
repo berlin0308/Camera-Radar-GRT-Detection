@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 4.5, "reason": "The cyclist's track on the ego-compensated map advances roughly 4–5 m forward over the 2 s, consistent with riding alongside the camera."}

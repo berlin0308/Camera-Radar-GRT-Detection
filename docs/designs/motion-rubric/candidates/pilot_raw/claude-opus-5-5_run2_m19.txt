@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The person stands still at the curb waiting to cross, staying in the same spot next to the pole and the tactile paving across all three frames, and the map track is clustered within about 0.1 m."}

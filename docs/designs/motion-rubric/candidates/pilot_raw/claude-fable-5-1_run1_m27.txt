@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.4, "reason": "The person near the minivan appears to barely move between frames (yellow track spans only ~0.4 m), but the box is missing at t+1 s and there are two people close together near the van, so the box may have jumped between them."}

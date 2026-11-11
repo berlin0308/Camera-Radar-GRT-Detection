@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "The person stays beside the bus-stop pole at the curb in all three frames, and the map footprints overlap within about 0.3 m while only the camera moves forward."}

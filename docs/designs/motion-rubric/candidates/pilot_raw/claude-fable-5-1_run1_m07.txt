@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.6, "reason": "The box is on a pedestrian partly occluded by a pole in a small group, the box jumps between frames and is missing at t+1, and the map shows only ~0.5 m of displacement, so the track is unreliable."}

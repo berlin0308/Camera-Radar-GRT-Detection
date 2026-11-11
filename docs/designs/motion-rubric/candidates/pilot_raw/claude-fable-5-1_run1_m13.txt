@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.2, "reason": "The map shows the pedestrian's track advancing about 2 m forward over the 2 s relative to the static LiDAR scene, consistent with the person walking away across the crosswalk area."}

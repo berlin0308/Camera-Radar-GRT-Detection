@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The box stays on the same spot beside the pole in all three frames, where a pedestrian appears to be waiting at the crossing, and the top-down track shows the footprints at t-1 s, t and t+1 s essentially overlapping, well under 0.6 m."}

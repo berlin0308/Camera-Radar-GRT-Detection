@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "On the map the footprints at t-1 s, t and t+1 s overlap within about 0.2 m, which matches the person standing still at the curb waiting to cross."}

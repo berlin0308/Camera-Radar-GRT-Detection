@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.9, "reason": "The ego-compensated track advances steadily forward about 3 m over the 2 s, and in the crops the person walks past the static building and parked cars ahead of the camera."}

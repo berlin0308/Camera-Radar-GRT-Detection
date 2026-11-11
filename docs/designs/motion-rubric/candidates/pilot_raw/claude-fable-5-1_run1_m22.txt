@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "The map shows the person's footprints at all three times overlapping in nearly the same spot while the camera approaches, and in the crops he stays beside the same hydrant/tree area, so he is standing still."}

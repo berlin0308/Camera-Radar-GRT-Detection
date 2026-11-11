@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "The pedestrian stands at the same spot relative to the curb markings and background in all three frames, and the map track shows the footprints clustered within well under 0.6 m."}

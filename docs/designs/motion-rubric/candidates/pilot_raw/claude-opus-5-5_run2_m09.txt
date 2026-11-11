@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "In the ego-compensated map the track dots and the three footprints overlap at one spot, and the car only grows in the image because the camera walks toward it."}

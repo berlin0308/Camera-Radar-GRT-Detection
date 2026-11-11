@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "The white car's footprints at t-1, t and t+1 overlap almost completely on the ego-compensated map while the camera approaches it, so it is stationary (parked/stopped) against the static scene."}

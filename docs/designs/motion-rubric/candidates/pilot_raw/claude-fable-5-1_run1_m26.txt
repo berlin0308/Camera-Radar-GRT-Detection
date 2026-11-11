@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "The three footprints on the ego-compensated map overlap at the same spot while the camera walks ~2.5 m toward it, so the car is parked/stationary and only grows in the image due to ego motion."}

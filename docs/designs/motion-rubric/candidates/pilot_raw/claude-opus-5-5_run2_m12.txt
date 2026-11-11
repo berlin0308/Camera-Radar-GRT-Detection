@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 12.0, "reason": "The white sedan drives toward and past the camera along the road while the parked cars and buildings stay fixed, and the map track covers about 12 m over the 2 s."}

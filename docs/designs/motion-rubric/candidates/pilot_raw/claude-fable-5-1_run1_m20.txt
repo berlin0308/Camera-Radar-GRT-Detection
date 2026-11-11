@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.0, "reason": "The pedestrian walks away from the camera along the street; the ego-compensated track shows roughly 2 m of forward displacement over the 2 s against the static LiDAR scene."}

@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.7, "reason": "On the map the track shifts only about 0.7 m over the 2 s, which falls in the ambiguous range; the person looks like they are standing near the storefront doorway, but the box is far away and its orientation changes at t+1 s, so depth jitter can't be ruled out."}

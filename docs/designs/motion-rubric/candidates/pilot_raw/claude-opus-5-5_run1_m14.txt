@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "The person stays beside the bus stop pole in all three frames while the camera walks toward them, and the top-down footprints at t-1 s, t and t+1 s overlap within about 0.2 m."}

@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.3, "reason": "The boxed person in the blue jacket stands near the pole with the group waiting at the crossing, and the BEV track stays within a few tenths of a metre over the 2 s."}

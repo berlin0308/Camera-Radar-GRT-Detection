@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The box stays fixed at the pole across all three frames, apparently on a person waiting behind it at the crossing, and the map footprints at t-1 s, t and t+1 s overlap almost exactly with negligible displacement."}

@@ -1,0 +1,1 @@
+{"answer": "ignore", "displacement_m": null, "reason": "The yellow box sits on the side panel of the Mr. Rooter van, so it is a printed figure on a vehicle rather than a pedestrian, and the map shows only a single box at t with no track to measure displacement."}

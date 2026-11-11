@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.0, "reason": "The person walks toward the camera, with the map track moving about 2 m downward over the 2 s against the static LiDAR scene and the 1 m grid."}

@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 17, "reason": "The pickup truck drives across the intersection: it is at the left edge at t-1 s, centred at t and gone by t+1 s, and its map track covers about 17 m against the static scene over the 2 s."}

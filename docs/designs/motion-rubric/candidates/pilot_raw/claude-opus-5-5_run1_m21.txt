@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.6, "reason": "The ego-compensated track advances steadily forward about 2.6 m over the 2 s against the 1 m grid, and the crops show the person walking down the street."}

@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": null, "reason": "The person near the pole is partly hidden behind the people in front, the box shrinks to a fragment at t and is missing at t+1 s, and the map track covers only about 0.6 m with an inconsistent footprint, so the 2 s displacement can't be judged reliably."}

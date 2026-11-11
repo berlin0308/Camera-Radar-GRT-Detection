@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.2, "reason": "On the ego-compensated map the footprints advance steadily about 2 m toward the camera over the 2 s, and in the crops the pedestrian grows larger as they walk toward the camera across the static sidewalk."}

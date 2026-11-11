@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.1, "reason": "The person stands beside the pole at the crosswalk in all three frames and the map shows the footprints stacked at the same spot with negligible displacement."}

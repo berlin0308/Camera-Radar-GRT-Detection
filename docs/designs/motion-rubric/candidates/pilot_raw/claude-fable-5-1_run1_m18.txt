@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 2.5, "reason": "The pedestrian's footprint on the ego-compensated map travels about 2.5 m diagonally across the grid between t-1 s and t+1 s, consistent with walking across the road."}

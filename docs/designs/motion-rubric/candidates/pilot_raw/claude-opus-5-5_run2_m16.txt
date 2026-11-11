@@ -1,0 +1,1 @@
+{"answer": "moving", "displacement_m": 4.8, "reason": "In the ego-compensated map the cyclist's track runs steadily forward about 3 m from t-1 s to t and keeps going afterward, roughly 4–5 m over the 2 s, as it rides ahead along the road."}

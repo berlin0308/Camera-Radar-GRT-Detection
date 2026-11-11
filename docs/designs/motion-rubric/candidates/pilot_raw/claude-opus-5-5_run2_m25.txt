@@ -1,0 +1,1 @@
+{"answer": "unsure", "displacement_m": 0.7, "reason": "On the ego-compensated map the track shifts only about 0.7 m over the 2 s, between the stopped and moving thresholds; in the crops the person stays beside the other pedestrian at the storefront, which looks mostly stationary but is not conclusive."}

@@ -1,0 +1,1 @@
+{"answer": "stopped", "displacement_m": 0.2, "reason": "The man stands at the crosswalk edge next to the pole across all frames and the map shows his footprints clustered within ~0.2 m while the camera moves past him."}

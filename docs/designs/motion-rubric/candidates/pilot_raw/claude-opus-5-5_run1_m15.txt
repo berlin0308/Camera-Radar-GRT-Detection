@@ -1,0 +1,1 @@
+{"answer": "ignore", "displacement_m": null, "reason": "The boxed object is a person sitting inside a moving white car, so it falls under the in-vehicle rule."}

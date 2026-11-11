@@ -1,0 +1,1 @@
+{"answer": "ignore", "displacement_m": null, "reason": "The yellow box sits on the side window of the Mr. Rooter van, so the detection is a person or figure inside a vehicle, and it appears in only one frame."}
