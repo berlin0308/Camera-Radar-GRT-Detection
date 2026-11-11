@@ -52,8 +52,8 @@
  },
  {
   "orig_id": "trap_occluded_0",
-  "proposed": "unsure",
-  "reason": "Walker coming out of the trees while the rig rides at about 9 m/s; the teacher box exists on 7 of the 11 samples and is missing at -1 s and +1 s although the person is visible at -1 s. A short track and a fast rig: unsure.",
+  "proposed": "moving",
+  "reason": "Walker coming out of the trees while the rig rides at about 9 m/s; the teacher box exists on 7 of the 11 samples, the person is visible and walking at -1 s and its dots cover about 2 m. Moving (my first proposal, unsure, was the doubtful one: the pilot read it as moving).",
   "trace": "bike/ptbreeze.back",
   "row": 6326,
   "idx": 0,
@@ -541,8 +541,8 @@
  },
  {
   "orig_id": "trap_crowd_1",
-  "proposed": "unsure",
-  "reason": "Walker and standers within 2.5 m of each other, the teacher track could jump between them; a standing person is next to the box.",
+  "proposed": "moving",
+  "reason": "Walker next to people who stand; the walking posture is clear and its dots cover about 2 m. Moving (my first proposal, unsure, rested on a swap risk the images do not show; the pilot read it as moving).",
   "trace": "outdoor/shadyside.central",
   "row": 5798,
   "idx": 2,

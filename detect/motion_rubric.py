@@ -264,12 +264,16 @@ def shown_rows(c: dict) -> list:
     return [c["row"] - HALF, c["row"], c["row"] + HALF]
 
 
+def samples_of(T: dict, c: dict) -> dict:
+    """row -> the track's own box (sensor frame of that row). A candidate either carries `samples` (the motion pass) or `rows` / `box_idx` into T['boxes']."""
+    if "samples" in c:
+        return c["samples"]
+    return {r: T["boxes"][r][k] for r, k in zip(c["rows"], c["box_idx"])}
+
+
 def box_at(T: dict, c: dict, row: int):
     """The track's own teacher box at `row`, or None when the track does not reach it."""
-    for r, k in zip(c["rows"], c["box_idx"]):
-        if r == row:
-            return T["boxes"][r][k]
-    return None
+    return samples_of(T, c).get(row)
 
 
 def camera_window(cam, c: dict, bx: list, side_min: float = 360.0, cap: float = 1000.0) -> tuple:
@@ -346,20 +350,27 @@ def make_bev(T: dict, c: dict, path: Path) -> None:
     ax.set_facecolor("#16181d")
     # static context: GT cells of the three shown rows, union (static things stay sharp, movers smear)
     for r in shown_rows(c):
+        if r < 0 or r >= len(lts) or not pose.valid[r]:
+            continue
         ia, ir = np.nonzero(gt_frame(T["trace"], r))
         az = np.radians(-np.linspace(-90, 90, N_AZ)[ia])
         rr = (ir + 0.5) * RES
         fx, fy = sensor_to_F(rr * np.cos(az), rr * np.sin(az), r)
         ax.scatter(-fy, fx, s=2.0, c="#8d93a0", alpha=0.35, linewidths=0, marker="s")
     # box track in F
-    tw = np.array([sensor_to_F(T["boxes"][r][k]["x"], T["boxes"][r][k]["y"], r) for r, k in zip(c["rows"], c["box_idx"])])
-    ego = np.array([to_F(pose.x[r], pose.y[r]) for r in range(row - HALF, row + HALF + 1)])
-    cols = plt.cm.cool(np.linspace(0, 1, len(c["rows"])))
-    ax.plot(-ego[:, 1], ego[:, 0], "--", c="#6fd08c", lw=1.2)
-    ax.scatter(-ego[:, 1], ego[:, 0], s=10, c="#6fd08c", zorder=3)
-    ax.plot(-tw[:, 1], tw[:, 0], "-", c="#ffd54a", lw=1.0, alpha=0.7)
-    ax.scatter(-tw[:, 1], tw[:, 0], s=22, c=cols, zorder=4, edgecolors="none")
+    smp = {r: b for r, b in sorted(samples_of(T, c).items()) if pose.valid[r]}
+    tw = np.array([sensor_to_F(b["x"], b["y"], r) for r, b in smp.items()]).reshape(-1, 2)
+    ego = np.array([to_F(pose.x[r], pose.y[r]) for r in range(max(row - HALF, 0), min(row + HALF + 1, len(lts))) if pose.valid[r]]).reshape(-1, 2)
+    cols = plt.cm.cool(np.linspace(0, 1, max(len(smp), 1)))
+    if len(ego):
+        ax.plot(-ego[:, 1], ego[:, 0], "--", c="#6fd08c", lw=1.2)
+        ax.scatter(-ego[:, 1], ego[:, 0], s=10, c="#6fd08c", zorder=3)
+    if len(tw):
+        ax.plot(-tw[:, 1], tw[:, 0], "-", c="#ffd54a", lw=1.0, alpha=0.7)
+        ax.scatter(-tw[:, 1], tw[:, 0], s=22, c=cols, zorder=4, edgecolors="none")
     for r, name in zip(shown_rows(c), ("-1 s", "t", "+1 s")):
+        if r < 0 or r >= len(lts) or not pose.valid[r]:
+            continue
         pr = [(T["pose"].x[r], T["pose"].y[r])]
         ex, ey = to_F(*pr[0])
         ax.scatter([-float(ey)], [float(ex)], s=70, facecolors="none", edgecolors="#6fd08c", linewidths=1.6, zorder=5)
@@ -375,9 +386,9 @@ def make_bev(T: dict, c: dict, path: Path) -> None:
             ax.add_patch(Polygon(poly, closed=True, fill=False, ec="#ffd54a", lw=1.5, zorder=6))
             bx, by = sensor_to_F(b["x"], b["y"], r)
             ax.annotate(name, (-float(by), float(bx)), xytext=(6, 6), textcoords="offset points", color="#ffd54a", fontsize=8, fontweight="bold")
-    allx = np.concatenate([-tw[:, 1], -ego[:, 1]])
-    ally = np.concatenate([tw[:, 0], ego[:, 0]])
-    if max(np.ptp(allx), np.ptp(ally)) > 15.0:                              # the ego path is far: frame the box track alone
+    allx = np.concatenate([-tw[:, 1], -ego[:, 1]]) if len(ego) else -tw[:, 1]
+    ally = np.concatenate([tw[:, 0], ego[:, 0]]) if len(ego) else tw[:, 0]
+    if len(tw) and max(np.ptp(allx), np.ptp(ally)) > 15.0:                              # the ego path is far: frame the box track alone
         allx, ally = -tw[:, 1], tw[:, 0]
     cx, cy = (allx.min() + allx.max()) / 2, (ally.min() + ally.max()) / 2
     half = max(allx.max() - allx.min(), ally.max() - ally.min(), 7.0) / 2 + 2.0
@@ -397,41 +408,68 @@ def make_bev(T: dict, c: dict, path: Path) -> None:
     plt.close(fig)
 
 
-def render_set(cands: list, outdir: Path, prefix: str = "c") -> None:
-    """For every candidate: <id>_cam.jpg (three crops) and <id>_bev.png. Reads each trace's video once, in order."""
+def render_trace(trace: str, cs: list, outdir: Path, T: dict | None = None) -> list:
+    """Images of the candidates `cs` of one trace -> ids that were rendered. Reads the video once, in frame order, and crops each frame at once (no frame is kept)."""
     import cv2
 
     from bev.camera_geometry import Frames, nearest_camera
     from detect.camera_labels import LabelCamera
+    from detect.gt_views import box_polylines, crop_view, window
     from roverd.sensors import Semseg
-    outdoor = outdir
-    outdoor.mkdir(parents=True, exist_ok=True)
+    outdir.mkdir(parents=True, exist_ok=True)
     cam = LabelCamera()
+    T = T or load_trace(trace)
+    lts = T["lts"]
+    cam_ts = np.asarray(Semseg(str(Path(DATA) / "iq1m" / trace / "_camera")).metadata.timestamps)
+    wins, need, crops = {}, {}, {}
+    for c in cs:
+        rows = [r for r in shown_rows(c) if 0 <= r < len(lts)]
+        bx = [box_at(T, c, r) for r in shown_rows(c)]
+        w = camera_window(cam, c, bx)
+        if w is None:
+            continue
+        wins[c["id"]] = w
+        crops[c["id"]] = {}
+        for r in rows:
+            need.setdefault(int(nearest_camera(cam_ts, np.array([lts[r]]))[0]), []).append((c["id"], r))
+    by_id = {c["id"]: c for c in cs}
+    fr = Frames(Path(DATA) / "iq1m" / trace / "_camera/video.avi")
+    done = []
+    for fi in sorted(need):
+        img = fr.get(fi)
+        for cid, r in need[fi]:
+            c = by_id[cid]
+            ctr, side = wins[cid]
+            b = box_at(T, c, r)
+            v = crop_view(img, box_polylines(cam, b) if b is not None else [], window(img, ctr, side, side), CROP, 2)
+            if v.shape[0] != CROP:
+                v = cv2.resize(v, (CROP, CROP))
+            dt = lts[r] - lts[c["row"]]
+            label = f"t{dt:+.1f} s" if r != c["row"] else "t"
+            cv2.putText(v, label, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
+            cv2.putText(v, label, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 1, cv2.LINE_AA)
+            if b is None:
+                cv2.putText(v, "no teacher box", (8, CROP - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 255), 1, cv2.LINE_AA)
+            crops[cid][r] = v
+    for cid, got in crops.items():
+        c = by_id[cid]
+        tiles = [got.get(r, np.zeros((CROP, CROP, 3), np.uint8)) for r in shown_rows(c)]
+        cv2.imwrite(str(outdir / f"{cid}_cam.jpg"), np.concatenate(tiles, axis=1), [cv2.IMWRITE_JPEG_QUALITY, 86])
+        make_bev(T, c, outdir / f"{cid}_bev.png")
+        done.append(cid)
+    return done
+
+
+def render_set(cands: list, outdir: Path, prefix: str = "c") -> None:
+    """For every candidate: <id>_cam.jpg (three crops) and <id>_bev.png."""
     by = {}
     for c in cands:
         by.setdefault(c["trace"], []).append(c)
     for trace, cs in by.items():
-        T = load_trace(trace)
-        cam_ts = np.asarray(Semseg(str(Path(DATA) / "iq1m" / trace / "_camera")).metadata.timestamps)
-        need, wins = {}, {}
+        done = render_trace(trace, cs, outdir)
         for c in cs:
-            bx = [box_at(T, c, r) for r in shown_rows(c)]
-            wins[c["id"]] = camera_window(cam, c, bx)
-            for r in shown_rows(c):
-                need.setdefault(int(nearest_camera(cam_ts, np.array([T["lts"][r]]))[0]), []).append((c["id"], r))
-        fr = Frames(Path(DATA) / "iq1m" / trace / "_camera/video.avi")
-        got = {}
-        for fi in sorted(need):
-            img = fr.get(fi)
-            for cid, r in need[fi]:
-                got.setdefault(cid, {})[r] = img.copy()
-        for c in cs:
-            if wins[c["id"]] is None:
+            if c["id"] not in done:
                 print(c["id"], "does not project into the camera", flush=True)
-                continue
-            sheet = make_camera_sheet(T, c, got[c["id"]], cam, wins[c["id"]], T["lts"])
-            cv2.imwrite(str(outdir / f"{c['id']}_cam.jpg"), sheet, [cv2.IMWRITE_JPEG_QUALITY, 86])
-            make_bev(T, c, outdir / f"{c['id']}_bev.png")
         print(trace, len(cs), "rendered", flush=True)
 
 
@@ -478,7 +516,10 @@ def cmd_pool(a) -> None:
         feats += f
     OUT.mkdir(parents=True, exist_ok=True)
     json.dump({"strata_config_sha256": sha, "tracks": len(feats)}, open(OUT / "pool_meta.json", "w"))
-    sl = shortlist(feats, a.per_cat)
+    if a.exclude_chosen:                                  # a new draw must not reuse a scene of the cards (same trace, within 15 rows)
+        taken = [(c["trace"], c["row"]) for c in json.load(open(DOC / "chosen.json"))]
+        feats = [f for f in feats if all(f["trace"] != t or abs(f["row"] - r) > 15 for t, r in taken)]
+    sl = shortlist(feats, a.per_cat, seed=a.seed)
     json.dump(sl, open(OUT / "shortlist.json", "w"))
     for cid, v in sl.items():
         print(f"{cid:16s} eligible {v['eligible']:6d}  shortlisted {len(v['picked'])}")
@@ -490,9 +531,10 @@ GROUPS = [("clear moving", "Clear moving"), ("clear stopped", "Clear stopped"), 
 
 
 def cmd_render(a) -> None:
-    chosen = json.load(open(DOC / "chosen.json"))
+    CAND_ = DOC / ("gold" if a.set == "gold" else "candidates")
+    chosen = json.load(open(DOC / ("gold_chosen.json" if a.set == "gold" else "chosen.json")))
     if not a.html_only:
-        render_set(chosen, CAND)
+        render_set(chosen, CAND_)
     for c in chosen:
         c["time_s"] = None
     for tr in {c["trace"] for c in chosen}:
@@ -500,18 +542,18 @@ def cmd_render(a) -> None:
         for c in chosen:
             if c["trace"] == tr:
                 c["time_s"] = round(float(lts[c["row"]] - lts[0]), 1)
-    json.dump(chosen, open(CAND / "candidates.json", "w"), indent=1)
-    pilot = json.load(open(CAND / "pilot.json")) if (CAND / "pilot.json").exists() else None
-    (CAND / "index.html").write_text(html_page(chosen, pilot))
-    print(len(chosen), "candidates ->", CAND)
+    json.dump(chosen, open(CAND_ / "candidates.json", "w"), indent=1)
+    pilot = json.load(open(CAND_ / "pilot.json")) if (CAND_ / "pilot.json").exists() else None
+    (CAND_ / "index.html").write_text(html_page(chosen, pilot, gold=a.set == "gold"))
+    print(len(chosen), "candidates ->", CAND_)
 
 
 def esc(x) -> str:
     return str(x).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def html_page(chosen: list, pilot: dict | None) -> str:
-    cards = {g: [] for g, _ in GROUPS}
+def html_page(chosen: list, pilot: dict | None, gold: bool = False) -> str:
+    cards = {g: [] for g, _ in GROUPS} if not gold else {"gold": []}
     cat_desc = {c[0]: c for c in CATEGORIES}
     for c in chosen:
         cat = cat_desc[c["category"]]
@@ -525,9 +567,9 @@ def html_page(chosen: list, pilot: dict | None) -> str:
                     rows.append(f'<span class="ans {ok}">{esc(model)}#{k + 1}: {esc(got)}</span>')
             pil = '<div class="pilot">' + " ".join(rows) + "</div>"
         spd = "none" if c["speed"] is None else f"{c['speed']:.2f} m/s"
-        cards[cat[1]].append(f"""
+        cards["gold" if gold else cat[1]].append(f"""
 <article class="card" id="{c['id']}">
-  <header><span class="cid">{c['id']}</span><span class="cat">{esc(cat[0])}</span><span class="prop {c['proposed']}">proposed: {c['proposed']}</span></header>
+  <header><span class="cid">{c['id']}</span><span class="cat">{esc(c['orig_id'] if gold else cat[0])}</span><span class="prop {c['proposed']}">proposed: {c['proposed']}</span></header>
   <img class="cam" src="{c['id']}_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of {c['id']}" loading="lazy">
   <div class="row">
     <img class="bev" src="{c['id']}_bev.png" alt="ego-compensated BEV track of {c['id']}" loading="lazy">
@@ -543,13 +585,13 @@ def html_page(chosen: list, pilot: dict | None) -> str:
     for c in chosen:
         counts.setdefault(c["category"], []).append(c["proposed"])
     toc = "".join(f"<tr><td>{esc(cat_desc[k][0])}</td><td>{esc(cat_desc[k][3])}</td><td>{len(v)}</td><td>{esc(cat_desc[k][2])}</td></tr>" for k, v in counts.items())
-    body = "".join(f'<h2>{esc(label)}</h2><div class="grid">{"".join(cards[g])}</div>' for g, label in GROUPS)
+    body = "".join(f'<h2>{esc(label)}</h2><div class="grid">{"".join(cards[g])}</div>' for g, label in (GROUPS if not gold else [("gold", "Gold-gate items: proposed answers for Po-Lin to confirm")]))
     note = ""
     if pilot:
         note = "<p>Claude pilot per card: green = same as the proposed answer, red = different. Draft rubric prompt, camera crops and BEV track only (no radar, no Doppler, no automatic speed). Totals in <code>pilot.json</code> and <code>README.md</code>.</p>"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Motion rubric candidates</title>
+<title>{"Motion rubric gold items" if gold else "Motion rubric candidates"}</title>
 <style>
 :root{{--bg:#f6f5f2;--fg:#1d1f24;--mut:#5d636e;--card:#fff;--line:#d8d6cf;--moving:#1f7a46;--stopped:#8a5a00;--unsure:#555;--ignore:#6b3fa0;--ok:#1f7a46;--no:#b3261e}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#14161a;--fg:#e8e9ec;--mut:#9aa0ab;--card:#1d2026;--line:#323741;--moving:#5ccb8a;--stopped:#e0b04a;--unsure:#b5b9c2;--ignore:#c39bf0;--ok:#5ccb8a;--no:#ff8a80}}}}
@@ -565,7 +607,8 @@ p{{max-width:75ch}}table{{border-collapse:collapse;font-size:13px;margin:8px 0}}
 .pilot{{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}}.ans{{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px}}.ans.ok{{color:var(--ok);border-color:var(--ok)}}.ans.no{{color:var(--no);border-color:var(--no)}}
 code{{font-size:12.5px}}
 </style></head><body><main>
-<h1>Motion rubric: candidate examples</h1>
+<h1>{"Motion rubric: gold-gate items to confirm" if gold else "Motion rubric: candidate examples"}</h1>
+{"<p>Ten items with a certain answer for Yihao's gold gate (pass bar 9 of 10), none of them one of the 29 cards and none in any det-v1 set. Please confirm or change each proposed answer; nothing goes to Yihao before that. The rubric: <code>rubric.md</code>.</p>" if gold else ""}
 <p>{len(chosen)} candidates for the moving / stopped / unsure rubric (Protocol det-v1 motion pass, v5). Each card: camera crops at t-1 s, t and t+1 s (one fixed window, the track's own teacher box in yellow) and the ego-compensated BEV track (forward up, 1 m grid, dots every 0.2 s, rig path in green, LiDAR cells of the three frames in gray as static context). The proposed answer is mine (Claude Code), with a one-line reason; Po-Lin picks.</p>
 <table><tr><th>category</th><th>what it tests</th><th>cards</th><th>proposed</th></tr>{toc}</table>
 {note}
@@ -668,6 +711,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("cmd", choices=["pool", "sheet", "render", "pilot"])
     ap.add_argument("--per-cat", type=int, default=8)
+    ap.add_argument("--seed", type=int, default=11, help="pool: shortlist seed")
+    ap.add_argument("--exclude-chosen", action="store_true", help="pool: drop tracks within 15 rows of a chosen card")
+    ap.add_argument("--set", choices=["cards", "gold"], default="cards", help="render: which set")
     ap.add_argument("--only", nargs="*", default=None, help="sheet: categories to render")
     ap.add_argument("--tag", default="sheets", help="sheet: folder under the results folder")
     ap.add_argument("--html-only", action="store_true", help="render: rebuild index.html and candidates.json without re-rendering the images")

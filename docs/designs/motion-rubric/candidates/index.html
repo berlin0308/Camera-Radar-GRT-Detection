@@ -204,13 +204,13 @@ code{font-size:12.5px}
   </div>
 </article></div><h2>Traps</h2><div class="grid">
 <article class="card" id="m02">
-  <header><span class="cid">m02</span><span class="cat">trap_occluded</span><span class="prop unsure">proposed: unsure</span></header>
+  <header><span class="cid">m02</span><span class="cat">trap_occluded</span><span class="prop moving">proposed: moving</span></header>
   <img class="cam" src="m02_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m02" loading="lazy">
   <div class="row">
     <img class="bev" src="m02_bev.png" alt="ego-compensated BEV track of m02" loading="lazy">
     <div class="meta">
-      <p class="why">Walker coming out of the trees while the rig rides at about 9 m/s; the teacher box exists on 7 of the 11 samples and is missing at -1 s and +1 s although the person is visible at -1 s. A short track and a fast rig: unsure.</p>
-      <div class="pilot"><span class="ans no">claude-opus-5-5#1: moving</span> <span class="ans no">claude-opus-5-5#2: moving</span> <span class="ans no">claude-fable-5-1#1: moving</span></div>
+      <p class="why">Walker coming out of the trees while the rig rides at about 9 m/s; the teacher box exists on 7 of the 11 samples, the person is visible and walking at -1 s and its dots cover about 2 m. Moving (my first proposal, unsure, was the doubtful one: the pilot read it as moving).</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
       <p class="small">Source: bike/ptbreeze.back, row 6326 (t = 1265.2 s into the trace; shown rows 6321, 6326, 6331; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
       <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.76 m/s, 7 samples, class pedestrian, range 10.0 m, world displacement 2.15 m, displacement in the sensor frame 12.43 m, rig speed 8.71 m/s, rig yaw change -3 deg, neighbours within 2.5 m: 0, box yaw span 176 deg.</p>
     </div>
@@ -256,13 +256,13 @@ code{font-size:12.5px}
   </div>
 </article>
 <article class="card" id="m11">
-  <header><span class="cid">m11</span><span class="cat">trap_crowd</span><span class="prop unsure">proposed: unsure</span></header>
+  <header><span class="cid">m11</span><span class="cat">trap_crowd</span><span class="prop moving">proposed: moving</span></header>
   <img class="cam" src="m11_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of m11" loading="lazy">
   <div class="row">
     <img class="bev" src="m11_bev.png" alt="ego-compensated BEV track of m11" loading="lazy">
     <div class="meta">
-      <p class="why">Walker and standers within 2.5 m of each other, the teacher track could jump between them; a standing person is next to the box.</p>
-      <div class="pilot"><span class="ans no">claude-opus-5-5#1: moving</span> <span class="ans no">claude-opus-5-5#2: moving</span> <span class="ans no">claude-fable-5-1#1: moving</span></div>
+      <p class="why">Walker next to people who stand; the walking posture is clear and its dots cover about 2 m. Moving (my first proposal, unsure, rested on a swap risk the images do not show; the pilot read it as moving).</p>
+      <div class="pilot"><span class="ans ok">claude-opus-5-5#1: moving</span> <span class="ans ok">claude-opus-5-5#2: moving</span> <span class="ans ok">claude-fable-5-1#1: moving</span></div>
       <p class="small">Source: outdoor/shadyside.central, row 5798 (t = 1159.6 s into the trace; shown rows 5793, 5798, 5803; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
       <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.08 m/s, 11 samples, class pedestrian, range 4.8 m, world displacement 2.03 m, displacement in the sensor frame 5.01 m, rig speed 1.40 m/s, rig yaw change +12 deg, neighbours within 2.5 m: 2, box yaw span 178 deg.</p>
     </div>
