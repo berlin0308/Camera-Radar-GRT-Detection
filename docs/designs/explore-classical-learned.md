@@ -69,6 +69,8 @@ Each cue is computed on the *same input variant the columns saw* in that row (`s
 
 **Preprocessing (fitted on the training data of each split only).** Winsorise each cue to its [0.5, 99.5] training percentiles, then z-score with the training mean and standard deviation. `nf_rise_db` and `cube_pmax_db` use a per-trace clean reference that is itself a radar statistic of that trace's clean frames (no labels); it is available at deployment as a start-up calibration.
 
+**Pre-score amendment (2026-11-11, after the cue caches were built, before any selector was fitted or scored).** The all-zero `radar_absent` input gives a peak echo power of about -112 dB relative to the clean level; with 1 of 23 rows at that value it would dominate the standardisation of r4 for every other row. Both r1 and r4 are therefore clipped below at -30 dB relative to the trace's clean level (a dead radar and a radar 30 dB down look the same to the selector). Nothing else changes.
+
 **Leakage check.** No cue reads `lidar_bev`, `occ.npy` of the LiDAR, a Chamfer or an F value, a row name, or a degradation level. A unit test asserts the cue builder's signature has none of these inputs.
 
 ### 3.4 Selectors (fixed here, before scoring)

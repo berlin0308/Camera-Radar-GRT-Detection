@@ -20,7 +20,7 @@ from iq1m_paths import DATA  # noqa: E402
 RADAR = ["nf_rise_db", "cube_ent", "cube_static", "cube_pmax_db", "speed", "n_det", "grt_mass", "grt_ent"]
 CAM = ["cam_bright", "cam_contrast", "cam_sharp"]
 CUES = RADAR + CAM
-NF_FLOOR_DB = -30.0                  # a floor of 0 (all-zero I/Q) is clipped to this many dB below the trace's clean level
+NF_FLOOR_DB = -30.0                  # a floor of 0 (all-zero I/Q) is clipped to this many dB below the trace's clean level; the same lower bound applies to cube_pmax_db
 ZERO_CUBE = np.array([-12.0, -12.0, 0.0, 0.0])     # bev/radar_cube_stats.stats of an all-zero cube: log10(1e-12), log10(1e-12), entropy 0, zero-Doppler share 0
 
 
@@ -36,7 +36,7 @@ def assemble(floor, cube, ref: dict, speed, n_det_log, grt, cam) -> np.ndarray:
     nf = np.where(floor > 0, 10 * np.log10(np.maximum(floor, 1e-30)) - ref["nf_db"], NF_FLOOR_DB)
     nf = np.maximum(nf, NF_FLOOR_DB)
     cube = np.asarray(cube, np.float64)
-    cols = [nf, cube[:, 2], cube[:, 3], 10 * cube[:, 1] - ref["pmax_db"], np.asarray(speed, np.float64), np.asarray(n_det_log, np.float64),
+    cols = [nf, cube[:, 2], cube[:, 3], np.maximum(10 * cube[:, 1] - ref["pmax_db"], NF_FLOOR_DB), np.asarray(speed, np.float64), np.asarray(n_det_log, np.float64),
             np.asarray(grt, np.float64)[:, 0], np.asarray(grt, np.float64)[:, 1], *np.asarray(cam, np.float64).T]
     return np.stack(cols, axis=1).astype(np.float32)
 
