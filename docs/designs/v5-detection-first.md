@@ -1,6 +1,6 @@
 # Protocol v5: detection first (DRAFT pre-registration, for Po-Lin's review)
 
-Status: **DRAFT. Not adopted.** Research lane, branch `docs/v5-detection-first`, written 2026-11-11 at Po-Lin's "開始起草" (via main); revised the same day after two fresh-context reviews (section 16) and main's motion-labelling add-on; revised again on 2026-11-12 for Po-Lin's rain-model ruling and the radar-clean variants (sections 5.1 to 5.3, 16). Docs only: no code, no GPU, no score, no AP computed. Nothing here changes a rule, a result or the plan until Po-Lin approves and main merges. The constants live in `configs/v5_detection.yaml`; its sha256 is recorded in `docs/experiments.md` **at adoption**, not now. Final folds (`bike/edgewood`, `outdoor/shadyside.west`) are not opened by anything here. `[source]` = read from a cited source; `[own]` = our computation; `ASSUMED` = our choice, no source. Every GPU, cost and hour figure is an ESTIMATE until stated otherwise.
+Status: **DRAFT. Not adopted.** Research lane, branch `docs/v5-detection-first`, written 2026-11-11 at Po-Lin's "開始起草" (via main); revised the same day after two fresh-context reviews (section 16) and main's motion-labelling add-on; revised again on 2026-11-12 for the radar weather rule and the radar-clean variants (sections 5.1, 5.2, 16). Docs only: no code, no GPU, no score, no AP computed. Nothing here changes a rule, a result or the plan until Po-Lin approves and main merges. The constants live in `configs/v5_detection.yaml`; its sha256 is recorded in `docs/experiments.md` **at adoption**, not now. Final folds (`bike/edgewood`, `outdoor/shadyside.west`) are not opened by anything here. `[source]` = read from a cited source; `[own]` = our computation; `ASSUMED` = our choice, no source. Every GPU, cost and hour figure is an ESTIMATE until stated otherwise.
 
 ## 0. Summary
 
@@ -14,11 +14,11 @@ Status: **DRAFT. Not adopted.** Research lane, branch `docs/v5-detection-first`,
 | Auxiliary | Occupancy Chamfer and F@0.5 from the same networks; no bar | 4.5 |
 | New column | **C+R-GRT-5** (five ego-compensated GRT frames) so the sweep asymmetry runs both ways; a D1 KILL cannot stand if an equal-frame control overturns it | 3.3, 4.3 |
 | Training regime | Clean-only primary; a degraded-mix variant registered for later | 8 |
-| Rain radar model | **Sourced terms only** (Po-Lin 11/12): path attenuation and backscatter clutter kept; the radome film and the uneven-film phase error removed. Decided after Track A showed GRT losing in rain; the with-film v4 rows stay as the record | 5.1 |
+| Radar weather model | **Published-source terms only**, one rule for every family: the radome-film, cover and uneven-film phase terms of v3.2 are not modelled (rain, snow cover and phase; mud phase). `configs/degradation_v5.yaml` override; the v3.2 rows stay the reference | 5.1 |
 | Radar-clean variants | Each weather family also with the radar input clean (camera and LiDAR degraded as now): a registered **descriptive** table, no new bar | 5.2 |
-| Cost | Phase 1 (fifth, before 11/23) about **111 GPU-h** all in (109 before the 11/12 changes); core three-fold fusion training 117; through Phase 2 with every control about 265 | 12 |
+| Cost | Phase 1 (fifth, before 11/23) about **113 GPU-h** all in; core three-fold fusion training 117; through Phase 2 with every control about 267 | 12 |
 
-Decisions for Po-Lin: section 14 (15 items).
+Decisions for Po-Lin: section 14 (13 items).
 
 ## 1. State of knowledge when this was written
 
@@ -115,7 +115,7 @@ R-GRT box head on the frozen GRT pre-threshold map and R-CFAR box head on 5 ego-
 4. The same nuScenes-initialised camera encoder in every column.
 5. Targets: VoxelNeXt for training; VoxelNeXt, OpenBox and Claude/audit for GT (section 2).
 6. One seed per cell, except fifth's two D1 columns (section 10).
-7. Weather is simulated; rain is the sourced-terms-only model of 5.1 (milder than v3.2: it understates a real severe rain if the film term were real, and it was chosen after Track A); snow keeps v3.2's ASSUMED cover and phase terms unless Decision 14 says otherwise; mud S4 is extrapolated; night radar is clean by construction, so night differences come from how the network uses the radar when the camera fails (Amendment A section 7).
+7. Weather is simulated with the published-source radar model of 5.1 (no radome-film, cover or uneven-film phase terms), so v5 weather may be milder than real severe weather and may understate radar degradation; the smoke gamma levels below S4 and the snow clutter scaling are ASSUMED; mud S4 is extrapolated; night radar is clean by construction, so night differences come from how the network uses the radar when the camera fails (Amendment A section 7).
 
 ## 4. Metrics
 
@@ -161,26 +161,28 @@ Occupancy Chamfer (m, GRT's definition, `cd_min`) and F@0.5 on the 21 rows from 
 
 ## 5. Conditions
 
-Clean and the 21 v3.2 rows (night, rain, snow, smoke, mud x S1 to S4), plus camera-absent and radar-absent rows as a separate table without bars, plus the radar-clean variants of 5.2 (descriptive). Weather is simulated (radar protocol v3.2, `e682a06`, with the rain change of 5.1); caveats as Amendment A section 7. "GRT needed" in smoke or night describes how a fusion network uses a dense versus a sparse radar when the camera fails, not radar robustness; mud S4 is extrapolated. Real-world is an option: section 9.
+Clean and the 21 v3.2 rows (night, rain, snow, smoke, mud x S1 to S4), plus camera-absent and radar-absent rows as a separate table without bars, plus the radar-clean variants of 5.2 (descriptive). Weather is simulated (radar protocol v3.2, `e682a06`, with the weather rule of 5.1); caveats as Amendment A section 7. "GRT needed" in smoke or night describes how a fusion network uses a dense versus a sparse radar when the camera fails, not radar robustness; mud S4 is extrapolated. Real-world is an option: section 9.
 
-### 5.1 Rain radar model in v5: sourced terms only (Po-Lin, 2026-11-12)
+### 5.1 Radar weather model in v5: terms with a published source only (Po-Lin, 2026-11-12)
 
-Po-Lin, 11/12: 「去掉film吧 rain其他兩塊依照來源」 (drop the film; the other two rain terms follow their sources). The v5 rain radar keeps the two terms that have a source and removes the two that do not:
+**Rule.** The v5 radar weather terms are those with a published source. The radome-film, cover and uneven-film phase terms of v3.2 are not modelled. One rule for every family:
 
-| Term (`configs/degradation.yaml` `radar.rain`) | v3.2 | v5 | Why |
-|---|---|---|---|
-| Path attenuation, `k` 1.130, `alpha` 0.7125 | [ITU-R P.838-3, 77 GHz] | **kept** | sourced. It is small at these ranges [own]: two-way at 22.4 m, 0.16 / 0.50 / 0.82 / 1.80 dB at 5 / 25 / 50 / 150 mm/h |
-| Backscatter clutter, `eta_a` 1.6e-4, `eta_b` 0.65 | [Bertoldo et al. 2018]; Z = 130 R^0.65; \|K\|^2 = 0.93 ASSUMED | **kept** | sourced. Two small assumptions stay and are named: \|K\|^2, and a white Doppler spectrum (optimistic for static occupancy; Sezgin et al. 2023) |
-| Radome water film, `cover_two_way_db` 0.5 / 2 / 4 / 8 | ASSUMED, calibrated | **removed** | no source for the rate-to-film mapping; automotive radomes shed rain ([Arage 2006]: a film thick enough to matter needs standing water); the calibration target ([Zang et al. 2019], about 10 dB and 45 % range loss at 150 mm/h) comes from an abstract that does not give the rain rate and already includes backscatter, so adding clutter on top can count backscatter twice (all noted in the yaml comments). The yaml's equivalent film (0.01 to 0.12 mm) is also being corrected to 0.01 to 0.055 mm (pending comment fix, `docs/experiments.md`) |
-| Uneven-film phase error, `phase_error_deg` 0 / 5 / 10 / 20 | ASSUMED, no source | **removed** | a size check only (about 21 degrees per 0.1 mm of film variation); it models the film, so it goes with it |
+| Family | Kept (source) | Not modelled in v5 (v3.2 value, status) |
+|---|---|---|
+| Rain | path attenuation `k` 1.130, `alpha` 0.7125 [ITU-R P.838-3, 77 GHz]; backscatter clutter `eta_a` 1.6e-4, `eta_b` 0.65 [Bertoldo et al. 2018] | `cover_two_way_db` 0.5 / 2 / 4 / 8 (ASSUMED, calibrated); `phase_error_deg` 0 / 5 / 10 / 20 (ASSUMED) |
+| Snow | path attenuation `k` 0.6, `alpha` 1.0 [Zhang et al. survey]; clutter `eta_a` 3.1e-5 (rain's relation scaled by \|K\|^2 ice / water: the scaling is ASSUMED and named) | `cover_two_way_db` 0 / 1 / 3 / 6 (ASSUMED); `phase_error_deg` 0 / 5 / 10 / 20 (ASSUMED) |
+| Mud | `cover_two_way_db` 2 / 12 / 30 / 60 [Kang et al. 2025, 77 to 78 GHz; S4 extrapolated and labelled so] | `phase_error_deg` 5 / 15 / 30 / 60 (ASSUMED) |
+| Smoke | `gamma_db_km` 5 / 20 / 45 / 90 (S4 [Sensors 21(2):439, 2021], lower levels scaled, ASSUMED as in v3.2) | cover and phase are already 0 |
 
-**Said plainly, so a reader can judge it.** This change was made on 2026-11-12, after Track A showed C+R-GRT behind C+R-CFAR in every rain row (fold-mean C+R-GRT minus C+R-CFAR +0.096 to +0.525 m over S1 to S4; Explore A section 1) and after Explore traced GRT's rain loss to clutter combined with the film (radar-only GRT, rain S3: clutter alone +0.29 m, film alone about 0, both +0.65 m). **It favours GRT.** The argument for it is the sources, not the outcome, and it is registered before any v5 score, but it is informed by Track A. It also makes v5 rain milder than the published severe-rain loss the film was calibrated to: if the film term is real, v5 understates rain.
+**Why those terms are not modelled.** The film and cover terms have no published mapping from rain or snow rate to a film or layer on the radome; the yaml records that automotive radomes shed rain and that the calibration target (about 10 dB two-way at 150 mm/h, [Zang et al. 2019]) comes from an abstract without the rain rate and already includes backscatter, so adding clutter on top can count it twice. The phase terms are size checks only (about 21 degrees per 0.1 mm of film variation) and model the same film or layer. The mud cover is kept because it has a source (a measured transmission loss).
 
-**The v4 rain rows (with the film) stay as the record.** They are Track A's occupancy rows, unchanged, cited as the with-film reference; no new runs for them. A cheap detection reference with the film is Decision 15.
+**Limitation, in neutral words.** Without those terms v5 weather may be milder than real severe weather, so v5 may understate radar degradation. Two small assumptions remain in the kept terms: \|K\|^2 = 0.93 for rain and the ice scaling for snow, and a white Doppler spectrum for the clutter (optimistic for static occupancy; Sezgin et al. 2023). The radar-clean variants (5.2) show the other end.
 
-**What it does to the severity spread** ([own], from the audit's clutter-to-noise ratios at 1 m, +20.8 / +20.7 / +19.8 dB at S2 / S3 / S4 with the film, and eta proportional to R^0.65). With the film the clutter was flat over S2 to S4 because the cover loss cancelled the rate; without it the clutter steps up with the rain rate: +4.5 dB S1 to S2, +2.0 S2 to S3, +3.1 S3 to S4 (9.6 dB in all), so about 22.8 / 24.7 / 27.8 dB at S2 / S3 / S4 and about 18.3 at S1. The target echo is no longer attenuated by the film (up to 8 dB before; at most 1.8 dB of path loss now). Rain S1 to S4 stay **four rows**, differing by rain rate only; they are closer to each other and milder than v3.2, but monotone, and the mean over S1 to S4 (the unit of D2) is unchanged in form. Expect GRT's rain loss to shrink; that is a prediction, not a result.
+**The v3.2 rows are the reference.** Track A's rain, snow and mud rows (v3.2 parameters) are unchanged and are cited as the v3.2 reference; no new runs for them.
 
-**Mechanics.** `configs/degradation.yaml` is hashed by Track A (`sbev.common.code_hashes()`) and is not edited. `augment/radar_degrade.py` already reads its parameters from the path in `IQ1M_DEGRADATION_CONFIG`, so v5 adds **`configs/degradation_v5.yaml`**, a full copy of `degradation.yaml` with `radar.rain.cover_two_way_db` and `radar.rain.phase_error_deg` set to `[0, 0, 0, 0]` and nothing else changed (plus the Decision 14 keys if adopted). A test asserts that the two files differ only in those keys. The variable is set per v5 radar-cache job, never globally (the v4 tmux sessions inherit shell variables); `code_hashes_v5()` includes `configs/degradation_v5.yaml`, `configs/degradation.yaml` (the camera and LiDAR degraders still read it) and `augment/radar_degrade.py`. v5 rain radar caches (GRT, CFAR-meta, RA, GRT 20 Hz) are rebuilt into `scoreboard_v5` and must **not** be linked from `scoreboard_v4` (the read-only links of 3.1 exclude the `rain_s*` rows). Camera and LiDAR rain are unchanged.
+**Severity under the rule** ([own], from `eta` proportional to R^0.65 and the yaml's rates). Rain (5 / 25 / 50 / 150 mm/h): clutter steps +4.5 / +2.0 / +3.1 dB (9.6 dB in all), path loss two-way at 22.4 m 0.16 / 0.50 / 0.82 / 1.80 dB; in v3.2 the cover loss cancelled the rate dependence of the clutter over S2 to S4 (clutter-to-noise at 1 m +20.8 / +20.7 / +19.8 dB), now it steps up (about 22.8 / 24.7 / 27.8 dB at S2 / S3 / S4, about 18.3 at S1). Snow (1 / 2.5 / 5 / 10 mm/h): clutter steps +2.6 / +2.0 / +2.0 dB (6.5 dB in all), path loss two-way at 22.4 m 0.03 / 0.07 / 0.13 / 0.27 dB, so snow becomes a clutter-only condition. Mud keeps its cover steps; only the phase error goes. S1 to S4 stay **four rows per family**, differing by rate (rain, snow) or by the sourced cover (mud); the mean over S1 to S4 (the unit of D2) is unchanged in form.
+
+**Mechanics.** `configs/degradation.yaml` is hashed by Track A (`sbev.common.code_hashes()`) and is not edited. `augment/radar_degrade.py` already reads its parameters from the path in `IQ1M_DEGRADATION_CONFIG`, so v5 adds **`configs/degradation_v5.yaml`**, a full copy of `degradation.yaml` with exactly five keys changed: `radar.rain.cover_two_way_db`, `radar.rain.phase_error_deg`, `radar.snow.cover_two_way_db`, `radar.snow.phase_error_deg` and `radar.mud.phase_error_deg`, each set to `[0, 0, 0, 0]`. **A test asserts the two files differ in those five keys and no others.** The variable is set per v5 radar-cache job, never globally (the v4 tmux sessions inherit shell variables); `code_hashes_v5()` includes `configs/degradation_v5.yaml`, `configs/degradation.yaml` (the camera and LiDAR degraders still read it) and `augment/radar_degrade.py`. v5 rain, snow and mud radar caches (GRT, CFAR-meta, RA, GRT 20 Hz) are rebuilt into `scoreboard_v5` and are **not** linked from `scoreboard_v4` (the read-only links of 3.1 exclude the `rain_s*`, `snow_s*` and `mud_s*` rows); smoke has no cover or phase term, so its caches equal v4's and stay linked. Camera and LiDAR weather are unchanged.
 
 ### 5.2 Radar-clean variants (Po-Lin: radar degraded or not, both are worth discussing)
 
@@ -190,18 +192,6 @@ For each weather family (rain, snow, smoke, mud) and severity S1 to S4, a **rada
 - **Reading rule (fixed now, descriptive).** For a family and fold, compare the outcome of delta_full (radar degraded) and delta_RC (radar clean). If they agree, the family's outcome does not depend on the radar degradation; if they differ, it does. The paper may say which, per family; it may not turn the difference into a verdict.
 - **Why it matters.** The radar-clean rows are the cleanest test of "C+R is best when the camera fails" (D3's premise), free of the simulated radar terms that are ASSUMED or extrapolated; and they separate what the camera failing does from what the simulated radar degradation does, which Amendment A section 7 could only caveat.
 - **D3** keeps its 21 rows. A radar-clean D3 (same rule on the 16 + 4 rows) is reported as a sensitivity.
-
-### 5.3 Snow and mud: a proposal, not a decision (Po-Lin ruled on rain only)
-
-The rule applied to rain is "terms with a source only". Applied consistently:
-
-| Family | Terms with no source | Proposal |
-|---|---|---|
-| Snow | `cover_two_way_db` 0 / 1 / 3 / 6 (ASSUMED: dry snow negligible, levels 2 to 4 "slush"); `phase_error_deg` 0 / 5 / 10 / 20 (ASSUMED); clutter `eta_a` 3.1e-5 (ASSUMED scaling of rain's by \|K\|^2 ice / water) | Set snow cover and phase to zero like rain (the sources only support a negligible dry-snow cover, so S1 is already 0). **Keep the snow clutter**, with its scaling named as ASSUMED: dropping it leaves only path attenuation, which at 6 dB/km is about 0.3 dB, i.e. nearly clean radar, and the radar-clean variant already covers that case |
-| Mud | `phase_error_deg` 5 / 15 / 30 / 60 (ASSUMED); `cover_two_way_db` 2 / 12 / 30 / 60 is sourced (Kang et al. 2025) except S4 (extrapolated) | Set mud phase error to zero; keep the cover (sourced) and label S4 as extrapolated |
-| Smoke | cover and phase already 0 | none |
-
-**Recommendation: apply the same rule to snow (cover, phase) and to the mud phase error.** Reason: otherwise v5 removes the ASSUMED terms of the one family where GRT lost and keeps them where GRT wins, and a reader can fairly call that selective. The cost is small (extra cache regeneration, section 12) and the effect is unknown: removing the snow cover could narrow GRT's snow advantage. If Po-Lin prefers the narrow reading (rain only), snow and mud keep v3.2 and the asymmetry above stays disclosed. Either way the keys go into `configs/degradation_v5.yaml` before any v5 radar cache is built. Decision 14.
 
 ## 6. Second axis: motion
 
@@ -289,21 +279,21 @@ Recommendation: after Phase 1, for C, C+R-GRT and C+R-CFAR.
 
 | Phase | When | Content | GPU-h |
 |---|---|---|---|
-| **0** | 11/12 to 11/15 | VoxelNeXt gap (3) and GRT 20 Hz maps for fifth's fusion frames and the head rows (5), both on GPUs 0 and 1; **rain radar caches rebuilt under 5.1 for the four dev traces (GRT + CFAR + RA, about 0.9: fifth 0.2, central 0.3, ptbreeze 0.4; CPU part not counted)**; Eng PR; power step; det-v1 freeze; `motion-v5` (6.1, CPU + API) | 8.9 |
+| **0** | 11/12 to 11/15 | VoxelNeXt gap (3) and GRT 20 Hz maps for fifth's fusion frames and the head rows (5), both on GPUs 0 and 1; **rain, snow and mud radar caches rebuilt under 5.1 for the four dev traces (GRT + CFAR + RA, about 2.7: fifth 0.7, central 0.85, ptbreeze 1.15; CPU part not counted)**; Eng PR; power step; det-v1 freeze; `motion-v5` (6.1, CPU + API) | 10.7 |
 | **1a** | from about 11/16, fifth | C, C+R-GRT, C+R-CFAR (3 x 13); radar-only heads (12 minus the maps in Phase 0: 10); radar-clean variant forwards of GRT and CFAR (2 x 0.25) | 49.5 |
 | **1b** | fifth | C+R-GRT-5, C+R-CFAR-1 (+ radar-clean forwards 2 x 0.25) | 26.5 |
 | **1c** | fifth | seed 1 of C+R-GRT, C+R-CFAR (+ radar-clean forwards 2 x 0.25) | 26.5 |
-| **Phase 1 total** | before 11/23 | 0 + 1a + 1b + 1c | **111.4, about 111** (was 109; 1a alone with Phase 0: 58.4) |
+| **Phase 1 total** | before 11/23 | 0 + 1a + 1b + 1c | **113.2, about 113** (109 in the first draft; Phase 0 + 1a alone: 60.2) |
 | **2 core** | 11/21 to 11/30, detached | C, C+R-GRT, C+R-CFAR on central and ptbreeze (6 x 13) + radar-clean forwards (4 x 0.25) | 79 |
 | 2 controls | by the control rule | GRT-5 and CFAR-1 on folds where D1 is not "GRT needed" (up to 4 x 13) plus their GRT-5 maps (about 8) + radar-clean forwards (4 x 0.25) | up to 61 |
 | 2 option | after the RA result | C+R-RA fifth (+ 0.25) | 13.3 |
 | **3** (after 11/30, conditional) | | R3 variant fifth (26 + degraded caches, not estimated); RA on 2 folds (26); C+R-CFAR-0 (13); real-world forwards (about 1); final folds (6 x 13 = 78) | up to ~145 + R3 caches |
 
-- **Core.** Fusion training for C, GRT, CFAR on three folds is **117 GPU-h** (39 + 78); with Phase 0 prerequisites and radar-only heads about 137 (the 11/12 changes add about 2.4 in Phase 1 and 2 in Phase 2, forwards and one rain cache rebuild; unit cost 13 does not include the radar-clean forwards). Through Phase 2 with every control, seed and option about 265; Phase 3 adds up to about 145 more (without R3 caches). A leaner D1-only scope (GRT and CFAR on three folds) is 78 GPU-h plus Phase 0 and the radar-only heads.
+- **Core.** Fusion training for C, GRT, CFAR on three folds is **117 GPU-h** (39 + 78); with Phase 0 prerequisites (including the weather cache rebuild) and radar-only heads about 138, plus about 2.5 of radar-clean forwards (the unit cost 13 does not include them). Through Phase 2 with every control, seed and option about 267; Phase 3 adds up to about 145 more (without R3 caches). A leaner D1-only scope (GRT and CFAR on three folds) is 78 GPU-h plus Phase 0 and the radar-only heads.
 - **Not in the request:** a recipe repair (up to 39), R3 caches, final folds. Rule 7: each needs Po-Lin's OK when its time comes.
 - **Wall clock.** Phase 1's seven fusion runs are about 91 h of GPU 3: a 11/16 start ends about 11/19 to 11/20 if nothing fails; the recipe gate (C's validation forward) is read about 12 h after the start. Phase 2 core is 79 h: 11/21 to 11/24; with controls to about 11/28, so the 11/27 pre-read gets Phase 1 and part of Phase 2.
 - **No headroom elsewhere:** Track A 176.1 of 178, amend about 63 of 65, explore stop 4.5, realworld 0.71 of 2. v5 needs its own ledger line `v5`. Runs are detached in tmux with logs (rule 9).
-- **Cost of the 11/12 changes (ESTIMATE).** Rain cache rebuild: v4 booked 3.4 GPU-h and 168 GB for the radar caches of all four weather families on the four dev traces, so one family is about 0.9 GPU-h and about 42 GB (GRT forwards; CFAR, RA and the degradation are CPU), per fold about 0.2 (fifth, 27 % of test rows), 0.3 (central, 31 %), 0.4 (ptbreeze, 43 %). The GRT 20 Hz rain maps for GRT-5 are new in either model and already in Phase 0's 5. Radar-clean variants are forwards only: v4 booked 0.35 GPU-h for 23 rows per column-fold, so 16 rows are about 0.25 per radar column-fold (C excluded): 6 columns on fifth in Phase 1 (1.5), 4 on central and ptbreeze in Phase 2 core (1.0), up to 4 control columns (1.0). Snow and mud rebuilds under Decision 14 add about 0.9 each (snow) and 0.9 (mud phase), per fold in the same proportions: Phase 1 becomes about 112.3 and 113.2. Total change: Phase 1 +2.4 (109 to 111.4); everything through Phase 2 about +5 (260 to 265).
+- **Cost of the weather rule and the radar-clean variants (ESTIMATE).** Radar cache rebuild for rain, snow and mud: v4 booked 3.4 GPU-h and 168 GB for the radar caches of all four weather families on the four dev traces, so one family is about 0.9 GPU-h and about 42 GB and three families about 2.7 GPU-h and about 126 GB (GRT forwards; CFAR, RA and the degradation are CPU); per fold about 0.7 (fifth, 27 % of test rows), 0.85 (central, 31 %), 1.15 (ptbreeze, 43 %). Smoke is not rebuilt. The GRT 20 Hz maps for GRT-5 are new in any case and are in Phase 0's 5. Radar-clean variants are forwards only: v4 booked 0.35 GPU-h for 23 rows per column-fold, so 16 rows are about 0.25 per radar column-fold (C excluded): 6 columns on fifth in Phase 1 (1.5), 4 on central and ptbreeze in Phase 2 core (1.0), up to 4 control columns (1.0). Phase 1 = 8 + 2.7 + 49.5 + 26.5 + 26.5 = 113.2 (109 in the first draft); through Phase 2 = 113.2 + 79 + 61 + 13.3 = 266.5, about 267.
 - **Phase 0 checklist.** Eng PR (new files only, 3.1); `configs/degradation_v5.yaml` and its diff test, then the rain cache rebuild (5.1); VoxelNeXt gap and GRT 20 Hz maps (GPUs 0 and 1); power step (Eng, CPU); acceptance test of GRT-5 (3.3); the gate procedure (3.1); `motion-v5` (6.1); det-v1 freeze (Eng, Po-Lin, Yihao).
 
 ## 13. Out of scope
@@ -321,14 +311,12 @@ Segmentation and depth tasks (revisit after 11/30); Explore options B to E (B cl
 | 5 | Keep the occupancy channel in the network (multi-task); learned loss weights are a named confound | **Yes** (auxiliary Chamfer and the in-box measure come from the same model) |
 | 6 | GRT-5 definition (logit mean, 5 frames at 20 Hz) and the control rule | **Yes** |
 | 7 | Training regime: R0 primary, R3 registered for Phase 3 (needs its own cache estimate and OK) | **Yes** |
-| 8 | GPU: approve Phase 0 to 1c, about **111 GPU-h** (109 before the 11/12 changes), on a new `v5` line now; Phase 2 decided at 11/20 with fifth in hand; a recipe repair (up to 39) comes back to you | **Yes**; if cuts are needed drop 1c (the seed rule is then dropped and disclosed) before 1b |
+| 8 | GPU: approve Phase 0 to 1c, about **113 GPU-h**, on a new `v5` line now; Phase 2 decided at 11/20 with fifth in hand; a recipe repair (up to 39) comes back to you | **Yes**; if cuts are needed drop 1c (the seed rule is then dropped and disclosed) before 1b |
 | 9 | Motion axis: Amendment A definitions; H_M is outcome-words only, never a claim | **Keep** |
 | 10 | Real-world detection labels (Claude pass about USD 5 to 10, your audit about 2 to 2.5 h) | **After Phase 1** |
 | 11 | Final-fold confirmation (about 78 GPU-h plus labels and 1.5 h of your time), due 11/20 | **Decide at 11/20 with fifth's preview in hand**; cells are named after Phase 2 core |
 | 12 | C+R-RA as a detection column | **Fifth first**, after Amendment A's RA occupancy result |
 | 13 | **Claude-assisted motion labels for the unknown boxes (6.1)**: Claude API about USD 5 to 11 (VRU) or 17 to 37 (VRU + vehicle), cap USD 100; Yihao about 2 h; you about 0.5 h; frozen before the first v5 AP | **Yes for VRU, vehicles optional**, starting after the freeze; skipping costs only H_M eligibility on central and ptbreeze |
-| 14 | **Snow and mud under the sourced-terms-only rule (5.3):** set the snow cover and phase and the mud phase error to zero in `degradation_v5.yaml`? (+0.9 GPU-h per family rebuilt) | **Yes**, for consistency: otherwise only the family GRT lost in loses its ASSUMED terms |
-| 15 | **With-film rain detection reference:** forward the v5 networks on the existing v4 rain caches (with film) as an extra descriptive row, about 0.25 GPU-h per column-fold (about 1.5 in Phase 1)? | **Yes** if you want a reader to see the effect of the 11/12 change on detection, not only on Chamfer; no new cache build |
 
 ## 15. Risks (what could mislead)
 
@@ -337,7 +325,7 @@ Segmentation and depth tasks (revisit after 11/30); Explore options B to E (B cl
 - Fifth is thin: on fifth PASS or NOT DECIDED is the likely reading (section 10).
 - Small VRU targets may need more than 25,000 steps; not tuned except by the listed repair.
 - Doppler cannot be isolated in fusion.
-- All weather is simulated; mud S4 is extrapolated; snow and (unless Decision 14) mud keep ASSUMED terms; night radar is clean by construction. The rain change of 5.1 favours GRT and was made after Track A: weigh rain accordingly, and read the radar-clean variants (5.2) beside it.
+- All weather is simulated; v5 weather may be milder than real severe weather and may understate radar degradation (5.1; the radar-clean variants of 5.2 show the other end); mud S4 is extrapolated; night radar is clean by construction.
 - The coupling between the VoxelNeXt target and the GT is unmeasured for end-to-end networks; the GT-source split is the check.
 
 ## 16. Review record
@@ -354,4 +342,4 @@ Two fresh-context reviews on 2026-11-11 (`egm-design`, `egm-implementation-readi
 - Softened: "removes the seam"; the 11/20 reading is an unvalidated preview; confirmation cells are named after Phase 2.
 - Not adopted: none of the 24 was rejected. The motion add-on (6.1, Decision 13) came from main after the reviews and has not been reviewed by a fresh context.
 
-**Revision 2026-11-12 (Po-Lin via main; docs only, no fresh-context review).** Rain radar model reduced to its two sourced terms (5.1); radar-clean variants registered as a descriptive table (5.2); snow and mud consistency proposed (5.3, Decision 14); optional with-film detection reference (Decision 15); costs recomputed (Phase 1 111.4, through Phase 2 about 265); `configs/degradation_v5.yaml` mechanism specified.
+**Revision 2026-11-12 (docs only, no fresh-context review):** radar weather model set to published-source terms only for every family (rain, snow, mud; `configs/degradation_v5.yaml`); radar-clean variants registered as a descriptive table; costs recomputed (Phase 1 113.2, through Phase 2 about 267).

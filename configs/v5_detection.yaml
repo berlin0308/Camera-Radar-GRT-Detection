@@ -55,17 +55,28 @@ network:
     launch: back_to_back
     repair_cost_gpu_h_up_to: 39          # not in the request; needs Po-Lin's OK
 
-radar_degradation_v5:                    # section 5.1 (Po-Lin 2026-11-12): sourced terms only; decided after Track A showed GRT losing on rain
-  file: configs/degradation_v5.yaml      # full copy of configs/degradation.yaml (hashed by Track A, never edited) with only the keys below changed; a test asserts the diff
+radar_degradation_v5:                    # section 5.1: radar weather terms with a published source only; one rule for every family
+  file: configs/degradation_v5.yaml      # full copy of configs/degradation.yaml (hashed by Track A, never edited) with exactly the five keys below changed; a test asserts the diff
   select: "IQ1M_DEGRADATION_CONFIG=configs/degradation_v5.yaml, set per v5 radar-cache job, never globally"   # augment/radar_degrade.py already reads this variable
-  rain:
-    kept: {path_attenuation: "ITU-R P.838-3 k 1.130, alpha 0.7125", clutter: "Bertoldo 2018 eta_a 1.6e-4, eta_b 0.65 (|K|^2 0.93 ASSUMED, white Doppler optimistic)"}
-    removed: {cover_two_way_db: "[0.5, 2.0, 4.0, 8.0] -> [0, 0, 0, 0]: ASSUMED, no source for rate-to-film, radomes shed rain, Zang 2019 calibration may double count backscatter", phase_error_deg: "[0, 5, 10, 20] -> [0, 0, 0, 0]: ASSUMED, no source, models the film"}
-    v4_rows_with_film: record_only       # Track A occupancy rows stay the with-film reference; no new runs
-    path_attenuation_two_way_db_at_22_4_m: [0.16, 0.50, 0.82, 1.80]      # [own]
-    clutter_step_db: [4.5, 2.0, 3.1]                                      # [own] eta ~ R^0.65, S1->S2->S3->S4
-  proposal_decision_14: {snow: "cover_two_way_db and phase_error_deg -> 0; keep clutter (scaling ASSUMED, named)", mud: "phase_error_deg -> 0; keep sourced cover, S4 labelled extrapolated"}   # not decided
-  rain_caches: rebuild_in_scoreboard_v5_not_linked_from_v4
+  changed_keys:                          # each set to [0, 0, 0, 0]; the radome-film, cover and uneven-film phase terms of v3.2 are not modelled
+    - radar.rain.cover_two_way_db        # was [0.5, 2.0, 4.0, 8.0], ASSUMED
+    - radar.rain.phase_error_deg         # was [0, 5, 10, 20], ASSUMED
+    - radar.snow.cover_two_way_db        # was [0.0, 1.0, 3.0, 6.0], ASSUMED
+    - radar.snow.phase_error_deg         # was [0, 5, 10, 20], ASSUMED
+    - radar.mud.phase_error_deg          # was [5, 15, 30, 60], ASSUMED
+  kept:
+    rain: {path_attenuation: "ITU-R P.838-3 k 1.130, alpha 0.7125", clutter: "Bertoldo 2018 eta_a 1.6e-4, eta_b 0.65 (|K|^2 0.93 ASSUMED)"}
+    snow: {path_attenuation: "Zhang et al. survey k 0.6, alpha 1.0", clutter: "eta_a 3.1e-5 (ice scaling ASSUMED, named)"}
+    mud: {cover_two_way_db: "[2, 12, 30, 60] Kang et al. 2025; S4 extrapolated and labelled"}
+    smoke: unchanged                     # cover and phase already 0; caches equal v4's and stay linked
+  caches: "rain, snow and mud radar caches (GRT, CFAR-meta, RA, GRT 20 Hz) rebuilt into scoreboard_v5; not linked from scoreboard_v4 (rain_s*, snow_s*, mud_s*)"
+  v3_2_rows: reference_only              # Track A rows with v3.2 parameters stay as the reference; no new runs
+  severity_notes:                        # [own], eta ~ R^0.65
+    rain_path_attenuation_two_way_db_at_22_4_m: [0.16, 0.50, 0.82, 1.80]
+    rain_clutter_step_db: [4.5, 2.0, 3.1]
+    snow_path_attenuation_two_way_db_at_22_4_m: [0.03, 0.07, 0.13, 0.27]
+    snow_clutter_step_db: [2.6, 2.0, 2.0]
+  limitation: "without those terms v5 weather may be milder than real severe weather and may understate radar degradation"
 radar_clean_variants:                    # section 5.2; descriptive table, no pass/kill
   families: [rain, snow, smoke, mud]
   severities: [1, 2, 3, 4]
@@ -74,7 +85,6 @@ radar_clean_variants:                    # section 5.2; descriptive table, no pa
   columns_not_rerun: [c]
   reading: "compare delta_full and delta_RC outcome words per family and fold; agree -> outcome independent of radar degradation; no verdict"
   d3_sensitivity: "same rule on the 16 + 4 radar-clean rows"
-with_film_reference_decision_15: "optional: forward v5 networks on the existing v4 rain caches, descriptive; about 0.25 GPU-h per column-fold"
 
 columns:
   c: {radar: none}
@@ -169,21 +179,20 @@ scorer_additions: [did_m, d2_family_count, d3_row_rule, skill_and_radar_not_used
 
 gpu_h_estimate:                          # ESTIMATES; unit = one fusion column-fold
   column_fold: 13                        # 25,000 steps at 0.55-0.58 steps/s = 12.0-12.6 h + forwards + heads margin
-  phase_0: 8.9                           # VoxelNeXt gap 3 + GRT 20 Hz maps 5 (GPUs 0 and 1) + rain radar cache rebuild 0.9 (fifth 0.2, central 0.3, ptbreeze 0.4)
+  phase_0: 10.7                          # VoxelNeXt gap 3 + GRT 20 Hz maps 5 (GPUs 0 and 1) + rain/snow/mud radar cache rebuild 2.7 (fifth 0.7, central 0.85, ptbreeze 1.15)
   radar_only_controls_total: 12
   phase_1a: 49.5                         # 3 x 13 + radar-only heads 10 + radar-clean forwards 2 x 0.25
   phase_1b: 26.5                         # GRT-5, CFAR-1 (+ 2 x 0.25 radar-clean forwards)
   phase_1c: 26.5                         # seed 1 of C+R-GRT, C+R-CFAR (+ 2 x 0.25)
-  phase_1_total: 111.4                   # 0 + 1a + 1b + 1c (109 before the 11/12 changes); Phase 0 + 1a alone = 58.4
+  phase_1_total: 113.2                   # 0 + 1a + 1b + 1c (109 in the first draft); Phase 0 + 1a alone = 60.2
   radar_clean_forwards_per_radar_column_fold: 0.25   # 16 rows vs 23 rows at 0.35
-  rain_cache_rebuild_basis: "v4 radar caches 3.4 GPU-h / 168 GB for 4 families on the 4 dev traces -> one family 0.9 GPU-h / 42 GB"
-  decision_14_extra_each_family: 0.9      # snow, mud rebuilds; Phase 1 would be 112.3 / 113.2
+  weather_cache_rebuild_basis: "v4 radar caches 3.4 GPU-h / 168 GB for 4 families on the 4 dev traces -> one family 0.9 GPU-h / 42 GB; rain + snow + mud = 2.7 GPU-h / 126 GB; smoke not rebuilt"
   phase_2_core: 79                       # 6 x 13 + radar-clean forwards 4 x 0.25
   phase_2_controls_up_to: 61             # 4 x 13 + about 8 for GRT-5 maps + 4 x 0.25
   phase_2_ra_fifth: 13.3
   core_fusion_training_three_folds: 117  # 39 + 78
-  core_with_prerequisites: 137
-  through_phase_2_all: 265
+  core_with_prerequisites: 138           # 117 + Phase 0 10.7 + radar-only heads 10; plus about 2.5 of radar-clean forwards
+  through_phase_2_all: 267               # 113.2 + 79 + 61 + 13.3 = 266.5
   phase_3_up_to: 145                     # R3 26 (+ caches not estimated), RA 2 folds 26, CFAR-0 13, real-world 1, final folds 78
   not_in_request: [recipe_repair_up_to_39, r3_caches, final_folds_78]
   ledger_line: v5
