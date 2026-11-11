@@ -1,10 +1,10 @@
-# Protocol v5, detection first: DRAFT constants (docs/designs/v5-detection-first.md).
-# STATUS: DRAFT, NOT ADOPTED. No score, no AP and no GPU run exists. The sha256 of this file is recorded in
-# docs/experiments.md at adoption (after Po-Lin approves and the egm review points are resolved), not before. After adoption,
-# change it only with a dated line there saying why and whether any v5 number had been seen; the v5 scorer refuses a
-# config whose sha256 differs from the registered one.
+# Protocol v5, detection first: constants (docs/designs/v5-detection-first.md).
+# STATUS: ADOPTED 2026-11-12 (Po-Lin), provisional until the det-v1 freeze passes its audits. No score, no AP and no GPU run
+# exists yet. The sha256 of this file is recorded in docs/experiments.md (adoption entry of 2026-11-12). Change it only with a
+# dated line there saying why and whether any v5 number had been seen; the v5 scorer refuses a config whose sha256 differs
+# from the registered one.
 # [source] = read from the cited source; [own] = our computation; ASSUMED = our choice, no source.
-version: v5-detection-first-draft
+version: v5-detection-first
 folds: [fifth, central, ptbreeze]        # development folds only; edgewood and shadyside.west stay unopened
 seed: 0                                  # model seed
 seeds_extra: {seed: 1, folds: [fifth], columns: [cr_grt, cr_cfar], test_rows: same_as_seed_0}

@@ -1,6 +1,6 @@
-# Protocol v5: detection first (DRAFT pre-registration, for Po-Lin's review)
+# Protocol v5: detection first (pre-registration, ADOPTED 2026-11-12, provisional)
 
-Status: **DRAFT. Not adopted.** Research lane, branch `docs/v5-detection-first`, written 2026-11-11 at Po-Lin's "開始起草" (via main); revised the same day after two fresh-context reviews (section 16) and main's motion-labelling add-on; revised again on 2026-11-12 for the radar weather rule and the radar-clean variants (sections 5.1, 5.2, 16). Docs only: no code, no GPU, no score, no AP computed. Nothing here changes a rule, a result or the plan until Po-Lin approves and main merges. The constants live in `configs/v5_detection.yaml`; its sha256 is recorded in `docs/experiments.md` **at adoption**, not now. Final folds (`bike/edgewood`, `outdoor/shadyside.west`) are not opened by anything here. `[source]` = read from a cited source; `[own]` = our computation; `ASSUMED` = our choice, no source. Every GPU, cost and hour figure is an ESTIMATE until stated otherwise.
+Status: **ADOPTED 2026-11-12 (Po-Lin), provisional until the det-v1 freeze passes its audits (Decision 1).** Research lane, branch `docs/v5-detection-first`, written 2026-11-11 at Po-Lin's "開始起草" (via main); revised the same day after two fresh-context reviews (section 16) and main's motion-labelling add-on; revised again on 2026-11-12 for the radar weather rule and the radar-clean variants (sections 5.1, 5.2, 16). Docs only: no code, no GPU, no score, no AP computed. Approved by Po-Lin on 2026-11-12 ("那批準 直接跑", via main) as recorded in section 14; the plan and CLAUDE.md edits of Decision 1 are made by main after the merge. The constants live in `configs/v5_detection.yaml`; its sha256 is recorded in `docs/experiments.md` (adoption entry of 2026-11-12). Final folds (`bike/edgewood`, `outdoor/shadyside.west`) are not opened by anything here. `[source]` = read from a cited source; `[own]` = our computation; `ASSUMED` = our choice, no source. Every GPU, cost and hour figure is an ESTIMATE until stated otherwise.
 
 ## 0. Summary
 
@@ -302,21 +302,21 @@ Segmentation and depth tasks (revisit after 11/30); Explore options B to E (B cl
 
 ## 14. Decisions for Po-Lin
 
-| # | Decision | Recommendation |
-|---|---|---|
-| 1 | Adopt v5 as the primary protocol beside v4 (detection AP primary; Chamfer and F@0.5 auxiliary)? Changes the CLAUDE.md "Task / metric" line and `docs/plan.md` (main edits, syncs Notion) | **Yes, after the det-v1 freeze passes its audits**; provisional until then |
-| 2 | Primary cell VRU near, clean; vehicle near secondary | **Yes** |
-| 3 | Bars: PASS = GRT needed (>= 0.05 AP) on all folds; KILL = good enough on all folds and not overturned by the equal-frame controls; else "not resolved"; D2 by family count; D3 with the better single sensor | **Yes** |
-| 4 | End-to-end object heads in the fusion network plus the radar-only heads | **Yes** |
-| 5 | Keep the occupancy channel in the network (multi-task); learned loss weights are a named confound | **Yes** (auxiliary Chamfer and the in-box measure come from the same model) |
-| 6 | GRT-5 definition (logit mean, 5 frames at 20 Hz) and the control rule | **Yes** |
-| 7 | Training regime: R0 primary, R3 registered for Phase 3 (needs its own cache estimate and OK) | **Yes** |
-| 8 | GPU: approve Phase 0 to 1c, about **113 GPU-h**, on a new `v5` line now; Phase 2 decided at 11/20 with fifth in hand; a recipe repair (up to 39) comes back to you | **Yes**; if cuts are needed drop 1c (the seed rule is then dropped and disclosed) before 1b |
-| 9 | Motion axis: Amendment A definitions; H_M is outcome-words only, never a claim | **Keep** |
-| 10 | Real-world detection labels (Claude pass about USD 5 to 10, your audit about 2 to 2.5 h) | **After Phase 1** |
-| 11 | Final-fold confirmation (about 78 GPU-h plus labels and 1.5 h of your time), due 11/20 | **Decide at 11/20 with fifth's preview in hand**; cells are named after Phase 2 core |
-| 12 | C+R-RA as a detection column | **Fifth first**, after Amendment A's RA occupancy result |
-| 13 | **Claude-assisted motion labels for the unknown boxes (6.1)**: Claude API about USD 5 to 11 (VRU) or 17 to 37 (VRU + vehicle), cap USD 100; Yihao about 2 h; you about 0.5 h; frozen before the first v5 AP | **Yes for VRU, vehicles optional**, starting after the freeze; skipping costs only H_M eligibility on central and ptbreeze |
+| # | Decision | Recommendation | Status (2026-11-12) |
+|---|---|---|---|
+| 1 | Adopt v5 as the primary protocol beside v4 (detection AP primary; Chamfer and F@0.5 auxiliary)? Changes the CLAUDE.md "Task / metric" line and `docs/plan.md` (main edits, syncs Notion) | **Yes, after the det-v1 freeze passes its audits**; provisional until then | **Adopted as recommended**; provisional until the det-v1 freeze passes its audits |
+| 2 | Primary cell VRU near, clean; vehicle near secondary | **Yes** | **Adopted as recommended** |
+| 3 | Bars: PASS = GRT needed (>= 0.05 AP) on all folds; KILL = good enough on all folds and not overturned by the equal-frame controls; else "not resolved"; D2 by family count; D3 with the better single sensor | **Yes** | **Adopted as recommended** |
+| 4 | End-to-end object heads in the fusion network plus the radar-only heads | **Yes** | **Adopted as recommended** |
+| 5 | Keep the occupancy channel in the network (multi-task); learned loss weights are a named confound | **Yes** (auxiliary Chamfer and the in-box measure come from the same model) | **Adopted as recommended** |
+| 6 | GRT-5 definition (logit mean, 5 frames at 20 Hz) and the control rule | **Yes** | **Adopted as recommended** |
+| 7 | Training regime: R0 primary, R3 registered for Phase 3 (needs its own cache estimate and OK) | **Yes** | **Adopted as recommended** |
+| 8 | GPU: approve Phase 0 to 1c, about **113 GPU-h**, on a new `v5` line now; Phase 2 decided at 11/20 with fifth in hand; a recipe repair (up to 39) comes back to you | **Yes**; if cuts are needed drop 1c (the seed rule is then dropped and disclosed) before 1b | **Phase 0 (10.7 GPU-h) approved** on a new ledger line `v5`; **Phases 1a to 1c (about 102.5 more) still need Po-Lin's OK**, which main asks separately |
+| 9 | Motion axis: Amendment A definitions; H_M is outcome-words only, never a claim | **Keep** | **Adopted as recommended** |
+| 10 | Real-world detection labels (Claude pass about USD 5 to 10, your audit about 2 to 2.5 h) | **After Phase 1** | Decide later, as recommended |
+| 11 | Final-fold confirmation (about 78 GPU-h plus labels and 1.5 h of your time), due 11/20 | **Decide at 11/20 with fifth's preview in hand**; cells are named after Phase 2 core | Decide later, as recommended (due 11/20) |
+| 12 | C+R-RA as a detection column | **Fifth first**, after Amendment A's RA occupancy result | **Adopted as recommended** |
+| 13 | **Claude-assisted motion labels for the unknown boxes (6.1)**: Claude API about USD 5 to 11 (VRU) or 17 to 37 (VRU + vehicle), cap USD 100; Yihao about 2 h; you about 0.5 h; frozen before the first v5 AP | **Yes for VRU, vehicles optional**, starting after the freeze; skipping costs only H_M eligibility on central and ptbreeze | Done per main: the motion pass has run and the Yihao audit is out (results not recorded here) |
 
 ## 15. Risks (what could mislead)
 
@@ -343,3 +343,5 @@ Two fresh-context reviews on 2026-11-11 (`egm-design`, `egm-implementation-readi
 - Not adopted: none of the 24 was rejected. The motion add-on (6.1, Decision 13) came from main after the reviews and has not been reviewed by a fresh context.
 
 **Revision 2026-11-12 (docs only, no fresh-context review):** radar weather model set to published-source terms only for every family (rain, snow, mud; `configs/degradation_v5.yaml`); radar-clean variants registered as a descriptive table; costs recomputed (Phase 1 113.2, through Phase 2 about 267).
+
+**Revision 2026-11-12 (docs only):** adopted by Po-Lin (via main); decisions 1 to 7, 9 and 12 as recommended, 8 Phase 0 only, 10 and 11 later, 13 done per main; config sha256 recorded in `docs/experiments.md`.
