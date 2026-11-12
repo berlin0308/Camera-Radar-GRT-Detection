@@ -95,6 +95,85 @@ ASSUMED: the raw stream can be switched per frame with no start-up cost; both ne
 
 Occupancy Chamfer, not detection AP (no v5 fusion AP exists). Night is simulated by darkening the image, and the night radar is clean by construction, so on P-DN the trigger is tested on the cue the simulator itself changes; K1 is the only real-data check. The policy switches between two separately trained networks. One seed. The cost table is a model.
 
-## 2. Results
+## 2. Results (2026-11-13; pre-registration commit `90545c3`)
 
-(empty at the time of the pre-registration commit)
+**Outcome: PARTIAL.** K1 passes: on the real captures the brightness trigger picks the better column in every day and night frame. K2 fails on two of three folds: the trigger beats random duty cycling everywhere, but on fifth and ptbreeze it keeps less than 80 % of the raw path's advantage. No definition of section 1 was changed. `explore/n3_duty_cycle.py run` takes 15 s on CPU; every number below is in `$IQ1M_DATA/explore/n3-duty-cycle/report.json`.
+
+![Duty-cycle curves](explore-n3-duty-cycle.png)
+
+*Error against the share of frames on the raw path, per fold (rows) and population (columns). Blue: the brightness trigger as its threshold moves. Red dot: the registered threshold. Dashed: random duty cycling. Green: whole rows switched in the best order. Dotted: the per-frame oracle, which uses the scores and is not reachable.*
+
+### 2.1 K1: the cue on the real captures (passes)
+
+Threshold for the captures: 50.3 grey levels (the 1st percentile of clean brightness over the three folds; per fold it is 50.0 / 50.4 / 51.7).
+
+| Condition | Frames / blocks | Brightness p5 / p50 / p95 | Triggered | Always on-chip (m) | Always raw (m) | Policy (m) [95 % CI] |
+|---|---|---|---:|---:|---:|---|
+| Day | 790 / 71 | 65 / 98 / 134 | 0.0 % | 0.657 | 0.861 | 0.657 [0.571, 0.754] |
+| Night | 588 / 51 | 9 / 13 / 21 | 100.0 % | 1.289 | 0.714 | 0.714 [0.580, 0.859] |
+| Dusk (descriptive) | 149 / 15 | 49 / 63 / 86 | 10.7 % | 1.672 | 1.214 | 1.680 [0.914, 2.568] |
+
+AUC of night against day 1.000 (bar 0.90); 100 % of night frames and 0 % of day frames trigger (bars 90 % and 10 %). The policy equals the better fixed column in both conditions. **Dusk is missed:** only 11 % of its frames are dark enough, and there the raw path is 0.46 m better. That is one capture of 15 blocks, on a different route.
+
+### 2.2 K2: the day and night population, p = 0.25 (fails on fifth and ptbreeze)
+
+| Fold | Duty | Always on-chip | Always raw | Policy | Random at equal duty | Gain over random `G` [95 % CI] | Retained share `R` [95 % CI] | K2 |
+|---|---:|---:|---:|---:|---:|---|---|---|
+| fifth | 0.093 | 0.492 | 0.450 | 0.462 | 0.488 | +0.026 [+0.024, +0.029] | 0.71 [0.49, 1.75] | fails (R below 0.80) |
+| central | 0.112 | 0.322 | 0.303 | 0.303 | 0.320 | +0.016 [+0.015, +0.018] | 0.97 [0.75, 1.43] | passes |
+| ptbreeze | 0.130 | 0.843 | 0.702 | 0.800 | 0.824 | +0.024 [+0.017, +0.030] | 0.30 [0.23, 0.43] | fails |
+| Mean of the folds | 0.111 | 0.552 | 0.485 | 0.522 | 0.544 | +0.022 [+0.020, +0.024] | | |
+
+Chamfer in metres. `G` is above 0 on every fold, so this is not a KILL.
+
+**Why R falls short.** The trigger fires by row as follows (share of frames, fifth / central / ptbreeze):
+
+| Row | Median brightness (fifth) | Triggered | C+R-GRT minus C+R-CFAR, Track A (m) |
+|---|---:|---|---|
+| clean | 97 | 0.000 / 0.012 / 0.024 | -0.001 / +0.004 / -0.095 |
+| night S1 | 97 | 0.001 / 0.015 / 0.025 | -0.022 / -0.002 / -0.136 |
+| night S2 | 97 | 0.001 / 0.015 / 0.028 | -0.071 / -0.028 / -0.241 |
+| night S3 | 51 | 0.475 / 0.615 / 0.741 | -0.200 / -0.097 / -0.346 |
+| night S4 | 27 | 1.000 / 1.000 / 1.000 | -0.375 / -0.224 / -0.393 |
+
+- The simulator's night S1 and S2 do not lower the mean grey level at all, so a brightness trigger cannot see them, and S3 sits on the threshold (it switches 4 to 6 times a minute there).
+- On ptbreeze C+R-GRT is ahead on clean daylight frames too. No camera cue can recover that part; it caps `R` near one half, as expected in 1.6.
+
+**Sensitivities** (`R`, fifth / central / ptbreeze). Threshold at the 0.1st percentile: 0.67 / 0.95 / 0.28; at the 5th: 0.75 / 1.03 / 0.38. Night share p = 0.50: 0.72 / 0.87 / 0.46; p = 0.10: the raw path's advantage has an interval including 0 on fifth and central, so `R` is not stated there; ptbreeze 0.14. A 2 s hold changes duty by at most 0.013 and `R` by at most 0.03. The reading does not move.
+
+**F@0.5** agrees in sign: `G` +0.012 / +0.009 / +0.013 (all intervals above 0), `R` 0.44 / 0.47 / 0.34.
+
+### 2.3 What that duty would cost (model of 1.7, not a measurement)
+
+| | Always on-chip | Policy, mean duty 0.111 | Always raw |
+|---|---:|---:|---:|
+| Host compute per frame (A6000) | 29.8 ms | 31.5 ms | 45.5 ms |
+| Radar link | 0.92 Mbit/s | 14.8 Mbit/s | 126 Mbit/s |
+
+The saving is in the link, not the compute: the two fusion networks cost the same, and GRT adds only 14.9 ms on a desktop GPU. No energy figure exists.
+
+### 2.4 Descriptive: populations with smoke and with radar weather
+
+Fold order fifth / central / ptbreeze; Chamfer.
+
+| Population | Policy | Duty | `G` | `R` |
+|---|---|---|---|---|
+| P-CAM (clean, night, smoke) | brightness | 0.16 / 0.18 / 0.20 | **-0.007 / -0.009 / -0.093** (all intervals below 0) | 0.14 / 0.15 / 0.09 |
+| P-CAM | brightness or low contrast | 0.58 / 0.58 / 0.66 | +0.128 / +0.080 / +0.226 | 0.93 / 0.94 / 0.93 |
+| P-ALL (clean and 20 weather rows) | brightness | 0.07 / 0.08 / 0.09 | +0.015 / +0.021 / +0.016 | 0.21 / n/a / 0.17 |
+| P-ALL | brightness or low contrast | 0.38 / 0.39 / 0.53 | +0.040 / **-0.061** / +0.054 | 0.75 / n/a / 0.82 |
+
+- **Smoke makes the image brighter** (median grey level 127 to 186 on fifth against 97 clean), so the brightness trigger never fires there and is worse than random on P-CAM: it spends its duty on night, where the raw path's gain is smaller than in smoke. Adding the contrast cue recovers 93 % of the advantage at about 60 % duty.
+- **A camera cue cannot tell smoke from rain.** Low contrast also fires on rain, snow and mud. On central the raw path is worse than the on-chip path over all rows (0.726 against 0.639 m, driven by rain and mud), so the two-cue trigger does worse than random there. Whether the raw path helps under radar weather is a radar-side question, and Explore A found that learned radar-side selectors key on the simulator.
+- **How much room is left.** At the registered duty the per-frame oracle reaches 0.415 / 0.282 / 0.633 m on P-DN, better than always-raw (0.450 / 0.303 / 0.702) with a tenth of the frames. The brightness trigger captures 36 / 43 / 13 % of that gain. The oracle reads the scores; it is a ceiling, not a method.
+- **C-lite (fifth, duty 1 by construction):** 0.455 m on P-DN (always raw 0.450, policy 0.462), 0.650 on P-CAM (always raw 0.542), 0.862 on P-ALL (always raw 0.960, on-chip 1.068). Its gate keeps the GRT stream at 1.000 on every row, so it gives no signal for switching the raw path off.
+
+### 2.5 What this supports, and what it does not
+
+- **Supported:** a darkness trigger with one fixed number separates the real day and night captures perfectly and picks the better radar path in both; in simulation it beats random duty cycling on every fold; at about 11 % duty the modelled link rate is 15 instead of 126 Mbit/s.
+- **Not supported:** "most of the benefit at a fraction of the duty" as a general statement. It holds on central only. Mild night rows and the real dusk capture are invisible to mean brightness; smoke needs a second cue; radar weather and the daylight advantage on the bike fold are outside what any camera cue can see.
+- **For the paper (my reading):** this is a framing paragraph and one figure for the discussion, with the limits above stated, not a contribution. The two real captures are the strongest part and they are two captures.
+
+**Options for Po-Lin (nothing here is decided or changed).** (a) Use it as the discussion framing of the consolidated paper, with this figure. (b) Close it here. (c) A follow-up that would change the picture needs new data, not more analysis: a dusk-to-night capture on one route (the threshold's weak spot), which is Outreach and rig time, not Explore.
+
+**Limits.** Occupancy Chamfer, not detection AP. Night is simulated by the same image change the cue reads, so K2 is partly circular; K1 is the only real check and has two conditions on different routes. The threshold comes from the other folds' test frames, not from training traces. `R` has a wide interval where the advantage is small (fifth). The oracle selection is fixed on the full sample. One seed. The interval of the fold mean was formed for `G` only.
