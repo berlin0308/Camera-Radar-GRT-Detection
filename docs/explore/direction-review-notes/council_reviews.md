@@ -17,3 +17,19 @@ Unexamined assumption: that the fusion network is a neutral instrument; headline
 Real clashes: (1) amend now (A, D, E) vs leave untouched (C) vs cancel (B); (2) N2 before 12/7 (A, B, E; D if core finishes by 11/24) vs after with two seeds (C); (3) RA-L (A, E) vs workshop (B, D).
 
 Calls: (A) majority right on form, wrong on what is primary: lead with the regime contrast against the best single sensor; clean delta AP as a secondary, seed-inclusive estimate; restore the deleted note and show both simulator versions. (B) C on design, D on order: second seeds first, N2 only with two seeds, N3 as text. (C) no archival commitment before the advisor answers and the Dec 22-23 list is out; then default to the 4-page route.
+
+## Reviewer 2 (stance: empirical-ML researcher, workshop area chair)
+
+Ranking: 1. C (attacks the consensus headline and the false precision of the pooled CI; flaw: letting the final-fold result choose the paper format is a forking path). 2. D (most finishable; little insight; its CI still omits seed variance). 3. A (best account of why; mechanism asserted, not tested; RA-L is the venue least likely to get finished). 4. B (best integrity point; cancelling the run removes the AP columns its own estimates and N2 need). 5. E (most inventive, least sound; its "unseen metric" comes from frames and models already seen; adds a capture and two papers).
+
+Strongest point: B's call to restore the deleted simulator disclosure and report rain under both versions: cheap, independent of every other choice, and the only item that gets worse with time.
+
+Weakest shared claim: "Headline: fusion follows the failing sensor" (A, B, D, E). C's objection is unanswered: it is published in general, and here it rests on an edited simulator plus one night capture.
+
+What all five missed: nobody priced the estimate. Assuming a per-column seed SD of 0.04 to 0.06 (read from the stated spread), the pooled delta-AP half-width with the planned seeds is about 0.06 to 0.09, not 0.022; with three seeds per column per fold (18 runs, about 234 GPU-h) about 0.04 to 0.06. Swapping verdict for estimate changes the label, not the information. Direction of the 86 % overlap: the fusion network trained on an unrealistically accurate GRT channel and will over-trust it at test; that would handicap GRT and could itself cause the headline; N2's tokens inherit it. No blinding, although several reframings followed a seen number.
+
+Most at risk under the majority: N2 on one fold before 12/7: one run with seed spread at or above the effect, an adapter that adds capacity, and a result everyone wants because it favours the advisor's model. A positive number will be believed and will become protocol 11.
+
+Disagreements: (1) amend now, as a dated append-only addendum with D1 to D3 verbatim, fixing the estimator, a seed-inclusive interval and the seed count; flip if any fusion AP, even from a debug run, has already been looked at. (2) N2 later, with two seeds; flip if the two-seed fold shows a seed SD of delta-AP at or below about 0.02. (3) No venue commitment until the advisor answers; if he is neutral, default to one 8-page archival paper, because a second version will not get written; flip if someone in the advisor's lab commits to carry RA-L revisions.
+
+Next 48 hours: score GRT's own occupancy against LiDAR on fusion-training traces versus dev-fold traces (CPU only, existing caches). A large gap means the GRT column was trained on optimistic inputs; it belongs on an 11/20 slide and changes how every GRT number is read.
