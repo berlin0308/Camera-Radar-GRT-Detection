@@ -9,7 +9,8 @@ Validation (`--split val`): occupancy on every clean validation frame of the fol
 shard rows inside them (sbev.gate_v5.forward_rows: fifth 407, central 462, ptbreeze.back 316), row name `val_clean`.
 Test (`--split test`): every 4th GT row of the fold's test traces (sbev.data.test_rows). Rows: the 21 rows; for radar columns also camera_absent, radar_absent and
 the 16 radar-clean variants `<family>_s<k>_rc` (section 5.2). One pass per distinct input (shard key), and the detections are written under every row name
-that shares it. A finished shard / det file is skipped. Refuses a run whose recorded v5 code hashes differ, and a smoke run unless --limit is given.
+that shares it. A finished shard / det file is skipped. Refuses a run whose recorded weight hashes (sbev.common_v5.weight_hashes_v5) differ, and a smoke run unless --limit
+is given; the shards record the fingerprint of every v5 file at forward time.
 
   SCOREBOARD_PROFILE=v31 SCOREBOARD_ROOT=$V5_ROOT python -m sbev.forward_v5 --column cr_grt --fold fifth --split val
 """
@@ -22,7 +23,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from sbev.common_v5 import COLUMNS_V5, RADAR_CLEAN_ROWS, code_hashes_v5, sb_root_v5
+from sbev.common_v5 import COLUMNS_V5, RADAR_CLEAN_ROWS, code_hashes_v5, fingerprint, sb_root_v5, weight_hashes_v5
 
 MODE = "CR"
 
@@ -79,7 +80,7 @@ def main() -> None:
     ap.add_argument("--fold", required=True, choices=["fifth", "central", "ptbreeze"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--split", required=True, choices=["val", "test"])
-    ap.add_argument("--run-root", help="default $V5_ROOT/runs")
+    ap.add_argument("--run-root", help="default $V5_ROOT/runs ($V5_ROOT/smoke_runs for a smoke forward with --limit)")
     ap.add_argument("--limit", type=int, help="first N frames per shard (smoke)")
     ap.add_argument("--device", default="cuda:0")
     a = ap.parse_args()
@@ -95,12 +96,13 @@ def main() -> None:
     from sbev.model_v5 import SimpleBEVDet
     from sbev.train_v5 import grt5_sets
     dev, kind = a.device, COLUMNS_V5[a.column][1]
-    run_dir = Path(a.run_root or sb_root_v5() / "runs") / f"{a.column}_{a.fold}_s{a.seed}"
+    run_dir = Path(a.run_root or sb_root_v5() / ("runs" if a.limit is None else "smoke_runs")) / f"{a.column}_{a.fold}_s{a.seed}"
     if not (run_dir / "trained.ok").exists():
         raise SystemExit(f"{run_dir} is not trained")
     cfg = json.load(open(run_dir / "run_config.json"))
-    if cfg["code"] != code_hashes_v5():
-        raise SystemExit("v5 code differs from what trained this run: " + str(sorted(k for k in cfg["code"] if cfg["code"][k] != code_hashes_v5().get(k))))
+    now = weight_hashes_v5()
+    if cfg["code"] != now:
+        raise SystemExit("v5 weight code differs from what trained this run: " + str(sorted(k for k in set(cfg["code"]) | set(now) if cfg["code"].get(k) != now.get(k))))
     if cfg.get("smoke") and a.limit is None:
         raise SystemExit(f"{run_dir} is a smoke run: forwards need --limit")
     model = SimpleBEVDet(model_kind_v5(kind)).to(dev)
@@ -109,7 +111,7 @@ def main() -> None:
     weights = {"weights_path": str(run_dir / "final.pt"), "weights_sha256": store.sha256_file(run_dir / "final.pt"), "gpu": torch.cuda.get_device_name(dev), "nc_derived_weights": True}
     fov = torch.from_numpy(FOV_COLS).to(dev)
     _, vset = grt5_sets(kind, a.fold)
-    base = {"method": a.column, "mode": MODE, "seed": a.seed, "fold": a.fold, "protocol": "v5", **weights}
+    base = {"method": a.column, "mode": MODE, "seed": a.seed, "fold": a.fold, "protocol": "v5", "fingerprint_v5": fingerprint(code_hashes_v5()), **weights}
     t0, n = time.time(), 0
     if a.split == "val":
         _, val, _ = items_of(a.fold)

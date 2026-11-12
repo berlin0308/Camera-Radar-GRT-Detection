@@ -22,7 +22,9 @@ Branch `eng/v5-phase1-code` from master 002989b. Design: `docs/designs/v5-detect
 2. **The mask term's form is ASSUMED:** 10 x BCE / exp(mask_weight) + 0.5 mask_weight. This copies the official segmentation term, because the official recipe has only one segmentation BCE and the design adds a second.
 3. **Micro-batches with no covered frame** leave out the object terms and their log-variance terms; otherwise 0.5 w with no data term pulls w down. After the Phase 0 gap run, 13 training rows have no targets (coverage 1.000 at 3 decimals), so this almost never happens.
 4. **Seed in the detection layout:** seed 0 writes `det/<column>/<row>/<trace>/det.npz` exactly as the config's `store_layout` says; seed 1 writes under `det/<column>_s1/`.
-5. **GPU type:** the driver refuses the A6000s, so every v5 column trains and forwards on the Blackwells (GPUs 2-3), the type Track A used. The design's unit cost (13 GPU-h per column-fold) is for GPU 3.
+5. **Which code a trained run is pinned to:** the run records every v5 hash, but its resume and its forwards compare only `weight_hashes_v5()`: `code_hashes_v5()` without the forward, decode, scoring and gate files and the registry (`NOT_WEIGHT_FILES`). The planned scorer additions to `sbev/gate_v5.py`, or a decode fix, therefore never strand a trained run. Forward shards record the full v5 fingerprint.
+6. **Smoke runs** go to `$V5_ROOT/smoke_runs` unless `--run-root` is given, and a `trained.ok` of the other kind is refused, so a smoke can never make a formal run skip.
+7. **GPU type:** the driver refuses the A6000s, so every v5 column trains and forwards on the Blackwells (GPUs 2-3), the type Track A used. The design's unit cost (13 GPU-h per column-fold) is for GPU 3.
 
 ## Verification
 
@@ -41,7 +43,8 @@ Branch `eng/v5-phase1-code` from master 002989b. Design: `docs/designs/v5-detect
   - Every training frame has VoxelNeXt targets: 43,680 frames, coverage 1.000.
   - All loss terms are finite and fall over the 3 steps.
   - GRT-5 val and test forwards with `--limit 4` took 145 s: 42 logit shards and 41 det files, including the radar-clean rows. A det file holds 60 detections per frame from the untrained model (the top-K cap), all inside the grid.
-  - Booked 0.21 GPU-h on `v5`, covering the smoke and the GPU unit tests (the line is now 11.22).
+  - After the review fixes, C+R-GRT trained 3 steps into `smoke_runs` and its val forward passed the weight-hash check (175 s).
+  - Booked 0.26 GPU-h on `v5` in all, covering the smokes and the GPU unit tests (the line is now 11.27).
 
 ## Not in this PR
 

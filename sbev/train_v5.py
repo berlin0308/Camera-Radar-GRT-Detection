@@ -6,7 +6,7 @@ seeded by (seed, micro-batch index). It runs with no speed-up (no sbev.fast_lift
 What is new: the 3-channel segmentation head and the centre / offset heads (sbev/model_v5.py), the init (sbev/released_init_v5.py), the loss (sbev/loss_v5.py),
 the VoxelNeXt targets (sbev/data_v5.py, sbev/targets_v5.py), the v5 store and code hashes (sbev/common_v5.py).
 Refuses: a configs/v5_detection.yaml whose sha256 is not the registered one, a final-fold trace, GRT-5 outside fold fifth (its maps exist for fifth only), and
-a resume whose recorded v5 code hashes differ. Resumes from last.pt (every 500 steps). Runs go to $V5_ROOT/runs/<column>_<fold>_s<seed> unless --run-root says otherwise.
+a resume whose recorded weight hashes (sbev.common_v5.weight_hashes_v5) differ; every v5 hash is recorded too (`code_all`). Resumes from last.pt (every 500 steps). Runs go to $V5_ROOT/runs/<column>_<fold>_s<seed> (smoke: $V5_ROOT/smoke_runs) unless --run-root says otherwise.
 
   python -m sbev.train_v5 --column cr_grt --fold fifth --seed 0
   python -m sbev.train_v5 --column cr_cfar --fold fifth --smoke --run-root /tmp/v5_smoke     # 3 steps: crash test and speed; numbers not read
@@ -21,7 +21,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from sbev.common_v5 import COLUMNS_V5, NC_DERIVED_V5, code_hashes_v5, config_sha256, fingerprint, sb_root_v5, writable
+from sbev.common_v5 import COLUMNS_V5, NC_DERIVED_V5, code_hashes_v5, config_sha256, fingerprint, sb_root_v5, weight_hashes_v5, writable
 from sbev.train import ACCUM, CKPT_EVERY, CLIP, EPS, LR, MICRO, POS_WEIGHT, STEPS, VAL_EVERY, VAL_FRAMES, WD, atomic_save
 
 REGISTERED_CONFIG_SHA256 = "ceca7e99397a1c5dfd16e515785b3b29dfec270a9cdb0938148442cc13a92cbb"   # docs/experiments.md, v5 adoption entry (2026-11-12)
@@ -98,9 +98,12 @@ def main() -> None:
     dev, kind = a.device, COLUMNS_V5[a.column][1]
     tset, vset = grt5_sets(kind, a.fold)
     steps = SMOKE_STEPS if a.smoke else STEPS
-    run_dir = writable(Path(a.run_root or sb_root_v5() / "runs") / f"{a.column}_{a.fold}_s{a.seed}")
+    # a smoke run never lands in the formal runs folder, where its trained.ok would make the formal run skip
+    run_dir = writable(Path(a.run_root or sb_root_v5() / ("smoke_runs" if a.smoke else "runs")) / f"{a.column}_{a.fold}_s{a.seed}")
     run_dir.mkdir(parents=True, exist_ok=True)
     if (run_dir / "trained.ok").exists():
+        if json.loads((run_dir / "trained.ok").read_text()).get("smoke", False) != a.smoke:
+            raise SystemExit(f"{run_dir}: trained.ok is from a {'smoke' if not a.smoke else 'formal'} run, not this one")
         print(f"{run_dir.name}: trained before", flush=True)
         return
     train, val, test = items_of(a.fold)
@@ -112,12 +115,12 @@ def main() -> None:
     init = load_checkpoint_v5(model, DATA / CHECKPOINT)
     model.train()
     draws = np.random.default_rng(a.seed).integers(0, len(items), steps * MICRO * ACCUM)
-    code = code_hashes_v5()
+    code, code_all = weight_hashes_v5(), code_hashes_v5()
     cfg = write_run_config(run_dir, train, val, test, fold=a.fold, seed=a.seed, steps=steps, column=a.column, label=COLUMNS_V5[a.column][0], radar=kind, model_radar=mkind,
                            protocol="v5", config_sha256=config_sha256(), draws=int(len(draws)), micro=MICRO, accum=ACCUM, lr=LR, weight_decay=WD, clip=CLIP,
                            pos_weight=POS_WEIGHT, precision="bf16 autocast", training="clean frames only, uniform draws", speedups=SPEEDUPS, smoke=a.smoke,
                            grt5_sets=[tset, vset], target_coverage=cov, nc_derived=a.column in NC_DERIVED_V5, gpu=torch.cuda.get_device_name(dev),
-                           code=code, fingerprint_v5=fingerprint(code), vendored="third_party/simple_bev @ be46f0e", **init)
+                           code=code, code_all=code_all, fingerprint_v5=fingerprint(code_all), vendored="third_party/simple_bev @ be46f0e", **init)
     opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WD, eps=EPS)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, LR, steps + 100, pct_start=0.05, cycle_momentum=False, anneal_strategy="linear")
     step = 0

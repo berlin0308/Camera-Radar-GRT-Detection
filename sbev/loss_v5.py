@@ -19,13 +19,9 @@ import torch.nn.functional as F
 from sbev.model import FOV_COLS
 from sbev.train import CE_FACTOR, POS_WEIGHT, official_ce
 
-EPS = 1e-6                      # third_party/simple_bev/utils/basic.EPS
+from sbev.model import _import_segnet  # noqa: E402
 
-
-def reduce_masked_mean(x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    """utils.basic.reduce_masked_mean (dim=None): sum(x mask) / (EPS + sum(mask)), same shapes."""
-    assert x.shape == mask.shape, (x.shape, mask.shape)
-    return (x * mask).sum() / (EPS + mask.sum())
+reduce_masked_mean = _import_segnet()[1].reduce_masked_mean      # the vendored utils.basic helper itself (sum(x mask) / (EPS + sum(mask)))
 
 
 def balanced_mse(pred: torch.Tensor, gt: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:

@@ -76,6 +76,16 @@ def code_hashes_v5() -> dict:
     return out
 
 
+# files that decide no input and no weight of a trained v5 network: forwards, decoding, scoring, the gate and this registry. A trained run records every hash
+# (provenance) but its resume and forward check only weight_hashes_v5(), so a later fix to these files never strands a trained run.
+NOT_WEIGHT_FILES = ("sbev/forward_v5.py", "sbev/forward.py", "sbev/gate_v5.py", "sbev/det_decode.py", "eval/det_score.py", "sbev/common_v5.py")
+
+
+def weight_hashes_v5() -> dict:
+    """code_hashes_v5() without NOT_WEIGHT_FILES: what a v5 run's resume and forward compare against what trained it."""
+    return {k: v for k, v in code_hashes_v5().items() if k not in NOT_WEIGHT_FILES}
+
+
 def fingerprint(hashes: dict) -> str:
     """12 hex digits of the sha256 of the sorted-key JSON of a hash dict (as main checks sbev.common.code_hashes())."""
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()[:12]

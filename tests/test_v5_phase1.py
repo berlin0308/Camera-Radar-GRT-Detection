@@ -126,6 +126,15 @@ class RowsAndGuards(unittest.TestCase):
             for name in ("model_v5", "train_v5", "loss_v5", "data_v5", "fast_lift"):
                 self.assertNotIn(name, text, f)
 
+    def test_weight_hashes_leave_out_forward_and_scoring(self):
+        from sbev.common_v5 import NOT_WEIGHT_FILES, code_hashes_v5, weight_hashes_v5
+        w, h = weight_hashes_v5(), code_hashes_v5()
+        self.assertTrue(set(NOT_WEIGHT_FILES) <= set(h))
+        self.assertFalse(set(NOT_WEIGHT_FILES) & set(w))
+        for f in ("sbev/model_v5.py", "sbev/released_init_v5.py", "sbev/loss_v5.py", "sbev/data_v5.py", "sbev/train_v5.py", "sbev/targets_v5.py",
+                  "sbev/grt5.py", "configs/v5_detection.yaml", "sbev/model.py", "sbev/train.py", "third_party/simple_bev/nets/segnet.py"):
+            self.assertIn(f, w)
+
     def test_no_speedup_in_v5_code(self):
         for f in ("sbev/model_v5.py", "sbev/train_v5.py", "sbev/loss_v5.py", "sbev/data_v5.py", "sbev/forward_v5.py"):
             text = (REPO / f).read_text()
