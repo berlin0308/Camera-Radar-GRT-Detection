@@ -48,6 +48,7 @@ DRIVERS = {
     "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
     "run_v5_phase0": (["grt", "0", "rain"], "V5 grt 0 DONE", "grt_to_bev.py --variant rain_s2 --degrade rain:2 --traces bike/ptbreeze.back"),
+    "run_v5_s5": (["tail", "cfar", "fifth", "ptbreeze"], "V5 S5 tail cfar DONE", "cfar_to_bev.py .*--degrade rain_s1 .*--traces outdoor/fifth"),
 }
 
 
@@ -359,3 +360,25 @@ class DetV1VxnTest(DriverCase):
         out = self.run_driver("run_det_v1_vxn", ["outdoor/shadyside.west"])
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("run_lidar_detector", self.called())
+
+
+class V5ServerFiveTailTest(DriverCase):
+    """run_v5_s5.sh tail: walks backwards, skips finished items, stops V5_S5_MARGIN items before the forward chain's newest started item."""
+
+    def test_tail_stops_before_the_forward_chain(self):
+        cfar = self.s4 / "scoreboard_v5/cache/cfar_meta"
+        for v in ("rain_s1", "rain_s2", "rain_s3"):            # fifth's items 0-2 started or finished by the forward chain
+            (cfar / v / "outdoor/fifth").mkdir(parents=True)
+        (cfar / "mud_s4/outdoor/fifth").mkdir(parents=True)     # item 11 finished by an earlier tail
+        (cfar / "mud_s4/outdoor/fifth/rows.npy").touch()
+        (cfar / "mud_s4/outdoor/fifth/v5_degradation.json").touch()
+        out = self.run_driver("run_v5_s5", ["tail", "cfar", "fifth"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        ran = [ln for ln in self.called().splitlines() if "cfar_to_bev.py" in ln]
+        self.assertEqual([ln.split("--degrade ")[1].split()[0] for ln in ran], ["mud_s3", "mud_s2", "mud_s1", "snow_s4", "snow_s3"])
+        self.assertIn("within 3 of the forward chain (item 2)", out.stdout)
+
+    def test_tail_runs_everything_when_the_forward_chain_has_not_started(self):
+        out = self.run_driver("run_v5_s5", ["tail", "ra", "fifth"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(sum("ra_to_bev.py" in ln for ln in self.called().splitlines()), 12)

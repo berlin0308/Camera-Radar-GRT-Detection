@@ -14,7 +14,7 @@ from scoreboard import store
 from sbev.common import sb_root_v4
 
 # ledger files with their own approval and stop, excluded from the default (Track A) total: amend (Amendment A, stop 65), explore (Explore B1, stop 4.5), realworld (real-world forwards, stop 2),
-# v5 (Protocol v5; Phase 0 approved 10.7 GPU-h on 2026-11-12, stop 13 until Phases 1a-1c are approved)
+# v5 (Protocol v5; Phase 0 approved 10.7 GPU-h on 2026-11-12, stop raised 13 -> 15 by Po-Lin the same day; Phases 1a-1c need their own approval)
 OWN_LINES = {"amend", "explore", "realworld", "v5"}
 
 
