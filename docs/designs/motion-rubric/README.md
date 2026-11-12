@@ -98,3 +98,7 @@ Score (rows pulled by ArtifactData, then the existing scorer; `--rater yihao` sc
     python detect/motion_score.py --rows <dir> --rater yihao --key $IQ1M_DATA/labels/motion_v5/sheet/audit_key.json --out report.md
 
 End-to-end test on the published page (rater `test-eng`, in a signed-in Chrome, then rows deleted): gate 10/10 pass, four audit items with one comment saved as they were clicked, reload restored them, the rows read back through ArtifactData and the scorer ran on them.
+
+## B15 blank-image control (11/13)
+
+Do the Claude motion labels read the images or priors? 100 items (seeded, stratified, VRU-heavy, audit set excluded), both models, camera crops grey / camera and BEV grey / real images again. Result: every blank-arm reply is `unsure` ("blank image, fewer than two usable frames"), real-image retest kappa 0.91 (Opus) and 0.82 (Fable) - the labels do not come from priors (reading IMAGES). The BEV track alone does not yield a definite answer under rubric v1. 6.13 USD; pre-registration [blank_check_prereg.md](blank_check_prereg.md), results [blank_check_results.md](blank_check_results.md).
