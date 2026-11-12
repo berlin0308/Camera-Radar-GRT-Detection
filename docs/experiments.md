@@ -1386,3 +1386,8 @@ Details and tables: `docs/v5-phase0.md`. Ledger `v5`: 11.01 GPU-h booked against
 - GRT-5 acceptance PASS: mean rule on fifth 0.509 m vs Explore's 0.508 (tolerance 0.002). Max rule 0.539, current frame 0.517.
 - Gate bar (provisional labels): VRU-near AP 0.057 (fifth), 0.056 (central), 0.052 (ptbreeze).
 - Power step (PROXY, legacy heads): fifth is **underpowered** (h 0.061 > 0.05, 167 counted near VRU); central 0.035; ptbreeze 0.033.
+
+### Infra item 2: training throughput of the Simple-BEV recipe (2026-11-12, Eng, branch `eng/train-throughput`)
+Profile of `sbev.train` (column `sbev_grt`, fifth, micro-batch 8 x 5, bf16) on an A6000 (`docs/infra-throughput.md`, `scripts/profile_train_step.py`). The step is GPU-bound: 0.295 steps/s, and the loader waits 0.06 % of wall time (it could feed 4.6 steps/s). Forward 34 %, backward 66 %, and the camera lift's bf16 `grid_sample` backward alone is 19 %. That backward's input gradient has a mean relative error of 0.19 against fp64 (bf16 atomic accumulation). It is part of the frozen recipe; Track A is unchanged.
+Speed-ups measured: the lift's backward in fp32 (`sbev/fast_lift.py`, opt-in, OFF) 1.18x; `torch.compile(model.net)` 1.15x; both 1.41x. cudnn.benchmark, TF32 and an input cache give nothing; channels_last is 11 % slower.
+Equivalence over 20 steps from one init, against the old path's own run-to-run spread (weight diff / update 0.14): fast_lift 0.26 (a precision change, needs Po-Lin), compile 0.18 (close, not proven). Equivalent levers that need no approval: scheduling only (two runs per Blackwell, still to be measured). Track A digest `c37e0a77cc5f` is unchanged. GPU: 0.65 GPU-h, explore line.
