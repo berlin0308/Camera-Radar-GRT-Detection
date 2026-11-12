@@ -37,13 +37,14 @@ RADAR_CACHES = ("radar_bev", "cfar_meta", "ra")
 RADAR_CLEAN_ROWS = [f"{c}_s{l}_rc" for c in ("rain", "snow", "smoke", "mud") for l in (1, 2, 3, 4)]
 
 # every unchanged v4 file a v5 input or weight depends on (sbev.common.code_hashes' set) plus what the v5 code reads, and the v5 files.
-# Planned files that do not exist yet (Phase 1a code) hash as "absent": the fingerprint changes when they are written, which is fine before any v5 run.
-V4_DEPENDENCIES = ["sbev/model.py", "sbev/data.py", "sbev/radar_meta.py", "sbev/released_init.py", "sbev/train.py", "sbev/common.py",
+# Planned files that do not exist yet would hash as "absent" (none left since the Phase 1 code of 2026-11-13; no v5 run had trained before it).
+V4_DEPENDENCIES = ["sbev/model.py", "sbev/data.py", "sbev/forward.py", "sbev/radar_meta.py", "sbev/released_init.py", "sbev/train.py", "sbev/common.py",
                    "third_party/simple_bev/nets/segnet.py", "bev/cfar_to_bev.py", "bev/cfar_sweeps.py", "bev/ra_to_bev.py", "bev/grt_to_bev.py", "bev/radar_degraded.py",
                    "augment/radar_degrade.py", "configs/degradation.yaml", "configs/ra_freeze.yaml", "configs/det_protocol.yaml", "configs/v4_strata.yaml",
                    "eval/det_score.py", "detect/gt_candidates.py", "detect/run_lidar_detector.py"]
-V5_FILES = ["sbev/common_v5.py", "sbev/targets_v5.py", "sbev/det_decode.py", "sbev/grt5.py", "sbev/gate_v5.py", "configs/degradation_v5.yaml", "configs/v5_detection.yaml"]
-V5_PLANNED = ["sbev/model_v5.py", "sbev/released_init_v5.py"]
+V5_FILES = ["sbev/common_v5.py", "sbev/targets_v5.py", "sbev/det_decode.py", "sbev/grt5.py", "sbev/gate_v5.py", "configs/degradation_v5.yaml", "configs/v5_detection.yaml",
+            "sbev/model_v5.py", "sbev/released_init_v5.py", "sbev/loss_v5.py", "sbev/data_v5.py", "sbev/train_v5.py", "sbev/forward_v5.py"]   # Phase 1 code: 2026-11-13
+V5_PLANNED = []
 
 
 def sb_root_v5() -> Path:

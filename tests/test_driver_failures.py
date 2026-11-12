@@ -49,6 +49,7 @@ DRIVERS = {
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
     "run_v5_phase0": (["grt", "0", "rain"], "V5 grt 0 DONE", "grt_to_bev.py --variant rain_s2 --degrade rain:2 --traces bike/ptbreeze.back"),
     "run_v5_s5": (["tail", "cfar", "fifth", "ptbreeze"], "V5 S5 tail cfar DONE", "cfar_to_bev.py .*--degrade rain_s1 .*--traces outdoor/fifth"),
+    "run_v5_phase1": (["phase", "1a", "2"], "V5 phase 1a DONE", "sbev.forward_v5 --column cr_grt --fold fifth --seed 0 --split test"),
 }
 
 
@@ -108,6 +109,8 @@ class DriverCase(unittest.TestCase):
                     d.mkdir(parents=True)
                     (d / "entropy.npy").touch()
         (self.repo / "LIST").write_text("bike/a\nbike/b\nbike/c\n")
+        (self.s4 / "scoreboard_v5").mkdir(parents=True, exist_ok=True)   # run_v5_phase1.sh starts only after main's go
+        (self.s4 / "scoreboard_v5/phase1_go").touch()
         self.memstat = self.tmp / "memory.stat"   # run_cosmos_q3.sh waits on real memory use otherwise
         self.memstat.write_text("anon 0\n")
 
@@ -382,3 +385,34 @@ class V5ServerFiveTailTest(DriverCase):
         out = self.run_driver("run_v5_s5", ["tail", "ra", "fifth"])
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertEqual(sum("ra_to_bev.py" in ln for ln in self.called().splitlines()), 12)
+
+
+class V5PhaseOneTest(DriverCase):
+    """run_v5_phase1.sh: waits for main's go file, refuses a non-Blackwell GPU, runs each phase's columns in order with val then test forwards."""
+
+    def test_no_go_file_runs_nothing(self):
+        (self.s4 / "scoreboard_v5/phase1_go").unlink()
+        out = self.run_driver("run_v5_phase1", ["phase", "1a", "2"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("phase1_go", out.stderr)
+        self.assertNotIn("sbev.train_v5", self.called())
+
+    def test_refuses_an_a6000(self):
+        out = self.run_driver("run_v5_phase1", ["phase", "1a", "0"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("not 12.0", out.stderr)
+        self.assertNotIn("sbev.train_v5", self.called())
+
+    def test_phase_order_and_seeds(self):
+        for ph, want in (("1a", ["c 0", "cr_grt 0", "cr_cfar 0"]), ("1b", ["cr_grt_5 0", "cr_cfar_1 0"]), ("1c", ["cr_grt 1", "cr_cfar 1"])):
+            with self.subTest(phase=ph):
+                self.calls.write_text("")
+                out = self.run_driver("run_v5_phase1", ["phase", ph, "2"])
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                lines = self.called().splitlines()
+                trains = [ln for ln in lines if "sbev.train_v5" in ln]
+                self.assertEqual([f"{ln.split('--column ')[1].split()[0]} {ln.split('--seed ')[1].split()[0]}" for ln in trains], want)
+                fwd = [ln for ln in lines if "sbev.forward_v5" in ln]
+                self.assertEqual([ln.split("--split ")[1].split()[0] for ln in fwd], ["val", "test"] * len(want))
+                self.assertTrue(all("--fold fifth" in ln for ln in trains + fwd))
+                self.assertTrue(any("sbev.budget check --file v5 --stop 124" in ln for ln in lines))
