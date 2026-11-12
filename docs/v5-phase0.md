@@ -35,13 +35,26 @@ Numbers are copied from the files named; files are under `$IQ1M_DATA/scoreboard_
 | Cache | Size | State |
 |---|---|---|
 | `cache/radar_bev/{rain,snow,mud}_s1-4` (GRT, rebuilt under degradation_v5) | 134 GB | 48 / 48 |
-| `cache/cfar_meta/...` (CFAR, 5 sweeps) | 0.9 GB so far | 13 / 48 at 10:10 on 11/12 (server3 forward + server5 backward); ETA evening 11/12 |
-| `cache/ra/...` | 1.8 GB so far | 27 / 48 (server5); ETA about 11:30 on 11/12 |
+| `cache/cfar_meta/{rain,snow,mud}_s1-4` (CFAR, 5 sweeps) | 3.3 GB | 48 / 48, done 17:42 on 11/12 (server3 forward items 0-33, server5 backward items 34-47) |
+| `cache/ra/{rain,snow,mud}_s1-4` | 3.8 GB | 48 / 48, done 17:43 on 11/12 (server5 and server3) |
 | `cache/grt20/{fifth_val,fifth_test,fifth_train}` (fp32 per-frame logits) | 5.5 / 227 / 214 GB | complete |
 | `cache/grt5/...` (GRT-5 prob mean / max, nframes, curves) | 45 GB | complete |
 | `$IQ1M_DATA/cache/det/voxelnext_v5_gap` | 0.13 GB | 39 / 39 traces, no NMS "Error!", 13 frames too sparse for the top-K decode |
 
-Smoke rows stay linked from v4 (`plan.json`, 36 links). `bash scripts/run_v5_phase0.sh check` runs once CFAR and RA finish.
+Smoke rows stay linked from v4 (`plan.json`, 36 links).
+
+Cache check (`IQ1M_DATA=data_s4 bash scripts/run_v5_phase0.sh check`, 17:44 on 11/12): PASS, "all 144 rebuilt caches finished and stamped" (GRT, CFAR and RA x 48 trace-levels, each with `rows.npy` and `v5_degradation.json`).
+
+Median CFAR detections per radar frame (`offs.npy`; clean is v4's cache, unchanged in v5):
+
+| Trace | clean | rain s1-s4 | snow s1-s4 | mud s1-s4 |
+|---|---|---|---|---|
+| outdoor/fifth | 405 | 272 / 199 / 165 / 115 | 379 / 366 / 353 / 336 | 348 / 147 / 5 / 0 |
+| outdoor/shadyside.central | 528 | 386 / 306 / 267 / 206 | 505 / 491 / 476 / 456 | 463 / 216 / 19 / 0 |
+| bike/ptbreeze.back | 335 | 214 / 161 / 136 / 98 | 298 / 285 / 273 / 259 | 273 / 94 / 2 / 0 |
+| bike/ptbreeze.out | 330 | 221 / 164 / 138 / 96 | 304 / 292 / 280 / 265 | 277 / 88 / 2 / 0 |
+
+Counts fall with severity in every condition. mud s3 / s4 leave almost no detections, as in v4 (v4 fifth: mud_s3 5, mud_s4 0): v5 zeroes only mud's phase error, so its two-way cover loss (wet mud) still buries the targets below the CFAR threshold. That is the configured attenuation, not a cache fault. rain_s4 rises from 86 (v4) to 115 on fifth because v5 drops rain's cover loss (section 5.1).
 
 ### VoxelNeXt target coverage (`phase0/vxn_gap_after.json`)
 Before the gap run: fifth 18,910 / 44,793 rows without targets, central 18,896 / 44,421, ptbreeze 18,907 / 43,215. After: 13 rows per fold (the union is 13 rows on 4 traces), all LiDAR frames too sparse for VoxelNeXt's top-K decode, which get no targets (occupancy loss only) rather than empty ones. GT rows that repeat the previous row's LiDAR scan (same timestamp) take that scan's boxes. Max same-class twin share 0.010 (NMS working).
