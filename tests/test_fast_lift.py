@@ -70,7 +70,8 @@ class FastLiftTest(unittest.TestCase):
         from types import SimpleNamespace
         vox = CylVox(self.hw)
         m = SimpleNamespace(vox=vox)
-        fast_lift.enable(m)
+        self.assertEqual(fast_lift.enable(m), {"fast_lift": True})
+        self.assertTrue(m.fast_lift)
         self.assertIs(m.vox, vox)
         self.assertIsInstance(m.vox, fast_lift.FastCylVox)
 

@@ -58,6 +58,7 @@ def loader_profile(items, kind, draws, n_single: int, n_batches: int, workers: i
     for _ in range(n_batches):
         next(it)
     dt = time.perf_counter() - t0
+    del it, dl                                  # shuts the persistent workers down before the GPU phase
     return {"single_process_ms_per_sample": single, "dataloader_samples_per_s": n_batches * T.MICRO / dt, "workers": workers,
             "dataloader_optimiser_steps_per_s_max": n_batches / T.ACCUM / dt}
 
@@ -115,6 +116,7 @@ def full_profile(model, items, kind, draws, dev, steps: int, workers: int, seed=
             opt.zero_grad(set_to_none=True)
     sync(dev)
     dt = time.perf_counter() - t0
+    del it, dl
     return {"steps_per_s": steps / dt, "loader_wait_share": wait / dt}
 
 
@@ -162,13 +164,13 @@ def equivalence(items, kind, draws, dev, steps, out, names=("old_a", "old_b", "f
         t = time.perf_counter()
         losses = train_steps(model, batches, dev)
         sync(dev)
-        runs[name] = {"losses": losses, "s_per_step": (time.perf_counter() - t) / steps,
+        runs[name] = {"losses": losses, "wall_s_per_step_incl_warmup_and_compile": (time.perf_counter() - t) / steps,
                       "w": torch.cat([p.detach().float().flatten().cpu() for p in model.parameters()])}
-        print(name, runs[name]["s_per_step"], losses[-3:], flush=True)
+        print(name, runs[name]["wall_s_per_step_incl_warmup_and_compile"], losses[-3:], flush=True)
         del model
         torch.cuda.empty_cache()
     w0 = torch.cat([p.detach().float().flatten().cpu() for p in make_model(kind, dev).parameters()])
-    res = {"steps": steps, "s_per_step": {k: r["s_per_step"] for k, r in runs.items()}, "losses": {k: r["losses"] for k, r in runs.items()}}
+    res = {"steps": steps, "wall_s_per_step_incl_warmup_and_compile": {k: r["wall_s_per_step_incl_warmup_and_compile"] for k, r in runs.items()}, "losses": {k: r["losses"] for k, r in runs.items()}}
     for a_, b_ in [("old_a", "old_b")] + [(o, n) for n in names if not n.startswith("old") for o in ("old_a", "old_b")]:
         dw = runs[a_]["w"] - runs[b_]["w"]
         res[f"{a_}_vs_{b_}"] = {"weight_diff_rel_to_update": (dw.norm() / (runs[a_]["w"] - w0).norm()).item(),

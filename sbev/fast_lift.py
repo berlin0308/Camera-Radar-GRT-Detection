@@ -8,7 +8,8 @@ gradient's precision (mean relative error about 0.19 against fp64 on random upst
 same input gradient, computed by `aten.grid_sampler_3d_backward` in fp32 and rounded to the input dtype once.
 
 It is a PRECISION CHANGE to the backward, not a numerically equivalent rewrite: weights drift from the old path's by more than the old path's own run-to-run spread
-(tests/test_fast_lift.py, docs/infra-throughput.md). Using it in a formal recipe needs Po-Lin; a run that uses it must record `fast_lift: true`.
+(tests/test_fast_lift.py, docs/infra-throughput.md). Using it in a formal recipe needs Po-Lin; a run that uses it must record `fast_lift: true`
+(the dict `enable` returns; `model.fast_lift` is set too).
 """
 import torch
 import torch.nn.functional as F
@@ -53,6 +54,8 @@ class FastCylVox(CylVox):
         return out
 
 
-def enable(model) -> None:
-    """Switch a SimpleBEVOcc's lift to FastCylVox in place (same state: voxel centres, image size, keep mask)."""
+def enable(model) -> dict:
+    """Switch a SimpleBEVOcc's lift to FastCylVox in place (same state: voxel centres, image size, keep mask). Returns the run-config entry a trainer must write."""
     model.vox.__class__ = FastCylVox
+    model.fast_lift = True
+    return {"fast_lift": True}
