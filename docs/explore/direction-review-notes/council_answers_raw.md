@@ -1,5 +1,7 @@
 # Council: raw advisor answers (role key kept here; reviewers saw anonymised copies)
 
+> Redacted 2026-11-13 at Po-Lin's request: passages about his personal plans were removed; the affected sentences are no longer verbatim.
+
 ## Outsider
 **A. Headline: "the combined system follows the failing sensor."** It is the only result that repeats across recordings. Report learned-versus-classical as estimates with ranges, labelled exploratory, with no verdict. Cancel the pass/fail run: it is expected to return "undecided", and its reference labels are unfinished and partly produced by the things being judged. In my field that trial is stopped for futility before it starts.
 
@@ -12,7 +14,7 @@
 
 **What looks strange from outside**
 - Pre-registration: ten "pre-registered" plans on the same three recordings is not pre-registration. The test data is used up, so nothing run on it now is confirmatory. Say so in the paper and most of the problem goes away.
-- The removed note: this is the most dangerous item, far more than a weak result. A post-hoc change favouring the letter-writer's model, with the disclosure deleted, reads as misconduct in hindsight even if innocent. Restore it and show both settings.
+- The removed note: this is the most dangerous item, far more than a weak result. A post-hoc change favouring the advisor's model, with the disclosure deleted, reads as misconduct in hindsight even if innocent. Restore it and show both settings.
 - The scarce resource: everyone treats computing as the limit. The real limits are his 12–24 remaining hours and the advisor's goodwill.
 - The advisor: nobody mentions asking him. I would show him the results this week, before choosing a framing.
 - Sample size: three recordings means n=3. Ranges computed over frames within them will look tighter than they are.

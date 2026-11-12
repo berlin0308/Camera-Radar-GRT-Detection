@@ -3,18 +3,8 @@
 Worktree: /home/nas/Personal/Andy/MSCV-Capstone-explore-direction (branch explore/direction-review, from origin/master 109fd8c).
 Research notes dir: research_notes/Capstone direction literature check/ (6 files expected). Scratch: this folder (pitch_current.md, d1_power.py).
 
-## Later goals (Notion, read 11/12)
-- Career hub https://app.notion.com/p/3f5503add8a680bd9a67c9da021f33b9 (Now callout last updated 2026-10-10; timeline line 2026-11-01).
-- Career Plan V0 (V0.2, 2026-10-10) https://app.notion.com/p/3f5503add8a680a5859ac9d2898d9e34 :
-  graduate 2026-12-16; OPT; full-time OurLife Labs co-founder & CTO (AI glasses; older adults; NIH SBIR Phase I due 2027-01-05, Victor PI; OHSU/ORCATECH line);
-  research identity "always-on egocentric perception: sensing & optics → on-device 3D scene understanding → VLM, under power/thermal/compute cumulative-cost limits";
-  next degree dual track, apply 2028-12, enter fall 2029: MIT Media Lab MAS (Maes Fluid Interfaces; Paradiso Responsive Environments) first, PhD insurance (Wetzstein — "O'Toole is his former postdoc"; Sze+Karaman; Carlone; Reddi; Liang);
-  "no first-author top-venue paper → PhD nearly closed; 1–2 papers move up a tier"; rec letter: O'Toole (= Matt, capstone advisor, GRT senior author);
-  first paper = capstone (ICCV 2027 primary, stop-loss 2027-01-15 → RA-L) ; second paper later (1-fps cross-day object memory; privacy-preserving always-on sensing); HCI supplement CHI LBW / ASSETS;
-  portfolio: OurLife glasses, capstone radar+camera, precision-ag embedded vision, 15-663 radar 3D imaging; Michael Lin (City Science, mobility) intro via father "use capstone radar perception to open".
-- Next 12 months row (2026-11-01) https://app.notion.com/p/40b503add8a6817f88d1ccfafc35b921 : "paper venue is now open (ICCV 2027 or RA-L)"; "research beyond the capstone parked"; outreach to CMU egocentric/3D-VLM people before 12/16.
-- Memory file paper-target-cvpr-workshop.md (2026-11-07): CVPR 2027 workshop, modest contribution, "tired of protocol churn", freeze one protocol.
-- CONFLICT: Career Plan (10/10) says ICCV 2027/RA-L; hub timeline (11/01) says venue open; memory + plan.md changelog (11/07) say CVPR 2027 workshop. Latest dated source = workshop. Career plan not updated. docs/paper-goal.md:28 already says "handheld split … generalize to always-on egocentric / wearable perception".
+## Later goals
+- Removed from the repository on 2026-11-13 at Po-Lin's request. Public sources kept: docs/plan.md changelog (2026-11-07) says CVPR 2027 workshop, modest contribution; docs/paper-goal.md:28 says "handheld split … generalize to always-on egocentric / wearable perception".
 
 ## Prior direction reviews (each recommended a different paper)
 - 10/05 paper-goal: availability-aware fusion method, ICCV 2027. 10/11: paper = E + D (transfer eval + frame selector). 10/13 council + re-framing (6 levers). 10/18 gap-to-ICCV.
@@ -48,5 +38,5 @@ F1 estimation-not-conjunction for D1 (pooled hierarchical bootstrap + equivalenc
 N1 visibility-aware GT (accumulated LiDAR + poses) → "does LiDAR supervision blind the radar model?" hidden-surface response GRT vs CFAR vs RA. CPU only.
 N2 representation ladder incl. tokens = consolidation paper ("what does fusion need from radar").
 N3 raw-I/Q-worth-it / compute-aware egocentric framing (on-chip CFAR vs DCA1000 raw + FM; camera-triggered policy; real night).
-N4 indoor/egocentric split extension (OurLife). N5 VLM-audited pseudo-GT protocol short paper. N6 public real-degradation anchor.
+N4 indoor/egocentric split extension. N5 VLM-audited pseudo-GT protocol short paper. N6 public real-degradation anchor.
 Already considered by project (not new): selectors, normaliser, C-lite, D-lite, distillation E, R-tok, R3 training, abstention/unknown state (11/06), three-state GT (11/06 P7, optional), K-Radar judge (10/13), GRADE camera-side check (10/07), radome capture (dropped 11/08), person-behind-car capture (pending).

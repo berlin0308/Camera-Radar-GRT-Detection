@@ -2,10 +2,12 @@
 
 Labels: [Verified] = read in a project file or an opened web page by the reviewer; [Source: doc] = stated in a project document, not re-checked; [Inference] = the reviewer's reading.
 
+> Redacted 2026-11-13 at Po-Lin's request: passages about his personal plans were removed; the affected sentences are no longer verbatim.
+
 ## Who and what
 - A master's student (computer vision; graduates 2026-12-16; about 3 to 6 hours a week; coding and experiments are delegated to AI agent sessions) runs a capstone with one advisor and a vehicle-industry sponsor. Progress oral 11/20 (deck to the advisor 11/16); poster, video, website 12/7. He travels Dec to Feb but can work remotely. [Source: doc]
-- Paper goal: one first-author paper. Stated target since 11/07: a CVPR 2027 workshop paper with a "modest contribution"; he has said he is tired of protocol churn. An older plan said ICCV 2027 with a stop-loss to RA-L. [Verified: memory file, career plan]
-- Later goals: full-time CTO of his own startup (AI glasses for older adults) after graduation; research identity "always-on egocentric perception under power, thermal and compute limits"; applies in Dec 2028 to MIT Media Lab (Fluid Interfaces, Responsive Environments) and, as insurance, PhD groups in computational imaging / energy-efficient autonomy / TinyML; his plan says a PhD is nearly closed without a first-author top-venue paper; the capstone advisor is the planned letter writer and is the senior author of the radar model under test. [Verified: Notion career plan]
+- Paper goal: one first-author paper. Stated target since 11/07: a CVPR 2027 workshop paper with a "modest contribution" and one frozen protocol. [Verified: docs/plan.md changelog]
+- Later goals: removed from the repository copy. Public facts kept: the capstone advisor is the senior author of the radar model under test, and the dataset is his lab's.
 
 ## The project
 - Question: in a standard camera+radar BEV fusion network (Simple-BEV), does the radar input need GRT (a learned radar foundation model: raw I/Q from a single-chip TI AWR1843 → dense, LiDAR-supervised occupancy; ICCV 2025) or is a classical CFAR point cloud good enough? Data: I/Q-1M (handheld and bike, one city, fair daylight, no human labels); three development folds = three locations (36 / 41 / 58 min); two final folds never scored. [Verified]
@@ -16,7 +18,7 @@ Labels: [Verified] = read in a project file or an opened web page by the reviewe
 ## What the review found (reviewer's own analysis)
 - Under D1's own rule with the project's proxy CI half-widths (0.061 / 0.035 / 0.033 AP), the probability of NOT DECIDED is ≥ 0.75 for any true delta between 0.00 and +0.10 AP; PASS reaches 50 % only near +0.12; KILL needs about −0.02 or lower. A pooled estimate over folds would have a half-width of about 0.022. [Verified: reviewer's calculation, normal approximation]
 - Near-VRU boxes: 167 / 569 / 688 in about 28 / 64 / 103 separate encounters; training-seed spread of AP on identical inputs 0.05 to 0.08 (≥ the margin); one seed on two folds. [Source: audit of project files]
-- The radar weather simulator was changed on 11/12 (radome-film terms removed) after the rain rows had been seen to favour CFAR; the draft sentence "It favours GRT" was deleted from the pre-registration at the owner's instruction. D2 needs 3 of 5 families and three families (night, smoke, snow) had already been seen to favour GRT. [Verified in git]
+- The radar weather simulator was changed on 11/12 (radome-film terms removed) after the rain rows had been seen to favour CFAR; the disclosing sentence was removed from the pre-registration on 11/12 (commits a2d73e3 to 9bc2778). D2 needs 3 of 5 families and three families (night, smoke, snow) had already been seen to favour GRT. [Verified in git]
 - The "GRT" column is a 1-channel occupancy map, 1 frame; the "CFAR" column has power and Doppler over 5 sweeps and library-default CFAR. About 86 % of fusion training frames are on traces GRT itself was trained on. Ground truth is LiDAR-bounded; one of its two sources is also the training target. [Verified / Source: audit]
 - A fresh-context hostile reviewer and a fresh-context defender both concluded that the better paper is a descriptive effect-size paper scoped to the handheld single-chip regime (headline: fusion follows the failing sensor; GRT−CFAR AP as a pooled estimate with CI), with D1–D3 kept in a table as registered but not as the headline. [Verified]
 
@@ -34,7 +36,7 @@ Labels: [Verified] = read in a project file or an opened web page by the reviewe
 - N1 Visibility-aware reference: accumulate LiDAR over time with the SLAM poses (present per trace) to mark surfaces/objects that exist but are occluded in the current LiDAR frame; score whether GRT (trained to imitate single-frame LiDAR) or un-learned CFAR / range-azimuth maps respond there. Hypothesis: LiDAR supervision teaches a radar model LiDAR's blind spots. CPU only, existing caches; about 1 week of agent work; dynamic objects are the hard part.
 - N2 Token column: feed GRT's frozen decoder tokens (cached for the dev folds) instead of its occupancy map into the same fusion network, one fold: about 13 GPU-h plus an adapter. Tests whether "is GRT needed" is decided by the interface.
 - N3 Cost framing: the radar chip computes CFAR on-board inside its 1.3–2.1 W budget (≈ zero host compute); raw I/Q needs a 126 Mbps debug link, a capture board and a GPU model. Present the existing results as "when is the learned raw-I/Q path worth its cost for an always-on egocentric device" (it pays when the camera fails), with a camera-triggered policy evaluated on the stored columns and the real night capture. No GPU; needs honest cost numbers (datasheets; no embedded measurement available).
-- N4 Indoor split of the same dataset (on disk, never used): closer to the startup's setting; needs labels and new training; weeks.
+- N4 Indoor split of the same dataset (on disk, never used): closer to a wearable setting; needs labels and new training; weeks.
 - N5 The VLM-audited pseudo-ground-truth protocol as a short data-centric paper (two-model consensus, gold-gated human audits, cost per label, agreement statistics): mostly write-up.
 - N0 Add nothing: freeze, finish v5 as registered, write.
 

@@ -2,6 +2,8 @@
 
 The question: given the evidence and constraints in the context packet, what should this capstone commit to between now and 12/7 and for its paper? (A) the primary reported result; (B) which of N0–N5 to add and when (N0 add nothing; N1 visibility-aware reference for LiDAR blind spots; N2 GRT token column; N3 cost framing; N4 indoor split; N5 VLM-audited pseudo-GT note); (C) which paper for which venue.
 
+> Redacted 2026-11-13 at Po-Lin's request: passages about his personal plans were removed; the affected sentences are no longer verbatim.
+
 ---
 
 ## Answer A
@@ -12,9 +14,9 @@ Fundamentals. Near-VRU evidence is about 195 encounters over three locations; se
 
 (B) Before 11/20: N0. Before 12/7: N2 only, after the core columns, one fold, exploratory; only a gain beyond seed spread counts. N3: framing text, not a direction. N5: a methods paragraph. N1: after graduation, as the core of a second paper if one is ever written. N4: never.
 
-(C) One descriptive effect-size paper scoped to handheld single-chip radar, framed as "when is the learned raw-I/Q path worth its cost". The data is already egocentric; driving is the borrowed frame; keep it for the sponsor deliverables only. Venue: RA-L (rolling). Not an 8-page archival workshop paper: it blocks a later version and does not meet his plan's top-venue bar.
+(C) One descriptive effect-size paper scoped to handheld single-chip radar, framed as "when is the learned raw-I/Q path worth its cost". The data is already egocentric; driving is the borrowed frame; keep it for the sponsor deliverables only. Venue: RA-L (rolling). Not an 8-page archival workshop paper: it blocks a later version.
 
-Inversions. If "GRT vs CFAR is the most valuable question" is false: the valuable question is conditional value plus interface, which is (A) + N2. If "a workshop paper helps later goals" is false: the letter is the asset, not the venue; a rigorous estimate plus "the value sits in the tokens" serves the advisor better than a fragile PASS or a KILL; ask his venue preference on 11/16. If "more GPU-hours will resolve it" is false: spend spare GPU on second seeds, not controls.
+Inversions. If "GRT vs CFAR is the most valuable question" is false: the valuable question is conditional value plus interface, which is (A) + N2. If "a workshop paper helps later goals" is false: a rigorous estimate plus "the value sits in the tokens" serves the advisor better than a fragile PASS or a KILL; ask his venue preference on 11/16. If "more GPU-hours will resolve it" is false: spend spare GPU on second seeds, not controls.
 
 Disagreement with the framing: A, B and C are one decision (what this sample can identify); additions are priced in GPU-hours when owner verification hours are the limit. Confidence: A high, B medium, C medium on shape and low on venue. Would change if the first AP shows pooled |Δ| well beyond 0.12 with the same sign on all folds, if a second seed shows spread far below 0.05, if N2 shows no gain, or if the advisor prefers a workshop.
 
@@ -28,7 +30,7 @@ Disagreement with the framing: A, B and C are one decision (what this sample can
 
 (C) A short, openly exploratory workshop paper for people who build low-power sensing systems; make the advisor a co-author; present it as a cautionary evaluation plus a cost ledger, not a contest with a winner.
 
-What looks strange: ten "pre-registered" plans on the same three recordings is not pre-registration; the test data is used up, so nothing run on it now is confirmatory; say so in the paper and most of the problem goes away. The removed note is the most dangerous item, far more than a weak result: a post-hoc change favouring the letter-writer's model, with the disclosure deleted, reads as misconduct in hindsight even if innocent; restore it and show both settings. Everyone treats computing as the limit; the real limits are his 12–24 remaining hours and the advisor's goodwill. Nobody mentions asking the advisor; show him the results this week, before choosing a framing. Three recordings means n = 3; ranges computed over frames within them will look tighter than they are. One night and one day recording disagreeing is two anecdotes, not validation. Graduation and paper submission are being treated as one deadline.
+What looks strange: ten "pre-registered" plans on the same three recordings is not pre-registration; the test data is used up, so nothing run on it now is confirmatory; say so in the paper and most of the problem goes away. The removed note is the most dangerous item, far more than a weak result: a post-hoc change favouring the advisor's model, with the disclosure deleted, reads as misconduct in hindsight even if innocent; restore it and show both settings. Everyone treats computing as the limit; the real limits are his 12–24 remaining hours and the advisor's goodwill. Nobody mentions asking the advisor; show him the results this week, before choosing a framing. Three recordings means n = 3; ranges computed over frames within them will look tighter than they are. One night and one day recording disagreeing is two anecdotes, not validation. Graduation and paper submission are being treated as one deadline.
 
 Would want to know: has the advisor seen the results and is he a co-author; is there a venue deadline inside the four weeks; are power and bandwidth figures measured; how large was the effect of the changed simulation setting; who limited the learned model to one channel and why; how independent are the recordings; how many distinct pedestrians; can "follows the failing sensor" be shown without the disputed labels; does the course require a verdict. Confidence: A about 80 %, B about 60 % (N2 versus nothing is close), C about 65 %.
 
@@ -36,7 +38,7 @@ Would want to know: has the advisor seen the results and is he a co-author; is t
 
 ## Answer C
 
-Pre-mortem: v5 returned NOT DECIDED, an 11th protocol followed, 12/7 shipped a poster of caveats, and the paper was never submitted because its only driver became a full-time CTO.
+Pre-mortem: v5 returned NOT DECIDED, an 11th protocol followed, 12/7 shipped a poster of caveats, and the paper was never submitted because its only driver ran out of hours after graduation.
 
 Attacking the strongest part (the effect-size paper headlined "fusion follows the failing sensor"): the finding is already published in general; the evidence here is simulation plus one real night capture; the radar simulator was edited after the rain rows were seen and no simulator is validated against real rain; so it is a replication resting on the project's least defensible instrument. The pooled half-width (about 0.022) is a data-resampling interval; with seed spread 0.05–0.08 and one seed on two folds it is falsely precise unless seed variance is in it.
 
@@ -46,9 +48,9 @@ Attacking the strongest part (the effect-size paper headlined "fusion follows th
 
 (C) No archival commitment now. Decide after one final-fold opening: if the seed-inclusive interval excludes zero, write the 8-page workshop paper; otherwise a 4-page non-archival note, then stop. Frame it as handheld single-chip sensing, not adverse-weather driving.
 
-Inversions. If the workshop paper does not serve later goals (likely: his plan says the PhD door needs a top-venue paper, and the Media Lab groups are not driving groups): optimise for the letter — fewest claims, cleanest repo, nothing the advisor must defend. If more GPU will not resolve it: move GPU-hours from scoring variants to seeds on all three folds. If additions are not affordable: agent throughput is not scarce, owner judgment is, and every addition spends it.
+Inversions. If the workshop paper does not serve later goals: optimise for what the advisor can stand behind — fewest claims, cleanest repo, nothing the advisor must defend. If more GPU will not resolve it: move GPU-hours from scoring variants to seeds on all three folds. If additions are not affordable: agent throughput is not scarce, owner judgment is, and every addition spends it.
 
-Most likely failure: NOT DECIDED, another reframing, no submitted paper. Most costly failure: an archival verdict on the letter-writer's own model from a comparison confounded both ways; either verdict is attackable and the cost lands on the letter.
+Most likely failure: NOT DECIDED, another reframing, no submitted paper. Most costly failure: an archival verdict on the advisor's own model from a comparison confounded both ways; either verdict is attackable.
 
 Framing rejected: it merges the 12/7 deliverable with a paper due months later; all four headline options were chosen after seeing the dev data; it never asks what the advisor wants, or what gets registered against the final folds, which is the real decision. Confidence: medium. Would change if first AP deltas are about 0.12 or larger and consistent across folds and seeds, if the advisor commits to championing a specific 8-page claim, or if more seeds show spread well below 0.05.
 
@@ -66,7 +68,7 @@ Plan. Within 48 h (0 GPU-h): freeze detection labels (committed hash); commit th
 
 Cannot be executed: any oral claim that depends on new AP; all 267 GPU-h plus the deliverables before 12/7 (no rerun margin while labels are unfrozen); N1 or N4 before graduation (agents can build them but the owner cannot verify them in the hours he has).
 
-Inversions. If more GPU will not resolve it: equal-frame controls are required only for a KILL verdict, so buy seeds first and controls last. If the workshop paper does not help later goals: drop to N0, post a 4-page non-archival or arXiv version, and spend the Dec–Feb hours on the egocentric work itself.
+Inversions. If more GPU will not resolve it: equal-frame controls are required only for a KILL verdict, so buy seeds first and controls last. If the workshop paper does not help later goals: drop to N0, post a 4-page non-archival or arXiv version, and stop.
 
 Disagreement with the framing: A's options are not exclusive (one table and one sentence); the binding constraints are owner-hours and the label freeze, not GPU-hours; the cheapest test of the biggest uncertainty is one question to the advisor on 11/16. Confidence: A high, B medium, C low to medium until the advisor answers and the workshop list is out. Would change A if the two-seed fold shows a paired delta of about +0.12 AP or more, or −0.02 or less, on both seeds.
 
@@ -80,10 +82,10 @@ What I dispute in the question: it prices additions in GPU-hours, but the scarce
 
 (B) Before 11/20: N0, present the replicated findings. Before 12/7: N3 (framing, no GPU) plus N2 as one exploratory column (13 GPU-h, one fold); N2 follows the probe result and is the only addition that could move the answer in favour of the advisor's model. After graduation: N1, once the advisor has reacted; it is the most novel, but it argues his model inherits LiDAR's blind spots, and dynamic objects invite churn. Never as separate work: N4, and N5 (appendix only).
 
-(C) One paper: "when is a learned raw-I/Q radar path worth its cost on a handheld device". Drop the driving framing for the paper (the data is handheld and bike; this scope is more honest and matches his research identity); the sponsor keeps the driving framing in the 12/7 poster. Venue: submit ≤ 4 pages to a CVPR 2027 workshop (over 4 pages blocks a later version) and send the full version to RA-L (rolling; both precedents for N1 appeared there).
+(C) One paper: "when is a learned raw-I/Q radar path worth its cost on a handheld device". Drop the driving framing for the paper (the data is handheld and bike; this scope is more honest); the sponsor keeps the driving framing in the 12/7 poster. Venue: submit ≤ 4 pages to a CVPR 2027 workshop (over 4 pages blocks a later version) and send the full version to RA-L (rolling; both precedents for N1 appeared there).
 
-Inversions. If the workshop paper does not serve later goals (his plan says the PhD route needs a top-venue first-author paper, and a workshop is not one): its job is the letter and the portfolio; optimise what the advisor sees — a frozen protocol, honest CIs, one constructive finding about his model (N2). If additions are unaffordable: keep only N3; it needs one decision and no runs.
+Inversions. If the workshop paper does not serve later goals: optimise what the advisor sees — a frozen protocol, honest CIs, one constructive finding about his model (N2). If additions are unaffordable: keep only N3; it needs one decision and no runs.
 
 Unlisted moves. (1) A wet-radome capture: a fair-weather capture with a wet film on the radome gives a real radar-degraded row with clean LiDAR; it mirrors the real night capture and bypasses the simulator that was edited after results were seen; costs owner rig time. (2) Duty-cycle curve: report the N3 policy as accuracy versus the share of frames sent down the raw-I/Q path; no watt measurement needed.
 
-Best upside-per-hour: N3 with the duty-cycle curve. No GPU, no new protocol; it turns a mixed result into a design rule and makes the capstone the first entry in his own portfolio. Confidence: medium on A and B, low on C. Would change if the advisor wants the verdict or the driving framing, if datasheet costs rule out the GRT path at any duty cycle, if N2 shows no gain, or if he will have no hours for RA-L revisions (then an 8-page archival workshop paper, and stop).
+Best upside-per-hour: N3 with the duty-cycle curve. No GPU, no new protocol; it turns a mixed result into a design rule. Confidence: medium on A and B, low on C. Would change if the advisor wants the verdict or the driving framing, if datasheet costs rule out the GRT path at any duty cycle, if N2 shows no gain, or if he will have no hours for RA-L revisions (then an 8-page archival workshop paper, and stop).
