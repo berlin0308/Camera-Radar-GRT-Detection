@@ -7,7 +7,10 @@
 Without --file, check / show read the Track A line: every ledger file except the ones that have a line of their own (OWN_LINES), so bookings of the own lines (amend, explore, realworld) never count against Track A's stop.
 """
 import argparse
+import fcntl
 import json
+import os
+import socket
 import time
 
 from scoreboard import store
@@ -25,6 +28,20 @@ def ledger_rows(ledger, file=None) -> list:
     return [json.loads(x) for f in files if f.exists() for x in f.read_text().splitlines()]
 
 
+def book(ledger, file, stage, seconds) -> None:
+    """Appends one booking. Two machines share this NAS: O_APPEND is not atomic across NFS clients, so the append holds an exclusive lock on the file (flock is a byte-range lock on NFSv4, honoured
+    across clients, and taking it refreshes the client's view of the file end) and goes out as one write; `host` says which machine booked."""
+    ledger.mkdir(parents=True, exist_ok=True)
+    row = json.dumps({"stage": stage, "gpu_s": seconds, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "host": socket.gethostname()}) + "\n"
+    fd = os.open(ledger / f"{file or 'driver'}.jsonl", os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, row.encode())
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("what", choices=["add", "check", "show"])
@@ -38,9 +55,7 @@ if __name__ == "__main__":
     root = sb_root_v4()
     ledger = root / "ledger"
     if a.what == "add":
-        ledger.mkdir(parents=True, exist_ok=True)
-        with open(ledger / f"{a.file or 'driver'}.jsonl", "a") as f:
-            f.write(json.dumps({"stage": a.stage_name, "gpu_s": a.seconds, "time": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n")
+        book(ledger, a.file, a.stage_name, a.seconds)
     rows = ledger_rows(ledger, a.file)
     h = sum(r["gpu_s"] for r in rows) / 3600
     if a.what == "show":

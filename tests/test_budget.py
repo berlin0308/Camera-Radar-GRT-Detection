@@ -1,10 +1,12 @@
 """sbev.budget: the Track A line excludes ledger files that have their own line (amend, explore, realworld)."""
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from sbev.budget import OWN_LINES, ledger_rows
+from sbev.budget import OWN_LINES, book as add_booking, ledger_rows
 
 
 def book(d: Path, name: str, secs: float) -> None:
@@ -33,6 +35,23 @@ class Lines(unittest.TestCase):
             d = Path(t)
             self.assertEqual(ledger_rows(d, "amend"), [])
             self.assertEqual(ledger_rows(d / "none"), [])
+
+    def test_book_records_host_and_keeps_the_line(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t) / "ledger"
+            add_booking(d, "explore", "smoke", 90)
+            add_booking(d, None, "stage", 10)
+            (r,) = ledger_rows(d, "explore")
+            self.assertEqual((r["stage"], r["gpu_s"]), ("smoke", 90))
+            self.assertTrue(r["host"])
+            self.assertEqual([x["gpu_s"] for x in ledger_rows(d)], [10])       # explore stays off Track A
+
+    def test_parallel_bookings_keep_every_line(self):
+        code = "import sys; from pathlib import Path; from sbev.budget import book\nfor i in range(40): book(Path(sys.argv[1]), 'explore', 'p' + sys.argv[2], 1)"
+        with tempfile.TemporaryDirectory() as t:
+            ps = [subprocess.Popen([sys.executable, "-c", code, t, str(k)], cwd=Path(__file__).resolve().parents[1]) for k in range(6)]
+            self.assertEqual([p.wait() for p in ps], [0] * 6)
+            self.assertEqual(len(ledger_rows(Path(t), "explore")), 240)        # json.loads would raise on an interleaved line
 
 
 if __name__ == "__main__":
