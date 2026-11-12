@@ -1,7 +1,7 @@
 #!/bin/bash
 # Protocol v5 Phase 0 (docs/designs/v5-detection-first.md sections 3.1, 3.3, 5.1, 12), all under $V5_ROOT = $IQ1M_DATA/scoreboard_v5; v4 stores are only read.
-# One chain per first argument, started by hand in its own tmux session; every stage skips finished outputs, so a rerun resumes. Logs in $V5/logs.
-# GPU stages are booked on the `v5` ledger line (wall time x 1 GPU, failed stages included) and stop before the line passes V5_STOP_H (default 13 GPU-h).
+# One chain per first argument, each in its own tmux session; each stage skips finished outputs: a rerun resumes. Logs in $V5/logs.
+# GPU stages are booked on the `v5` ledger line (wall time x 1 GPU, failed stages included) and stop before the line passes V5_STOP_H (default 15 GPU-h).
 #   V5=$IQ1M_DATA/scoreboard_v5; L=$V5/logs
 #   tmux new -d -s v5_links "bash scripts/run_v5_phase0.sh links >> $L/links.log 2>&1"                  # read-only links into scoreboard_v4 + plan.json (CPU, seconds)
 #   tmux new -d -s v5_grt   "bash scripts/run_v5_phase0.sh grt 0 rain snow mud >> $L/grt.log 2>&1"       # GRT maps of the rebuilt rows on GPU <gpu> (5.1)
@@ -24,7 +24,7 @@ mkdir -p "$V5/logs" "$V5/cache"
 PY=$CAPSTONE_ROOT/envs/grt/bin/python
 CFAR=$CAPSTONE_ROOT/envs/cfar/bin/python
 PCDET=$CAPSTONE_ROOT/envs/pcdet/bin/python
-STOP_H=${V5_STOP_H:-13}
+STOP_H=${V5_STOP_H:-15}
 DEV="outdoor/fifth outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out"
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 fold_traces() { case "$1" in fifth) echo "outdoor/fifth";; central) echo "outdoor/shadyside.central";; ptbreeze) echo "bike/ptbreeze.back bike/ptbreeze.out";; *) return 1;; esac; }
@@ -90,7 +90,7 @@ case "$chain" in
     $PY -m sbev.common_v5 check </dev/null
     say "V5 check DONE"
     ;;
-  vxn)   # vxn <rows.json>: VoxelNeXt on the rows of the training-target gap (sbev/targets_v5.py gap), compute-8.6 GPUs only, any "Error!" fails
+  vxn)   # vxn <rows.json>: VoxelNeXt on the target gap rows (targets_v5 gap; too-sparse frames: no targets), sm_86 only, any "Error!" fails
     rows=$2
     for t in $($PY -c "import json, sys; print(' '.join(sorted(json.load(open(sys.argv[1])))))" "$rows"); do
       case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
@@ -99,7 +99,7 @@ case "$chain" in
       cc=$(nvidia-smi --query-gpu=index,compute_cap --format=csv,noheader,nounits | awk -F', ' -v g="$g" '$1 == g {print $2}')
       if [ "$cc" != "8.6" ]; then echo "GPU $g has compute capability '$cc', not 8.6 (rule 14)" >&2; exit 1; fi
       log=$V5/logs/vxn_${t//\//_}.log
-      gpu_step "vxn v5 gap $t (GPU $g)" 0.2 nice -n 10 $PCDET detect/run_lidar_detector.py --trace "$t" --rows-file "$rows" --gpu "$g" --name voxelnext_v5_gap --out "$IQ1M_DATA/cache/det" > "$log" 2>&1 \
+      gpu_step "vxn v5 gap $t (GPU $g)" 0.2 nice -n 10 $PCDET detect/run_lidar_detector.py --trace "$t" --rows-file "$rows" --gpu "$g" --name voxelnext_v5_gap --empty-on-sparse --out "$IQ1M_DATA/cache/det" > "$log" 2>&1 \
         || { tail -5 "$log"; exit 1; }
       n=$(grep -c 'Error!' "$log" || true)
       if [ "$n" != 0 ]; then say "FAILED: $n NMS errors in $log"; exit 1; fi

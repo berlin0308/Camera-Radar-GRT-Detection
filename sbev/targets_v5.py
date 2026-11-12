@@ -81,7 +81,9 @@ def twin_share(rows: np.ndarray, groups: np.ndarray, xy: np.ndarray) -> float:
 
 
 class VxnTrace:
-    """Every VoxelNeXt run of one trace: row -> (cache, boxes [n, 6] = group index, x, y, l, w, yaw). Rows no run covers are absent."""
+    """Every VoxelNeXt run of one trace: row -> (cache, boxes [n, 6] = group index, x, y, l, w, yaw). Rows no run covers are absent, and so are rows whose
+    LiDAR frame was too sparse for VoxelNeXt's top-K decode (run_lidar_detector.py --empty-on-sparse lists them in meta.json): "no boxes" there is not
+    "no objects", so those rows get no targets rather than empty ones."""
 
     def __init__(self, trace: str, caches=CACHES, root: Path | None = None) -> None:
         from detect.run_lidar_detector import CLASSES
@@ -89,7 +91,7 @@ class VxnTrace:
         root = root or DATA / "cache/det"
         group = {k: GROUPS.index(g) for g, ks in CAND["vxn_groups"].items() for k in ks}
         thr = CAND["vxn_thresh"]
-        self.rows, self.source, self.twin = {}, {}, {}
+        self.rows, self.source, self.twin, self.sparse = {}, {}, {}, {}
         lts = lidar_ts(trace)
         for c in caches:
             p = root / c / self.trace / "det.npz"
@@ -106,7 +108,10 @@ class VxnTrace:
             self.twin[c] = twin_share(r[keep], g[keep], b[keep, :2]) if keep.any() else 0.0
             if self.twin[c] > MAX_TWIN_SHARE:
                 raise SystemExit(f"{p}: same-class twin share {self.twin[c]:.3f} > {MAX_TWIN_SHARE}: its NMS failed (rule 14)")
-            ran = [x for x in frow.values() if x >= 0]
+            meta = p.with_name("meta.json")
+            sparse = set(json.load(open(meta)).get("sparse_frames_no_boxes", [])) if meta.exists() else set()
+            self.sparse[c] = len(sparse)
+            ran = [x for f, x in frow.items() if x >= 0 and f not in sparse]
             per = {x: [] for x in ran if x not in self.rows}
             for k in np.flatnonzero(keep):
                 if int(r[k]) in per:

@@ -129,6 +129,11 @@ class Targets(unittest.TestCase):
             self.assertEqual(len(v.of(0)), 1)                                 # the 30 m pedestrian is outside the grid
             self.assertEqual(len(v.of(1)), 1)                                 # the 0.3 car is below its 0.5 threshold
             self.assertEqual(len(v.of(2)), 0)
+            (d / "meta.json").write_text('{"sparse_frames_no_boxes": [2]}')      # frame 2 was too sparse for the top-K decode
+            with mock.patch.object(T, "lidar_ts", lambda tr: np.array([10.0, 10.1, 10.2, 10.3])), mock.patch.object(T, "_guard", lambda tr: tr):
+                v = T.VxnTrace("outdoor/x", caches=("voxelnext_detv1_train",), root=root)
+            self.assertIsNone(v.of(2))                                        # no targets, not empty ones
+            self.assertEqual(v.sparse["voxelnext_detv1_train"], 1)
 
 
 class Decode(unittest.TestCase):
