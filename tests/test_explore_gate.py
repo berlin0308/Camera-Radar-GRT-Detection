@@ -215,5 +215,21 @@ class TestB1(unittest.TestCase):
         self.assertGreater(rain, tau)
 
 
+class TestDLite(unittest.TestCase):
+    def test_head_is_the_base_until_trained_and_gate_zero_is_the_base(self):
+        import torch
+        from explore.gate.dlite import Head, grt_logit
+        net = Head()
+        zc, zg = torch.randn(2, 638, 256) * 3, torch.randn(2, 638, 256) * 3
+        self.assertTrue(torch.equal(net(zc, zg), zc))                       # zero-initialised last layer: Delta = 0
+        net.c3.weight.data.normal_(0, 0.1)
+        d = net.delta(zc, zg)
+        self.assertGreater(float(d.abs().max()), 0)
+        self.assertTrue(torch.allclose(net(zc, zg, torch.zeros(2)), zc))    # g = 0: exactly the base
+        self.assertTrue(torch.allclose(net(zc, zg, torch.ones(2)), zc + d))  # g = 1: the full correction
+        p = grt_logit(np.zeros((1, 1024, 256), np.uint8))
+        self.assertAlmostEqual(float(p[0, 0, 0]), float(np.log((0.5 / 256) / (1 - 0.5 / 256))), places=5)
+
+
 if __name__ == "__main__":
     unittest.main()

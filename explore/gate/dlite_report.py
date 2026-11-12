@@ -125,7 +125,19 @@ def main() -> None:
     p_worst = mean("dl", worst) <= 3.779
     p_s3 = d_s3 < 0 and np.percentile(dr_s3, 97.5) < 0
     verdict = "KILL" if (k1 or k2) else ("PASS" if (p_worst and p_s3) else "PARTIAL")
-    w("## 5. Pre-registered conditions (design section 11), evaluated as written\n")
+    gm = lambda rows: float(np.mean([gate[r].mean() for r in rows]))  # noqa: E731
+    w("## 5. What it learned (read; numbers from the tables above)\n")
+    d_clean, dr_clean = diff("dl", C, ["clean"])
+    w(f"- **In distribution it helps.** On clean, D-lite is {mean('dl', 'clean'):.3f} m against 0.418 for both C+R-CFAR and C+R-GRT ({d_clean:+.3f} [{np.percentile(dr_clean, 2.5):+.3f}, {np.percentile(dr_clean, 97.5):+.3f}]), F@0.5 {mean('dl', 'clean', 'f'):.3f} against {mean(C, 'clean', 'f'):.3f}: "
+      "a 3,000-parameter head fitted on 781 held-out clean frames fuses the two radar maps cell by cell and beats both finished columns, which the selector of experiment A (0.418 on clean) cannot do.")
+    w(f"- **The gate protects it where the radar is the problem.** Rain rows ({agg('dl', GROUPS['rain'])[0]:.3f} against {agg(C, GROUPS['rain'])[0]:.3f} for C+R-CFAR and {agg(G, GROUPS['rain'])[0]:.3f} for C+R-GRT): the mean gate is {gm(GROUPS['rain']):.2f}, so the output stays at the classical one; "
+      f"mud S3-S4 and radar absent stay within 0.06 m of C+R-CFAR (mean gate {gm(['mud_s3', 'mud_s4', 'radar_absent']):.2f}). Without the gate (`ungated`) radar absent is {agg('dlu', GROUPS['radar_absent'])[0]:.3f} against {agg(C, GROUPS['radar_absent'])[0]:.3f} and mud {agg('dlu', GROUPS['mud'])[0]:.3f} against {agg(C, GROUPS['mud'])[0]:.3f}: the gate is what keeps the fallback.")
+    w(f"- **But an additive correction is not a switch.** Where the camera fails (night S3-S4, smoke, camera absent) the best action is to follow GRT (C+R-GRT {agg(G, GROUPS['smoke'])[0]:.3f} on smoke against {agg(C, GROUPS['smoke'])[0]:.3f} for C+R-CFAR), and A's hard selector does ({agg('S-ii', GROUPS['smoke'])[0]:.3f}); "
+      f"D-lite only moves {agg(C, GROUPS['smoke'])[0] - agg('dl', GROUPS['smoke'])[0]:.2f} m of the {agg(C, GROUPS['smoke'])[0] - agg(G, GROUPS['smoke'])[0]:.2f} m (smoke {agg('dl', GROUPS['smoke'])[0]:.3f}), because a head trained on clean frames, where the two radars tie, learns a mild correction, and the gate scales it by about {gm(GROUPS['smoke']):.2f}. "
+      f"The ungated head gets {agg('dlu', GROUPS['smoke'])[0]:.3f} on smoke and the hard gate {agg('dlh', GROUPS['smoke'])[0]:.3f}, still short of the selector. So the 23-row mean ({agg('dl', allr)[0]:.3f}) is about C+R-GRT's ({agg(G, allr)[0]:.3f}) and well above A's selector ({agg('S-ii', allr)[0]:.3f}); the hard-gate variant ({agg('dlh', allr)[0]:.3f}) is the best D-lite variant, ungated {agg('dlu', allr)[0]:.3f}.")
+    w("- **Read.** D-lite as specified is killed by condition (ii): it does not beat the free selector. Its one useful finding is the clean-regime gain of a fused correction: a selector between the finished columns gains nothing on clean data, a learned fusion gains 0.04 m there. "
+      "That gain is real but small next to the selection gain (the selector's 0.11-0.12 m on the 23-row mean), and it would have to be kept while following GRT where the camera fails; that is what a head trained with degraded or dropped streams (C-lite) is for, not an additive correction trained on clean frames.\n")
+    w("## 6. Pre-registered conditions (design section 11), evaluated as written\n")
     w("| condition | value | met |")
     w("|---|---|---|")
     w(f"| Kill (i): clean above C+R-CFAR's clean + 0.02 (0.438) | {clean:.3f} | **{'KILL' if k1 else 'not met'}** |")
