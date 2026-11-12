@@ -80,18 +80,70 @@ def control_max(p: np.ndarray, full, box: tuple, union: np.ndarray, rng) -> floa
     return float("nan")
 
 
+def fov_mask(az_min: float, az_max: float) -> np.ndarray:
+    """As eval/chamfer_eval.fov_mask (copied so that the workers do not import torch)."""
+    from eval.figures import N_AZ
+    az = np.linspace(-90.0, 90.0, N_AZ)
+    return (az >= az_min) & (az <= az_max)
+
+
+_AZ: dict = {}
+
+
+def _points(grid: np.ndarray) -> np.ndarray:
+    """nrdk PolarChamfer2D.as_points: x = cos(az) * range bin, y = sin(az) * range bin, az over -pi/2..pi/2."""
+    if grid.shape[0] not in _AZ:
+        az = np.linspace(-np.pi / 2, np.pi / 2, grid.shape[0])
+        _AZ[grid.shape[0]] = (np.cos(az), np.sin(az))
+    c, s = _AZ[grid.shape[0]]
+    a, r = np.nonzero(grid)
+    return np.stack([c[a] * r, s[a] * r], -1)
+
+
+def chamfer_kd(pred: np.ndarray, gt_pts: np.ndarray, gt_tree, on_empty: float = 64.0) -> float:
+    """nrdk's polar Chamfer ((mean nearest GT->pred + mean nearest pred->GT) / 2, in range bins) with KD-trees instead of the full
+    pairwise matrix: the same L2 minima, so the value is the same up to float rounding (`check` compares it with eval.polar_chamfer)."""
+    from scipy.spatial import cKDTree
+    pp = _points(pred)
+    if not len(pp) or not len(gt_pts):
+        return on_empty
+    return float((cKDTree(pp).query(gt_pts)[0].mean() + gt_tree.query(pp)[0].mean()) / 2)
+
+
+def chamfer_levels(prob_u8: np.ndarray, gt: np.ndarray, mask: np.ndarray) -> list:
+    from scipy.spatial import cKDTree
+    gp = _points(gt & mask[:, None])
+    tree = cKDTree(gp) if len(gp) else None
+    return [chamfer_kd((prob_u8 >= k) & mask[:, None], gp, tree) for k in K_LEVELS]
+
+
+def cmd_check(a) -> None:
+    """KD-tree Chamfer against eval.polar_chamfer.PolarChamfer2D on a few frames of one development trace (max abs difference, in bins)."""
+    import torch
+    from eval.figures import FOV, N_RNG
+    from eval.polar_chamfer import PolarChamfer2D
+    from iq1m_paths import DATA
+    t = trace_sets()["D"]["fifth"][0]
+    prob = np.load(DATA / "cache/radar_bev/clean" / t / "prob.npy", mmap_mode="r")
+    occ = np.load(DATA / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")
+    mask, metric, worst = fov_mask(*FOV), PolarChamfer2D(mode="chamfer"), 0.0
+    for r in range(0, len(prob), max(1, len(prob) // a.n))[:a.n]:
+        pk = np.asarray(prob[r])
+        gt = np.unpackbits(np.asarray(occ[r]), axis=-1, count=N_RNG).astype(bool)
+        g = torch.from_numpy((gt & mask[:, None])[None])
+        ref = [float(metric(torch.from_numpy(((pk >= k) & mask[:, None])[None]), g)[0]) for k in K_LEVELS]
+        worst = max(worst, max(abs(x - y) for x, y in zip(ref, chamfer_levels(pk, gt, mask))))
+    print(f"check: {a.n} frames x {len(K_LEVELS)} levels, max |kd - nrdk| = {worst:.2e} bins")
+
+
 def measure_trace(item: tuple) -> str:
     kind, trace = item
-    import torch
-    from eval.chamfer_eval import fov_mask
     from eval.figures import FOV, N_AZ, N_RNG, RES
-    from eval.polar_chamfer import PolarChamfer2D
     from fusion.dev_split import refuse_final
     from iq1m_paths import DATA
     from realworld.grt_vru import Grid
     from sbev.common import sb_root_v4
     refuse_final(trace)
-    torch.set_num_threads(1)
     dst = out_dir() / f"{trace.replace('/', '__')}.npz"
     if dst.exists():
         return f"skip {trace}"
@@ -102,14 +154,13 @@ def measure_trace(item: tuple) -> str:
     prob = np.load(DATA / "cache/radar_bev/clean" / trace / "prob.npy", mmap_mode="r")
     occ = np.load(lb / "occ.npy", mmap_mode="r")
     det = boxes_of(trace, rows, TRAIN_CACHES if kind == "T" else DEV_CACHES)
-    full, mask, metric = Grid(N_AZ, N_RNG, RES), fov_mask(*FOV), PolarChamfer2D(mode="chamfer")
+    full, mask = Grid(N_AZ, N_RNG, RES), fov_mask(*FOV)
     rng = np.random.default_rng(SEED + sum(map(ord, trace)))        # per-trace seed, independent of process order
     box_rows, frame_rows = [], []
     for r, f in zip(rows, frac):
         pk = np.asarray(prob[r])
         gt = np.unpackbits(np.asarray(occ[r]), axis=-1, count=N_RNG).astype(bool)
-        g = torch.from_numpy((gt & mask[:, None])[None])
-        cds = [float(metric(torch.from_numpy(((pk >= k) & mask[:, None])[None]), g)[0]) * RES for k in K_LEVELS]
+        cds = [c * RES for c in chamfer_levels(pk, gt, mask)]
         boxes = det.get(int(r))
         nv = [0, 0]
         if boxes:
@@ -296,8 +347,10 @@ def main() -> None:
     m.add_argument("--jobs", type=int, default=8)
     m.add_argument("--limit", type=int, default=0, help="first n traces only (timing)")
     sub.add_parser("report")
+    c = sub.add_parser("check")
+    c.add_argument("--n", type=int, default=12)
     a = ap.parse_args()
-    {"measure": cmd_measure, "report": cmd_report}[a.cmd](a)
+    {"measure": cmd_measure, "report": cmd_report, "check": cmd_check}[a.cmd](a)
 
 
 if __name__ == "__main__":
