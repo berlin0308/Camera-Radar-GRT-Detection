@@ -2,7 +2,7 @@
 # Protocol v5 Phase 0 (docs/designs/v5-detection-first.md sections 3.1, 3.3, 5.1, 12), all under $V5_ROOT = $IQ1M_DATA/scoreboard_v5; v4 stores are only read.
 # One chain per first argument, each in its own tmux session; each stage skips finished outputs: a rerun resumes. Logs in $V5/logs.
 # GPU stages are booked on the `v5` ledger line (wall time x 1 GPU, failures too) and stop before the line passes V5_STOP_H (default 15 GPU-h).
-#   V5=$IQ1M_DATA/scoreboard_v5; L=$V5/logs
+#   L=$IQ1M_DATA/scoreboard_v5/logs
 #   tmux new -d -s v5_links "bash scripts/run_v5_phase0.sh links >> $L/links.log 2>&1"                  # read-only links into scoreboard_v4 + plan.json (CPU, seconds)
 #   tmux new -d -s v5_grt   "bash scripts/run_v5_phase0.sh grt 0 rain snow mud >> $L/grt.log 2>&1"       # GRT maps of the rebuilt rows on GPU <gpu> (5.1)
 #   tmux new -d -s v5_cfar  "bash scripts/run_v5_phase0.sh cfar fifth central ptbreeze >> $L/cfar.log 2>&1"   # CFAR meta, 5 sweeps, rebuilt test rows (CPU)
@@ -10,7 +10,7 @@
 #   tmux new -d -s v5_check "bash scripts/run_v5_phase0.sh check >> $L/check.log 2>&1"                  # every rebuilt cache carries the v5 degradation (CPU)
 #   tmux new -d -s v5_vxn   "bash scripts/run_v5_phase0.sh vxn <rows.json> >> $L/vxn.log 2>&1"           # VoxelNeXt on the target gap (GPUs 0-1 only, rule 14)
 #   tmux new -d -s v5_grt5  "bash scripts/run_v5_phase0.sh grt5 <gpu> <set>... >> $L/grt5.log 2>&1"      # GRT 20 Hz -> GRT-5 maps (sbev/grt5.py; sets: test, val, train)
-# The rebuilt radar rows read configs/degradation_v5.yaml through IQ1M_DEGRADATION_CONFIG, exported here for the radar chains only (never globally).
+# The rebuilt radar rows read configs/degradation_v5.yaml through IQ1M_DEGRADATION_CONFIG, set here for the radar chains only (never globally).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 chain=$1
@@ -93,7 +93,7 @@ case "$chain" in
   vxn)   # vxn <rows.json>: VoxelNeXt on the target gap rows (targets_v5 gap; too-sparse frames: no targets), sm_86 only, any "Error!" fails
     rows=$2
     for t in $($PY -c "import json, sys; print(' '.join(sorted(json.load(open(sys.argv[1])))))" "$rows"); do
-      case $t in *shadyside.west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
+      PYTHONPATH=$REPO $PY -c "import sys; from fusion.dev_split import refuse_final as f; f(sys.argv[1])" "$t"
       if [ -e "$IQ1M_DATA/cache/det/voxelnext_v5_gap/$t/det.npz" ]; then continue; fi
       g=${VXN_GPU:-0}
       cc=$(nvidia-smi --query-gpu=index,compute_cap --format=csv,noheader,nounits | awk -F', ' -v g="$g" '$1 == g {print $2}')

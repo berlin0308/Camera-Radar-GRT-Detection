@@ -119,6 +119,13 @@ class VxnTrace:
             for x, bs in per.items():
                 self.rows[x] = np.array(bs, np.float64).reshape(-1, 6)
                 self.source[x] = c
+        # GT rows that repeat the previous row's LiDAR scan (same timestamp, a LiDAR dropout in the GT cache) get that scan's boxes: rows_of_frames maps a
+        # detector frame to the first of them only
+        first = np.searchsorted(lts, lts, side="left")
+        for x in np.flatnonzero(first != np.arange(len(lts))).tolist():
+            f = int(first[x])
+            if x not in self.rows and f in self.rows:
+                self.rows[x], self.source[x] = self.rows[f], self.source[f]
 
     def of(self, row: int):
         """Boxes [n, 6] of a GT row inside the Cartesian grid, or None if no VoxelNeXt run covers the row."""

@@ -133,6 +133,9 @@ class Targets(unittest.TestCase):
             with mock.patch.object(T, "lidar_ts", lambda tr: np.array([10.0, 10.1, 10.2, 10.3])), mock.patch.object(T, "_guard", lambda tr: tr):
                 v = T.VxnTrace("outdoor/x", caches=("voxelnext_detv1_train",), root=root)
             self.assertIsNone(v.of(2))                                        # no targets, not empty ones
+            with mock.patch.object(T, "lidar_ts", lambda tr: np.array([10.0, 10.1, 10.1, 10.3])), mock.patch.object(T, "_guard", lambda tr: tr):
+                v = T.VxnTrace("outdoor/x", caches=("voxelnext_detv1_train",), root=root)
+            self.assertEqual(len(v.of(2)), 1)                                 # row 2 repeats row 1's LiDAR scan: the same boxes
             self.assertEqual(v.sparse["voxelnext_detv1_train"], 1)
 
 
