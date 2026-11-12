@@ -1,7 +1,7 @@
 #!/bin/bash
 # Protocol v5 Phase 0 (docs/designs/v5-detection-first.md sections 3.1, 3.3, 5.1, 12), all under $V5_ROOT = $IQ1M_DATA/scoreboard_v5; v4 stores are only read.
 # One chain per first argument, each in its own tmux session; each stage skips finished outputs: a rerun resumes. Logs in $V5/logs.
-# GPU stages are booked on the `v5` ledger line (wall time x 1 GPU, failed stages included) and stop before the line passes V5_STOP_H (default 15 GPU-h).
+# GPU stages are booked on the `v5` ledger line (wall time x 1 GPU, failures too) and stop before the line passes V5_STOP_H (default 15 GPU-h).
 #   V5=$IQ1M_DATA/scoreboard_v5; L=$V5/logs
 #   tmux new -d -s v5_links "bash scripts/run_v5_phase0.sh links >> $L/links.log 2>&1"                  # read-only links into scoreboard_v4 + plan.json (CPU, seconds)
 #   tmux new -d -s v5_grt   "bash scripts/run_v5_phase0.sh grt 0 rain snow mud >> $L/grt.log 2>&1"       # GRT maps of the rebuilt rows on GPU <gpu> (5.1)
@@ -93,7 +93,7 @@ case "$chain" in
   vxn)   # vxn <rows.json>: VoxelNeXt on the target gap rows (targets_v5 gap; too-sparse frames: no targets), sm_86 only, any "Error!" fails
     rows=$2
     for t in $($PY -c "import json, sys; print(' '.join(sorted(json.load(open(sys.argv[1])))))" "$rows"); do
-      case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
+      case $t in *shadyside.west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
       if [ -e "$IQ1M_DATA/cache/det/voxelnext_v5_gap/$t/det.npz" ]; then continue; fi
       g=${VXN_GPU:-0}
       cc=$(nvidia-smi --query-gpu=index,compute_cap --format=csv,noheader,nounits | awk -F', ' -v g="$g" '$1 == g {print $2}')

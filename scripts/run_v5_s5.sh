@@ -53,7 +53,7 @@ main() {
       ;;
     combine)
       local s=$1 left
-      left=$($PY -m sbev.grt5 todo --set "$s" </dev/null | wc -l)
+      left=$($PY -m sbev.grt5 todo --set "$s" </dev/null | grep -c . || true)
       if [ "$left" != 0 ]; then echo "combine: the $s library has $left unfinished items" >&2; exit 1; fi
       OMP_NUM_THREADS=1 cpu $PY -m sbev.grt5 combine --set "$s" --jobs "${COMBINE_JOBS:-8}" </dev/null
       say "V5 S5 combine $s DONE"
