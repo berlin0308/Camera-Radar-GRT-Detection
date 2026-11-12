@@ -39,6 +39,8 @@ The same words are given for T (all) minus D per fold, labelled "includes place 
 
 **Limits known in advance.** VoxelNeXt boxes are unaudited pseudo-labels (a noisy box set dilutes both sides equally unless the noise differs by set). T20 is the end of each walk, which may differ systematically from the start. GRT's validation split still influenced checkpoint selection. One checkpoint, clean frames only.
 
+**Amendment, 2026-11-13, before any number was computed** (found while writing the script, from row counts only). (1) T uses every row of `rows/train`, not every 4th: that list is already about every 8th GT row (e.g. 1,070 of 8,558 on one trace), and a further stride would leave too few T20 boxes. (2) Chamfer is also computed at pseudo-logit >= -3.5 (stored level k >= 8), ptbreeze's own `cd_min`; k >= 5 stays the registered operating point for the outcome words. (3) T minus D standardises T to D's range histogram; T80 minus T20 standardises both to T20's.
+
 ## 2. Results
 
 (not computed yet)
