@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion rubric gold items</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1d1f24;--mut:#5d636e;--card:#fff;--line:#d8d6cf;--moving:#1f7a46;--stopped:#8a5a00;--unsure:#555;--ignore:#6b3fa0;--ok:#1f7a46;--no:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8e9ec;--mut:#9aa0ab;--card:#1d2026;--line:#323741;--moving:#5ccb8a;--stopped:#e0b04a;--unsure:#b5b9c2;--ignore:#c39bf0;--ok:#5ccb8a;--no:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+main{max-width:1180px;margin:0 auto}h1{font-size:26px;margin:0 0 4px}h2{margin:34px 0 10px;font-size:19px;border-bottom:1px solid var(--line);padding-bottom:4px}
+p{max-width:75ch}table{border-collapse:collapse;font-size:13px;margin:8px 0}td,th{border:1px solid var(--line);padding:3px 8px;text-align:left}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,560px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.card header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}.cid{font:700 15px ui-monospace,monospace}.cat{color:var(--mut);font-size:12.5px}
+.prop{margin-left:auto;font-weight:700;font-size:13px}.prop.moving{color:var(--moving)}.prop.stopped{color:var(--stopped)}.prop.unsure{color:var(--unsure)}.prop.ignore{color:var(--ignore)}
+.cam{width:100%;height:auto;display:block;border-radius:4px}.row{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}.bev{width:min(100%,250px);height:auto;border-radius:4px}.meta{flex:1;min-width:200px}
+.why{margin:0 0 6px}.small{font-size:11.5px;color:var(--mut);margin:4px 0}.hide{opacity:.85}
+.pilot{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.ans{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px}.ans.ok{color:var(--ok);border-color:var(--ok)}.ans.no{color:var(--no);border-color:var(--no)}
+code{font-size:12.5px}
+</style></head><body><main>
+<h1>Motion rubric: gold-gate items to confirm</h1>
+<p>Ten items with a certain answer for Yihao's gold gate (pass bar 9 of 10), none of them one of the 29 cards and none in any det-v1 set. Please confirm or change each proposed answer; nothing goes to Yihao before that. The rubric: <code>rubric.md</code>.</p>
+<p>10 candidates for the moving / stopped / unsure rubric (Protocol det-v1 motion pass, v5). Each card: camera crops at t-1 s, t and t+1 s (one fixed window, the track's own teacher box in yellow) and the ego-compensated BEV track (forward up, 1 m grid, dots every 0.2 s, rig path in green, LiDAR cells of the three frames in gray as static context). The proposed answer is mine (Claude Code), with a one-line reason; Po-Lin picks.</p>
+<table><tr><th>category</th><th>what it tests</th><th>cards</th><th>proposed</th></tr><tr><td>trap_alongside</td><td>walks alongside the rig at its speed: still in the image, moving in BEV</td><td>2</td><td>moving</td></tr><tr><td>trap_inplace</td><td>turns in place / waves / holds a bike: stopped</td><td>1</td><td>stopped</td></tr><tr><td>stop_ped</td><td>pedestrian standing alone</td><td>2</td><td>stopped</td></tr><tr><td>mov_fast_vru</td><td>VRU moving fast (cyclist)</td><td>1</td><td>moving</td></tr><tr><td>mov_ped</td><td>pedestrian walking</td><td>1</td><td>moving</td></tr><tr><td>mov_car</td><td>car driving</td><td>1</td><td>moving</td></tr><tr><td>parked_car</td><td>parked car</td><td>1</td><td>stopped</td></tr><tr><td>car_in_lane</td><td>car stopped in front of the rig</td><td>1</td><td>stopped</td></tr></table>
+
+<h2>Gold-gate items: proposed answers for Po-Lin to confirm</h2><div class="grid">
+<article class="card" id="g01">
+  <header><span class="cid">g01</span><span class="cat">trap_alongside_1</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="g01_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g01" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g01_bev.png" alt="ego-compensated BEV track of g01" loading="lazy">
+    <div class="meta">
+      <p class="why">Two people walking ahead of the rig along the kerb at about its pace; the box is on one of them, nearly still in the image, but its dots cover about 3 m on the grid.</p>
+      
+      <p class="small">Source: outdoor/shadyside.central, row 6406 (t = 1281.2 s into the trace; shown rows 6401, 6406, 6411; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.33 m/s, 11 samples, class pedestrian, range 8.0 m, world displacement 2.97 m, displacement in the sensor frame 0.29 m, rig speed 1.39 m/s, rig yaw change -0 deg, neighbours within 2.5 m: 1, box yaw span 108 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g02">
+  <header><span class="cid">g02</span><span class="cat">trap_inplace_0</span><span class="prop ignore">proposed: ignore</span></header>
+  <img class="cam" src="g02_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g02" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g02_bev.png" alt="ego-compensated BEV track of g02" loading="lazy">
+    <div class="meta">
+      <p class="why">The box is on a person pictured on an advertising board: not a real person.</p>
+      
+      <p class="small">Source: outdoor/shadyside.central, row 822 (t = 164.5 s into the trace; shown rows 817, 822, 827; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.01 m/s, 11 samples, class pedestrian, range 3.7 m, world displacement 0.05 m, displacement in the sensor frame 3.06 m, rig speed 1.58 m/s, rig yaw change -7 deg, neighbours within 2.5 m: 0, box yaw span 177 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g03">
+  <header><span class="cid">g03</span><span class="cat">stop_ped_0</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="g03_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g03" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g03_bev.png" alt="ego-compensated BEV track of g03" loading="lazy">
+    <div class="meta">
+      <p class="why">Man standing at a crossing, the rig close behind him; the box does not move on the grid.</p>
+      
+      <p class="small">Source: bike/ptbreeze.out, row 702 (t = 140.4 s into the trace; shown rows 697, 702, 707; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.02 m/s, 11 samples, class pedestrian, range 1.5 m, world displacement 0.03 m, displacement in the sensor frame 0.02 m, rig speed 0.01 m/s, rig yaw change -0 deg, neighbours within 2.5 m: 0, box yaw span 10 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g04">
+  <header><span class="cid">g04</span><span class="cat">mov_fast_vru_2</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="g04_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g04" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g04_bev.png" alt="ego-compensated BEV track of g04" loading="lazy">
+    <div class="meta">
+      <p class="why">Scooter rider rolling away from the rig; the dots cover several metres.</p>
+      
+      <p class="small">Source: bike/ptbreeze.out, row 758 (t = 151.6 s into the trace; shown rows 753, 758, 763; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 3.09 m/s, 10 samples, class pedestrian, range 3.5 m, world displacement 5.53 m, displacement in the sensor frame 1.24 m, rig speed 2.53 m/s, rig yaw change -1 deg, neighbours within 2.5 m: 2, box yaw span 92 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g05">
+  <header><span class="cid">g05</span><span class="cat">mov_ped_0</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="g05_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g05" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g05_bev.png" alt="ego-compensated BEV track of g05" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian walking away along the pavement; the dots cover about 3 m on the grid and the walker is clearly mid-stride.</p>
+      
+      <p class="small">Source: outdoor/shadyside.central, row 2850 (t = 570.1 s into the trace; shown rows 2845, 2850, 2855; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.36 m/s, 11 samples, class pedestrian, range 5.6 m, world displacement 2.83 m, displacement in the sensor frame 5.58 m, rig speed 1.40 m/s, rig yaw change +3 deg, neighbours within 2.5 m: 0, box yaw span 165 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g06">
+  <header><span class="cid">g06</span><span class="cat">stop_ped_2</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="g06_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g06" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g06_bev.png" alt="ego-compensated BEV track of g06" loading="lazy">
+    <div class="meta">
+      <p class="why">Person standing by the sign at the kerb; the dots stay together.</p>
+      
+      <p class="small">Source: bike/ptbreeze.out, row 1226 (t = 245.2 s into the trace; shown rows 1221, 1226, 1231; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.02 m/s, 11 samples, class pedestrian, range 5.5 m, world displacement 0.02 m, displacement in the sensor frame 0.53 m, rig speed 0.04 m/s, rig yaw change +5 deg, neighbours within 2.5 m: 0, box yaw span 122 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g07">
+  <header><span class="cid">g07</span><span class="cat">mov_car_2</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="g07_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g07" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g07_bev.png" alt="ego-compensated BEV track of g07" loading="lazy">
+    <div class="meta">
+      <p class="why">Blue SUV driving along the lane; the dots cover more than 10 m.</p>
+      
+      <p class="small">Source: bike/ptbreeze.back, row 1926 (t = 385.2 s into the trace; shown rows 1921, 1926, 1931; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 6.50 m/s, 11 samples, class car, range 2.9 m, world displacement 13.04 m, displacement in the sensor frame 0.94 m, rig speed 6.04 m/s, rig yaw change -1 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g08">
+  <header><span class="cid">g08</span><span class="cat">parked_car_0</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="g08_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g08" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g08_bev.png" alt="ego-compensated BEV track of g08" loading="lazy">
+    <div class="meta">
+      <p class="why">White SUV parked at the kerb; its box does not move on the grid.</p>
+      
+      <p class="small">Source: bike/ptbreeze.back, row 1338 (t = 267.6 s into the trace; shown rows 1333, 1338, 1343; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.01 m/s, 11 samples, class car, range 9.4 m, world displacement 0.03 m, displacement in the sensor frame 0.04 m, rig speed 0.01 m/s, rig yaw change +0 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g09">
+  <header><span class="cid">g09</span><span class="cat">car_in_lane_3</span><span class="prop stopped">proposed: stopped</span></header>
+  <img class="cam" src="g09_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g09" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g09_bev.png" alt="ego-compensated BEV track of g09" loading="lazy">
+    <div class="meta">
+      <p class="why">Silver car standing in the lane ahead while the rig approaches; its box does not move on the grid.</p>
+      
+      <p class="small">Source: outdoor/shadyside.central, row 9090 (t = 1818.1 s into the trace; shown rows 9085, 9090, 9095; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = stopped, speed 0.05 m/s, 11 samples, class car, range 9.4 m, world displacement 0.27 m, displacement in the sensor frame 2.73 m, rig speed 1.47 m/s, rig yaw change -1 deg, neighbours within 2.5 m: 0, box yaw span 0 deg.</p>
+    </div>
+  </div>
+</article>
+<article class="card" id="g10">
+  <header><span class="cid">g10</span><span class="cat">trap_alongside_0</span><span class="prop moving">proposed: moving</span></header>
+  <img class="cam" src="g10_cam.jpg" alt="camera crops at t-1 s, t, t+1 s of g10" loading="lazy">
+  <div class="row">
+    <img class="bev" src="g10_bev.png" alt="ego-compensated BEV track of g10" loading="lazy">
+    <div class="meta">
+      <p class="why">Pedestrian walking ahead of the rig at about its pace: nearly still in the image, but the dots cover about 3 m on the grid.</p>
+      
+      <p class="small">Source: outdoor/fifth, row 3118 (t = 623.6 s into the trace; shown rows 3113, 3118, 3123; row % 4 = 2, so none is a v3.1 test or validation row, and none holds a det-v1 item).</p>
+      <p class="small hide">For Po-Lin and main only, never shown to labellers: automatic track = moving, speed 1.57 m/s, 11 samples, class pedestrian, range 10.3 m, world displacement 3.18 m, displacement in the sensor frame 0.41 m, rig speed 1.45 m/s, rig yaw change +2 deg, neighbours within 2.5 m: 1, box yaw span 161 deg.</p>
+    </div>
+  </div>
+</article></div>
+</main></body></html>

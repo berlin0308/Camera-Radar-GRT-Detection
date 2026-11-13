@@ -1,0 +1,460 @@
+{
+ "prompt": "You label whether one object was moving or stopped, from a short clip. The object is the one inside the yellow box.\n\nYou get two images for the object:\n1. Camera crops at t-1 s, t and t+1 s (left to right), one fixed window, the yellow box drawn where a detector put it at that time. The camera is carried by a person or a bike, so the camera itself moves and turns: an object that stays at the same place in the image may be moving with the camera, and an object that sweeps across the image may be standing still while the camera turns. A frame with a red \"no teacher box\" note has no yellow box; that says nothing about the object's motion.\n2. A top-down map in the camera's frame at t (ego-compensated: the camera's own motion is removed). Forward is up, the grid lines are 1 m apart, the yellow dots are the object's positions every 0.2 s over the 2 s, the yellow rectangles are its footprint at t-1 s, t and t+1 s, the green line is the camera's path, and the gray cells are LiDAR returns of the static scene from the three frames.\n\nJudge the object's displacement over the 2 s against the static background (buildings, the road, parked cars, poles) and against the 1 m grid of the map, never against its position in the image.\n- The object moved 1.2 m or more over the 2 s: answer \"moving\".\n- It moved 0.6 m or less: answer \"stopped\" (standing, waiting, turning in place, waving, holding a bike, parked, stopped at a light).\n- In between, or you cannot tell (occluded for part of the window, a crowd where the box may have jumped to another person, too few frames): answer \"unsure\".\n- When in doubt, answer \"unsure\".\n- If the object is a person sitting or standing inside a vehicle (a car, a bus, a van), answer \"ignore\".\n\nReply with one JSON object and nothing else: {\"answer\": \"moving\" | \"stopped\" | \"unsure\" | \"ignore\", \"displacement_m\": <your estimate of the object's displacement over the 2 s in metres, or null>, \"reason\": \"<one sentence>\"}",
+ "models": {
+  "claude-opus-5-5": {
+   "runs": [
+    {
+     "m01": {
+      "answer": "moving",
+      "displacement_m": 4.0,
+      "reason": "The person is riding an e-scooter away across the crosswalk; on the ego-compensated map the track runs steadily about 4 m up and to the right, well over the 1.2 m threshold."
+     },
+     "m02": {
+      "answer": "moving",
+      "displacement_m": 1.7,
+      "reason": "On the ego-compensated map the track's dots are evenly spaced and run about 1.6\u20132 m toward the camera over the 2 s, which fits the person walking along the path with a helmet in hand."
+     },
+     "m03": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "On the ego-compensated map the three footprints overlap almost exactly while the camera drives toward the truck, so its growth in the image comes from the camera's own approach; the pickup is parked at the curb."
+     },
+     "m04": {
+      "answer": "moving",
+      "displacement_m": 2.2,
+      "reason": "On the ego-compensated map the footprint advances steadily about 2 m toward the camera over the 2 s, and in the crops the pedestrian walks toward the camera along the sidewalk past the static trash can and signs."
+     },
+     "m05": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The box stays on the same spot beside the pole in all three frames, where a pedestrian appears to be waiting at the crossing, and the top-down track shows the footprints at t-1 s, t and t+1 s essentially overlapping, well under 0.6 m."
+     },
+     "m06": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The boxed figure stands with the group waiting at the crosswalk corner, and the BEV track dots sit on essentially one spot across the 2 s, well under 0.6 m of displacement."
+     },
+     "m07": {
+      "answer": "unsure",
+      "displacement_m": null,
+      "reason": "The box is only present at t-1 s and t, its shape is inconsistent (large and elongated, then tiny), and the map shows about 0.6\u20130.7 m of movement over just 1 s, so the full 2 s displacement cannot be judged reliably."
+     },
+     "m08": {
+      "answer": "unsure",
+      "displacement_m": 0.7,
+      "reason": "The person stands at the curb at t and t+1 s, but in the map the track drifts about 0.7 m, which falls in the ambiguous band, and the t-1 s frame has no teacher box, with the person likely hidden behind the passing pedestrian."
+     },
+     "m09": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "In the ego-compensated map the car's footprints at t-1 s, t and t+1 s nearly coincide and its track dots are clustered, while the camera advances about 3 m, so the car's growth in the image comes from the camera approaching a parked or stopped car."
+     },
+     "m10": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "On the map the footprints at t-1 s, t and t+1 s overlap within about 0.2 m, which matches the person standing still at the curb waiting to cross."
+     },
+     "m11": {
+      "answer": "moving",
+      "displacement_m": 2.0,
+      "reason": "On the ego-compensated map the person's track runs steadily about 2 m toward the camera over the 2 s, and the crops agree, showing them walking along the sidewalk toward the camera as the box grows."
+     },
+     "m12": {
+      "answer": "moving",
+      "displacement_m": 12.0,
+      "reason": "On the ego-compensated map the white car's track runs steadily about 12 m along the road over the 2 s, and in the crops it drives from far down the street to right beside the camera, passing the parked cars."
+     },
+     "m13": {
+      "answer": "moving",
+      "displacement_m": 3.2,
+      "reason": "The ego-compensated track moves steadily forward about 3 m over the 2 s, and the crops show the person walking away across the sidewalk ahead of the camera."
+     },
+     "m14": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "The person stays beside the bus stop pole in all three frames while the camera walks toward them, and the top-down footprints at t-1 s, t and t+1 s overlap within about 0.2 m."
+     },
+     "m15": {
+      "answer": "ignore",
+      "displacement_m": null,
+      "reason": "The boxed object is a person sitting inside a moving white car, so it falls under the in-vehicle rule."
+     },
+     "m16": {
+      "answer": "moving",
+      "displacement_m": 4.7,
+      "reason": "The cyclist is riding forward alongside the camera; on the ego-compensated map the box track advances about 3 m between t-1 s and t and keeps going afterward, about 4\u20135 m over the 2 s, well above 1.2 m."
+     },
+     "m17": {
+      "answer": "moving",
+      "displacement_m": 17.0,
+      "reason": "The pickup crosses the intersection from the left edge at t-1 s to out of frame at t+1 s while the poles and fence stay fixed, and the map track covers roughly 17 m in 2 s."
+     },
+     "m18": {
+      "answer": "moving",
+      "displacement_m": 2.8,
+      "reason": "In the ego-compensated map the track moves steadily forward-left by about 2.8 m over the 2 s, and the crops show a pedestrian walking across the intersection."
+     },
+     "m19": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The person stands waiting at the curb next to the pole, and the map shows all of their positions overlapping within about 0.1 m over the 2 s."
+     },
+     "m20": {
+      "answer": "moving",
+      "displacement_m": 2.9,
+      "reason": "On the map the track moves steadily forward about 3 m over the 2 s, and in the crops the person walks along the sidewalk past the brick building, so the motion is real and not caused by the camera."
+     },
+     "m21": {
+      "answer": "moving",
+      "displacement_m": 2.6,
+      "reason": "The ego-compensated track advances steadily forward about 2.6 m over the 2 s against the 1 m grid, and the crops show the person walking down the street."
+     },
+     "m22": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "In the ego-compensated map the track dots and the three footprints overlap within well under a metre beside the building wall, and the crops show the man standing still with a hand on his hip while the camera walks up to him."
+     },
+     "m23": {
+      "answer": "ignore",
+      "displacement_m": null,
+      "reason": "The yellow box sits on the side window of the Mr. Rooter van, so the detection is a person or figure inside a vehicle, and it appears in only one frame."
+     },
+     "m24": {
+      "answer": "unsure",
+      "displacement_m": null,
+      "reason": "There is no box at t-1 s, and the detections at t and t+1 s look like a reflection or figure in the shop window that jumps about 1 m on the map, so the real motion cannot be judged."
+     },
+     "m25": {
+      "answer": "unsure",
+      "displacement_m": 0.7,
+      "reason": "On the map the track shifts only about 0.7 m over the 2 s, which falls in the ambiguous range; the person looks like they are standing near the storefront doorway, but the box is far away and its orientation changes at t+1 s, so depth jitter can't be ruled out."
+     },
+     "m26": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "In the ego-compensated map the car's three footprints nearly coincide and its track dots sit in one tight cluster, so it stayed at the curb while it only grows larger in the image because the camera walks toward it."
+     },
+     "m27": {
+      "answer": "unsure",
+      "displacement_m": 1.0,
+      "reason": "The map track moves only about 0.5\u20131.1 m over the frames available, which falls in the ambiguous range, and there is no box at t+1 s, so the full 2 s displacement cannot be confirmed."
+     },
+     "m28": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The person stands still at the curb by the crosswalk, and the map track is clustered in one spot with almost no displacement over the 2 s."
+     },
+     "m29": {
+      "answer": "stopped",
+      "displacement_m": 0.4,
+      "reason": "The boxed pedestrian waits at the corner with the group, partly hidden behind the woman in purple, and the BEV track stays clustered within about 0.4 m over the 2 s."
+     }
+    },
+    {
+     "m01": {
+      "answer": "moving",
+      "displacement_m": 3.5,
+      "reason": "The scooter rider rides away across the crosswalk, and the ego-compensated track spans several metres on the 1 m grid over the 2 s."
+     },
+     "m02": {
+      "answer": "moving",
+      "displacement_m": 2.0,
+      "reason": "The ego-compensated track moves steadily about 2 m toward the camera over the 2 s, well beyond the 1.2 m threshold, and the person is mid-stride walking along the path in the crops, although only the middle frame has a detector box."
+     },
+     "m03": {
+      "answer": "stopped",
+      "displacement_m": 0.15,
+      "reason": "In the ego-compensated map the truck's footprints at t-1 s, t and t+1 s overlap almost exactly while the camera drives up toward it, so its growth in the image comes from the camera approaching a stationary (parked or waiting) pickup."
+     },
+     "m04": {
+      "answer": "moving",
+      "displacement_m": 2.2,
+      "reason": "On the ego-compensated map the footprints advance steadily about 2 m toward the camera over the 2 s, and in the crops the pedestrian grows larger as they walk toward the camera across the static sidewalk."
+     },
+     "m05": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The box stays fixed at the pole across all three frames, apparently on a person waiting behind it at the crossing, and the map footprints at t-1 s, t and t+1 s overlap almost exactly with negligible displacement."
+     },
+     "m06": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The boxed pedestrian is waiting at the crosswalk corner with others, and the map track stays clustered in one spot across the 2 s, relative to the static curb and pole."
+     },
+     "m07": {
+      "answer": "unsure",
+      "displacement_m": null,
+      "reason": "The person near the pole is partly hidden behind the people in front, the box shrinks to a fragment at t and is missing at t+1 s, and the map track covers only about 0.6 m with an inconsistent footprint, so the 2 s displacement can't be judged reliably."
+     },
+     "m08": {
+      "answer": "unsure",
+      "displacement_m": 0.65,
+      "reason": "The person looks like they are standing at the curb with a companion, but the map track spreads about 0.65 m, just over the 0.6 m stopped limit, and the t-1 s frame has no box, so the reading is borderline."
+     },
+     "m09": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "In the ego-compensated map the track dots and the three footprints overlap at one spot, and the car only grows in the image because the camera walks toward it."
+     },
+     "m10": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "On the ego-compensated map the footprints at t-1 s, t and t+1 s nearly overlap within a fraction of a 1 m cell, consistent with the man standing at the curb waiting to cross."
+     },
+     "m11": {
+      "answer": "moving",
+      "displacement_m": 2.0,
+      "reason": "On the map the footprint moves about 2 m toward the camera over the 2 s, and in the crops the person is walking along the sidewalk toward the camera past the static signs and building."
+     },
+     "m12": {
+      "answer": "moving",
+      "displacement_m": 12.0,
+      "reason": "The white sedan drives toward and past the camera along the road while the parked cars and buildings stay fixed, and the map track covers about 12 m over the 2 s."
+     },
+     "m13": {
+      "answer": "moving",
+      "displacement_m": 3.2,
+      "reason": "On the ego-compensated map the track moves steadily forward about 3 m over the 2 s, and in the crops the person is walking away along the sidewalk past the static building and fire hydrant."
+     },
+     "m14": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "The person stays beside the bus-stop pole at the curb in all three frames, and the map footprints overlap within about 0.3 m while only the camera moves forward."
+     },
+     "m15": {
+      "answer": "ignore",
+      "displacement_m": null,
+      "reason": "The yellow box sits on the rear side window of a passing white car, so the tracked object is a person inside a vehicle."
+     },
+     "m16": {
+      "answer": "moving",
+      "displacement_m": 4.8,
+      "reason": "In the ego-compensated map the cyclist's track runs steadily forward about 3 m from t-1 s to t and keeps going afterward, roughly 4\u20135 m over the 2 s, as it rides ahead along the road."
+     },
+     "m17": {
+      "answer": "moving",
+      "displacement_m": 17,
+      "reason": "The pickup truck drives across the intersection: it is at the left edge at t-1 s, centred at t and gone by t+1 s, and its map track covers about 17 m against the static scene over the 2 s."
+     },
+     "m18": {
+      "answer": "moving",
+      "displacement_m": 2.8,
+      "reason": "The pedestrian is walking across the intersection, and the ego-compensated track moves steadily up and to the left by about 2.8 m over the 2 s."
+     },
+     "m19": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The person stands still at the curb waiting to cross, staying in the same spot next to the pole and the tactile paving across all three frames, and the map track is clustered within about 0.1 m."
+     },
+     "m20": {
+      "answer": "moving",
+      "displacement_m": 2.9,
+      "reason": "The ego-compensated track advances steadily forward about 3 m over the 2 s, and in the crops the person walks past the static building and parked cars ahead of the camera."
+     },
+     "m21": {
+      "answer": "moving",
+      "displacement_m": 2.6,
+      "reason": "On the ego-compensated map the footprint advances steadily forward about 2.6 m over the 2 s, and the crops show the person mid-stride, walking away down the street ahead of the camera."
+     },
+     "m22": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "On the map the footprints at t-1 s, t and t+1 s overlap tightly near the building while the camera walks toward the person, and the crops show the man standing in place in a line by the storefront."
+     },
+     "m23": {
+      "answer": "ignore",
+      "displacement_m": null,
+      "reason": "The yellow box sits on the side panel of the Mr. Rooter van, so it is a printed figure on a vehicle rather than a pedestrian, and the map shows only a single box at t with no track to measure displacement."
+     },
+     "m24": {
+      "answer": "unsure",
+      "displacement_m": null,
+      "reason": "There is no box at t-1 s, and the boxed figure looks like a reflection or mannequin in the shop window. Its short track jumps about 1 m between t and t+1 s, which is inconsistent and too short to judge reliably."
+     },
+     "m25": {
+      "answer": "unsure",
+      "displacement_m": 0.7,
+      "reason": "On the ego-compensated map the track shifts only about 0.7 m over the 2 s, between the stopped and moving thresholds; in the crops the person stays beside the other pedestrian at the storefront, which looks mostly stationary but is not conclusive."
+     },
+     "m26": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "On the ego-compensated map the car's footprints at t-1 s, t and t+1 s overlap almost exactly and its track dots sit in one spot, so it is parked at the curb; it only grows in the image because the camera walks toward it."
+     },
+     "m27": {
+      "answer": "unsure",
+      "displacement_m": 1.0,
+      "reason": "The map track shows about 0.5\u20130.6 m of motion per second between t-1 s and t, putting the 2 s displacement near 1 m, between the two thresholds, and the t+1 s frame has no box to confirm it."
+     },
+     "m28": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The person stands at the curb ramp in all three frames, and the map track stays clustered in one spot, well under 0.6 m."
+     },
+     "m29": {
+      "answer": "stopped",
+      "displacement_m": 0.4,
+      "reason": "The person is waiting with the group at the crosswalk, and on the map the track dots and footprints stay within about half a metre of each other relative to the static scene."
+     }
+    }
+   ],
+   "usd": 0.6592,
+   "tokens_in": 99586,
+   "tokens_out": 13042
+  },
+  "claude-fable-5-1": {
+   "runs": [
+    {
+     "m01": {
+      "answer": "moving",
+      "displacement_m": 3.5,
+      "reason": "The scooter rider on the map travels about 3-4 m forward-right over the window, and in the images they pull away from the camera and exit the frame."
+     },
+     "m02": {
+      "answer": "moving",
+      "displacement_m": 1.3,
+      "reason": "The pedestrian carrying bags is mid-stride walking along the road edge, and the ego-compensated track shows roughly 1.2-1.4 m of displacement across the grid over the window."
+     },
+     "m03": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "The pickup's footprints at t-1, t and t+1 overlap almost exactly on the ego-compensated map while the camera approaches it, so the truck is parked/stopped."
+     },
+     "m04": {
+      "answer": "moving",
+      "displacement_m": 2.0,
+      "reason": "The person walks toward the camera, with the map track moving about 2 m downward over the 2 s against the static LiDAR scene and the 1 m grid."
+     },
+     "m05": {
+      "answer": "stopped",
+      "displacement_m": 0.1,
+      "reason": "The person stands beside the pole at the crosswalk in all three frames and the map shows the footprints stacked at the same spot with negligible displacement."
+     },
+     "m06": {
+      "answer": "stopped",
+      "displacement_m": 0.4,
+      "reason": "The person partially hidden behind the man with the backpack stays at the same spot by the pole across all three frames, and the map track shows well under 1 m of displacement."
+     },
+     "m07": {
+      "answer": "unsure",
+      "displacement_m": 0.6,
+      "reason": "The box is on a pedestrian partly occluded by a pole in a small group, the box jumps between frames and is missing at t+1, and the map shows only ~0.5 m of displacement, so the track is unreliable."
+     },
+     "m08": {
+      "answer": "stopped",
+      "displacement_m": 0.4,
+      "reason": "The person in the green hoodie stands at the curb in the same spot relative to the sidewalk and bus in both frames, and the map track stays within about 0.4 m."
+     },
+     "m09": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "The white car's footprints at t-1, t and t+1 overlap almost completely on the ego-compensated map while the camera approaches it, so it is stationary (parked/stopped) against the static scene."
+     },
+     "m10": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "The man stands at the crosswalk edge next to the pole across all frames and the map shows his footprints clustered within ~0.2 m while the camera moves past him."
+     },
+     "m11": {
+      "answer": "moving",
+      "displacement_m": 2.0,
+      "reason": "The person walks toward the camera, with the map showing the track advancing about 2 m downward over the 2 s window against the static scene."
+     },
+     "m12": {
+      "answer": "moving",
+      "displacement_m": 14.0,
+      "reason": "The car approaches from far down the road at t-1 to passing right beside the camera at t+1, and the map track spans roughly 14 m."
+     },
+     "m13": {
+      "answer": "moving",
+      "displacement_m": 2.2,
+      "reason": "The map shows the pedestrian's track advancing about 2 m forward over the 2 s relative to the static LiDAR scene, consistent with the person walking away across the crosswalk area."
+     },
+     "m14": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "The person stands at the pole by the bus stop across all three frames and the map footprints at -1 s, t and +1 s overlap within ~0.3 m while the camera approaches."
+     },
+     "m15": {
+      "answer": "ignore",
+      "displacement_m": null,
+      "reason": "The boxed object is a person sitting inside a moving car, so it falls under the ignore rule."
+     },
+     "m16": {
+      "answer": "moving",
+      "displacement_m": 4.5,
+      "reason": "The cyclist's track on the ego-compensated map advances roughly 4\u20135 m forward over the 2 s, consistent with riding alongside the camera."
+     },
+     "m17": {
+      "answer": "moving",
+      "displacement_m": 16,
+      "reason": "The white pickup crosses the whole frame in 2 s and the map shows its track spanning roughly 16 m from left to right against the static LiDAR background."
+     },
+     "m18": {
+      "answer": "moving",
+      "displacement_m": 2.5,
+      "reason": "The pedestrian's footprint on the ego-compensated map travels about 2.5 m diagonally across the grid between t-1 s and t+1 s, consistent with walking across the road."
+     },
+     "m19": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "The person in the purple hoodie stands at the curb waiting beside the same pole and other pedestrians across all three frames, and the map track stays within a few tenths of a metre."
+     },
+     "m20": {
+      "answer": "moving",
+      "displacement_m": 2.0,
+      "reason": "The pedestrian walks away from the camera along the street; the ego-compensated track shows roughly 2 m of forward displacement over the 2 s against the static LiDAR scene."
+     },
+     "m21": {
+      "answer": "moving",
+      "displacement_m": 2.2,
+      "reason": "The pedestrian walks away from the camera, with the map track advancing about 2.2 m forward over the 2 s relative to the static scene."
+     },
+     "m22": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "The map shows the person's footprints at all three times overlapping in nearly the same spot while the camera approaches, and in the crops he stays beside the same hydrant/tree area, so he is standing still."
+     },
+     "m23": {
+      "answer": "ignore",
+      "displacement_m": null,
+      "reason": "The yellow box sits on the side window of the passing Mr. Rooter van, i.e. a person inside a vehicle, and only one frame has a box."
+     },
+     "m24": {
+      "answer": "unsure",
+      "displacement_m": 0.6,
+      "reason": "The box at t sits on a small ambiguous object near the shop window while at t+1 it covers a walking pedestrian, so the track may have jumped and only two frames are available; the map shows roughly 0.5 m between t and t+1 footprints, which is inconclusive."
+     },
+     "m25": {
+      "answer": "unsure",
+      "displacement_m": 0.7,
+      "reason": "The map track shows the pedestrian shifting only about 0.6-0.7 m over the 2 s, while the image growth is mostly explained by the camera advancing ~2 m, so the displacement sits in the ambiguous range."
+     },
+     "m26": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "The three footprints on the ego-compensated map overlap at the same spot while the camera walks ~2.5 m toward it, so the car is parked/stationary and only grows in the image due to ego motion."
+     },
+     "m27": {
+      "answer": "unsure",
+      "displacement_m": 0.4,
+      "reason": "The person near the minivan appears to barely move between frames (yellow track spans only ~0.4 m), but the box is missing at t+1 s and there are two people close together near the van, so the box may have jumped between them."
+     },
+     "m28": {
+      "answer": "stopped",
+      "displacement_m": 0.2,
+      "reason": "The pedestrian stands at the same spot relative to the curb markings and background in all three frames, and the map track shows the footprints clustered within well under 0.6 m."
+     },
+     "m29": {
+      "answer": "stopped",
+      "displacement_m": 0.3,
+      "reason": "The boxed person in the blue jacket stands near the pole with the group waiting at the crossing, and the BEV track stays within a few tenths of a metre over the 2 s."
+     }
+    }
+   ],
+   "usd": 0.6979,
+   "tokens_in": 49793,
+   "tokens_out": 4000
+  }
+ }
+}
