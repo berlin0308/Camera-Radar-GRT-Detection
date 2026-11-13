@@ -7,7 +7,7 @@ and a versioned, hash-checked label set that the scorer reads.
 Readers: truth(version, scoring) -> {(trace, row): [Truth]} for every label row, after verify().
 
   IQ1M_DATA=.../data_s4 python detect/gt_build.py queue
-  IQ1M_DATA=.../data_s4 python detect/gt_build.py freeze --version det-gt-v1-dev --human <po-lin labels.json> [--audit <audit.json>]
+  IQ1M_DATA=.../data_s4 python detect/gt_build.py freeze --version det-gt-v1-dev --human <po-lin labels.json> --audit <box_result.json> <frame_result.json>
       --long-vru-fix work/long_vru_fix.json
 """
 import argparse
@@ -180,12 +180,12 @@ def cmd_freeze(a) -> None:
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     inputs = sorted({str(p) for p in (WORK.glob("candidates__*.json"))} | {str(WORK / "key.json"), str(WORK / "claude/claude.json"), str(WORK / "queue.json")}
                     | ({str(WORK / "second/routing.json"), str(WORK / "second/plan.json")} if sec else set())
-                    | ({str(Path(a.human))} if a.human else set()) | ({str(Path(a.audit))} if a.audit else set())
+                    | ({str(Path(a.human))} if a.human else set()) | {str(Path(f)) for f in a.audit}
                     | ({str(Path(a.long_vru_fix))} if a.long_vru_fix else set()))
     man = {"version": a.version, "protocol": CFG["version"], "commit": commit, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "model": "claude-opus-5-5 (Claude Code agents)", "config_sha256": sha(REPO / "configs/det_protocol.yaml"),
            "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
-           "audit": json.load(open(a.audit)) if a.audit else None, "candidates_high_fallback": a.candidates_high,
+           "audit": {Path(f).name: json.load(open(f)) for f in a.audit} or None, "candidates_high_fallback": a.candidates_high,
            "second_rater": bool(sec),
            "long_vru_fix": {"amendment": "5", "rule": CFG["long_vru_fix"], "boxes": n_fix,
                             "refit": sum(b.get("long_fix", {}).get("action") == "refit" for b in recs)},
@@ -269,7 +269,7 @@ def main() -> None:
     ap.add_argument("cmd", choices=["queue", "freeze"])
     ap.add_argument("--version", default="det-gt-v1-dev")
     ap.add_argument("--human", default=None)
-    ap.add_argument("--audit", default=None)
+    ap.add_argument("--audit", nargs="*", default=[], help="A5 results: work/audit/box_result.json work/audit/frame_result.json")
     ap.add_argument("--long-vru-fix", default=None, help="Amendment 5: the detect/gt_longbox.py plan (required by freeze)")
     ap.add_argument("--candidates-high", action="store_true", help="A2 fallback: route every VoxelNeXt candidate to the queue")
     a = ap.parse_args()

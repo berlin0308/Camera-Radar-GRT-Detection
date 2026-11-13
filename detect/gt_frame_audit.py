@@ -6,9 +6,13 @@
          labels (--human), with Amendment 5's long-box plan (work/long_vru_fix.json) applied. One frame per JSON shard
          (~0.5 MB), so the page opens on the current frame only. Answers go to the page's `frames` collection:
          {missed_vru, missed_vehicle, note, ts, order}.
-  (scoring, GT recall = boxed / (boxed + missed) per class with Wilson intervals, comes after Po-Lin's answers)
+  score  snapshot Po-Lin's answers (an ArtifactData `frames` export dir) -> work/audit/frame_labels.json, and report missed objects per
+         frame and GT recall = boxed / (boxed + missed) per class with Wilson 95 % intervals -> work/audit/frame_result.json. "Boxed" =
+         counted GT boxes of the class inside the scored region (as drawn); a variant also counts the class's ignore regions as covered
+         objects (an upper bound: an ignore region need not hold an object). No bar (§3.6.2): a disclosed limit. Skipped frames are left out.
 
   IQ1M_DATA=.../data_s4 python detect/gt_frame_audit.py page --human work/human/queue_labels.json --out <dir>
+  IQ1M_DATA=.../data_s4 python detect/gt_frame_audit.py score --human work/human/queue_labels.json --labels <export>/frames
 """
 import argparse
 import base64
@@ -178,13 +182,64 @@ def cmd_page(a) -> None:
           sum(i["n"]["vehicle"] for i in items), "vehicle boxes,", sum(i["n"]["ignore"] for i in items), "ignore regions in the region")
 
 
+def recall(boxed: dict, missed: dict) -> dict:
+    """Per class -> {boxed, missed, recall, wilson95}."""
+    from detect.gt_audit import wilson
+    out = {}
+    for g in ("vru", "vehicle"):
+        b, m = boxed[g], missed[g]
+        out[g] = {"boxed": b, "missed": m, "recall": b / (b + m) if b + m else None, "wilson95": wilson(b, b + m)}
+    return out
+
+
+def cmd_score(a) -> None:
+    from detect.gt_audit import labels_from_dir
+    from detect.gt_longbox import apply, load_plan
+    ans = labels_from_dir(Path(a.labels))
+    key = json.load(open(AUD / "frame_page_key.json"))
+    assert set(ans) <= set(key["frames"]), sorted(set(ans) - set(key["frames"]))[:5]
+    assert key["human_sha256"] == GB.sha(Path(a.human)) and key["long_vru_fix_sha256"] == GB.sha(GB.WORK / "long_vru_fix.json"), \
+        "the page was built from other queue labels or another long-box plan"
+    json.dump(ans, open(AUD / "frame_labels.json", "w"), indent=1)
+    smp = json.load(open(AUD / "frame_sample.json"))["frames"]
+    recs, claude = GB.load_work()
+    apply(recs, load_plan(GB.WORK / "long_vru_fix.json"))
+    GB.assign_final(recs, claude, GB.second_routing(), json.load(open(a.human)), set(json.load(open(GB.WORK / "queue.json"))["items"]))
+    pairs = frame_truths(recs, smp)
+    boxed, covered, missed, per = defaultdict(int), defaultdict(int), defaultdict(int), {}
+    for fid, k in key["frames"].items():
+        x = ans.get(fid, {})
+        if "missed_vru" not in x:
+            continue
+        P = [t for t, _ in pairs[(k["trace"], k["row"])] if S.in_region(t.x, t.y)]
+        for g in ("vru", "vehicle"):
+            nb = sum(t.group == g and t.kind == "counted" for t in P)
+            boxed[g] += nb
+            covered[g] += nb + sum(t.group == g and t.kind == "ignore" for t in P)
+        missed["vru"] += int(x["missed_vru"])
+        missed["vehicle"] += int(x["missed_vehicle"])
+        per[fid] = {"missed_vru": int(x["missed_vru"]), "missed_vehicle": int(x["missed_vehicle"]), "note": x.get("note", "")}
+    res = {"frames": len(per), "skipped": len(key["frames"]) - len(per),
+           "missed_per_frame": {g: missed[g] / len(per) for g in ("vru", "vehicle")} if per else None,
+           "recall": recall(boxed, missed), "recall_with_ignore_regions": recall(covered, missed),
+           "labels_sha256": GB.sha(AUD / "frame_labels.json"), "per_frame": per}
+    json.dump(res, open(AUD / "frame_result.json", "w"), indent=1)
+    print(f"{res['frames']} frames ({res['skipped']} skipped); missed per frame {res['missed_per_frame']}")
+    for nm in ("recall", "recall_with_ignore_regions"):
+        for g, r in res[nm].items():
+            lo, hi = r["wilson95"]
+            print(f"  {nm:27s} {g:8s} boxed {r['boxed']:3d} missed {r['missed']:3d} recall {r['recall']} [{lo:.2f}, {hi:.2f}]")
+    print("  notes:", {f: v["note"] for f, v in per.items() if v["note"]})
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["page"])
+    ap.add_argument("cmd", choices=["page", "score"])
     ap.add_argument("--human", default=None)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--labels", default=None)
     a = ap.parse_args()
-    {"page": cmd_page}[a.cmd](a)
+    {"page": cmd_page, "score": cmd_score}[a.cmd](a)
 
 
 if __name__ == "__main__":
