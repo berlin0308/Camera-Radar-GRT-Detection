@@ -1,0 +1,12 @@
+{
+ "frame_row": 10240,
+ "extra_cells_median": -1142,
+ "mean_cells": {
+  "gt": 2682.5311355311355,
+  "clean": 2732.5824175824177,
+  "rain_s3": 1236.3736263736264,
+  "clean_norm_ge8": 16542.347985347984,
+  "rain_s3_norm_ge8": 10503.0
+ },
+ "n_frames_for_means": 273
+}
