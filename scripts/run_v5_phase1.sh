@@ -63,7 +63,7 @@ main() {
         left=$((stop_s - ($(date +%s) - t0)))
         if [ "$left" -le 0 ]; then echo "GRT-5 maps for the fifth R-GRT-5 heads passed $((stop_s / 3600)) GPU-h: stop and report" >&2; exit 1; fi
         gpu_step "v5 grt5 a3_fifth_train $item (GPU $gpu)" 0.5 timeout "$left" env CUDA_VISIBLE_DEVICES="$gpu" $PY -m sbev.grt5 run --set a3_fifth_train \
-          --item "$item" --device cuda:0
+          --item "$item" --device cuda:0 || { echo "GRT-5 maps for the fifth R-GRT-5 heads stopped (exit $?; 124 = passed $((stop_s / 3600)) GPU-h): stop and report" >&2; exit 1; }
       done
       OMP_NUM_THREADS=1 nice -n 19 $PY -m sbev.grt5 combine --set a3_fifth_train --jobs 8 </dev/null
       for f in fifth central ptbreeze; do

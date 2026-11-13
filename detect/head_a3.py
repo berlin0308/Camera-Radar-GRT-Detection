@@ -447,9 +447,18 @@ def cmd_train(a) -> None:
     cfg["fingerprint_v5"] = fingerprint(code_hashes_v5())
     (out / "run_config.json").write_text(json.dumps(cfg, indent=1))
     print(f"{out.name}: {len(items)} training frames, {cfg['positives']} positives, {maps.shape[1]} channels", flush=True)
-    model = train(maps, list(pos), list(ign), a.seed, a.steps, a.device, open(out / "head_log.jsonl", "w"))
+    import torch
+    if (out / "head.pt").exists() and (out / "head_done.json").exists() and json.loads((out / "head_done.json").read_text()) == {"steps": a.steps, "seed": a.seed}:
+        from detect.bev_box_head import Head
+        model = Head(maps.shape[1]).to(a.device)                      # a rerun after a failed selection / forward: the trained head is kept
+        model.load_state_dict(torch.load(out / "head.pt", map_location=a.device))
+        model.eval()
+        print(f"{out.name}: head trained before, resuming at selection", flush=True)
+    else:
+        model = train(maps, list(pos), list(ign), a.seed, a.steps, a.device, open(out / "head_log.jsonl", "w"))
+        torch.save(model.state_dict(), out / "head.pt")
+        (out / "head_done.json").write_text(json.dumps({"steps": a.steps, "seed": a.seed}))
     del maps
-    __import__("torch").save(model.state_dict(), out / "head.pt")
     # selection on the fold's labelled validation shard rows
     sel_rows = selection_rows(a.fold)
     if a.smoke:
@@ -463,7 +472,7 @@ def cmd_train(a) -> None:
         save_det(det_file(a.method, a.fold, a.seed, "val_clean", t, smoke_root), rs, np.load(DATA / "cache/lidar_bev/clean" / t / "lidar_ts.npy")[rs],
                  [vd[(t, r)] for r in rs])
     # zero-shot forwards on the fold's test label rows: clean and the radar weather rows (v5 heads), clean only otherwise
-    rows = V5_RADAR_ROWS if a.method in V5_METHODS else ["clean"]
+    rows = V5_RADAR_ROWS if a.method in V5_METHODS else ["clean"]          # det-v1 methods: clean; Table 5's degraded rows are det-v1's to add
     if a.smoke:
         rows = rows[:2]
     for t, rs in test_rows(a.fold).items():
