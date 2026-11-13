@@ -3,6 +3,7 @@
 
   pilot   the 40 VoxelNeXt-only pilot candidates (§1.4), step A2's check of Claude on the candidate population
   queue   Po-Lin's review queue (§3.4), images in JSON shards
+  (the A5 box audit page is built by detect/gt_audit.py page, with shard_page)
 
 Images are published next to the page as img/<id>_{close,wide,bev}.jpg; labels go to the page's `labels` collection
 (Editors and up), read back with ArtifactData.
@@ -67,21 +68,19 @@ def src_of(k: dict) -> dict:
     return {"label": LABEL_OF[k["src_cls"]], "text": f"VoxelNeXt (LiDAR only) {k['src_cls']}, score {k['score']:.2f}, {k['range']:.1f} m; no OpenBox box of this class nearby"}
 
 
-def cmd_queue(a) -> None:
-    """Po-Lin's review queue (§3.4): the queued items in queue order, images as base64 in ~12 MB JSON shards (a version holds at most
-    511 files, the queue has about 1,600 images)."""
+def shard_page(ids: list, out: Path, title: str, sub: str, shard_mb: float = 12.0) -> tuple:
+    """A blind labelling page for these item ids, in this order: images as base64 in ~12 MB JSON shards (a version holds at most 511 files).
+    Claude's answer and the source appear only after a label is saved. -> (index.html, number of shards)."""
     import base64
     work = DATA / "labels/det_gt/work"
     key = json.load(open(work / "key.json"))["items"]
     claude = json.load(open(work / "claude/claude.json"))
-    q = json.load(open(work / "queue.json"))["items"]
-    out = Path(a.out)
     (out / "data").mkdir(parents=True, exist_ok=True)
     items, shard, size, k = [], {}, 0, 0
-    for i in q:
+    for i in ids:
         imgs = {v: "data:image/jpeg;base64," + base64.b64encode((work / "images" / f"{i}_{v}.jpg").read_bytes()).decode() for v in ("close", "wide", "bev")}
         n = sum(len(x) for x in imgs.values())
-        if size + n > a.shard_mb * 2**20 and shard:
+        if size + n > shard_mb * 2**20 and shard:
             (out / "data" / f"shard_{k:02d}.json").write_text(json.dumps(shard))
             shard, size, k = {}, 0, k + 1
         shard[i], size = imgs, size + n
@@ -90,10 +89,17 @@ def cmd_queue(a) -> None:
                       "boxNote": BOX_NOTE[kk["source"]]})
     if shard:
         (out / "data" / f"shard_{k:02d}.json").write_text(json.dumps(shard))
-    cfg = {"title": "Near-VRU Review Queue", "collection": "labels", "shardPath": "data/shard_{k}.json",
-           "sub": f"{len(items)} pedestrian boxes within 10 m that Claude was not sure about (fifth, shadyside.central, ptbreeze). "
-                  "Label first; Claude's answer and the source appear after you save."}
-    print(build(items, cfg, out), len(items), "items,", k + 1, "shards")
+    cfg = {"title": title, "collection": "labels", "shardPath": "data/shard_{k}.json", "sub": sub}
+    return build(items, cfg, out), k + 1
+
+
+def cmd_queue(a) -> None:
+    """Po-Lin's review queue (§3.4): the queued items in queue order."""
+    q = json.load(open(DATA / "labels/det_gt/work/queue.json"))["items"]
+    page, n = shard_page(q, Path(a.out), "Near-VRU Review Queue",
+                         f"{len(q)} pedestrian boxes within 10 m that Claude was not sure about (fifth, shadyside.central, ptbreeze). "
+                         "Label first; Claude's answer and the source appear after you save.", a.shard_mb)
+    print(page, len(q), "items,", n, "shards")
 
 
 def main() -> None:
