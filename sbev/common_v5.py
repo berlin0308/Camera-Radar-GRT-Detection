@@ -44,7 +44,7 @@ V4_DEPENDENCIES = ["sbev/model.py", "sbev/data.py", "sbev/forward.py", "sbev/rad
                    "eval/det_score.py", "detect/gt_candidates.py", "detect/run_lidar_detector.py"]
 V5_FILES = ["sbev/common_v5.py", "sbev/targets_v5.py", "sbev/det_decode.py", "sbev/grt5.py", "sbev/gate_v5.py", "configs/degradation_v5.yaml", "configs/v5_detection.yaml",
             "sbev/model_v5.py", "sbev/released_init_v5.py", "sbev/loss_v5.py", "sbev/data_v5.py", "sbev/train_v5.py", "sbev/forward_v5.py",   # Phase 1 code: 2026-11-13
-            "eval/v5_score.py"]                                                                                        # scorer, 2026-11-13
+            "eval/v5_score.py", "detect/head_a3.py", "detect/bev_box_head.py"]                                                                                        # scorer, 2026-11-13
 V5_PLANNED = []
 
 
@@ -79,7 +79,8 @@ def code_hashes_v5() -> dict:
 
 # files that decide no input and no weight of a trained v5 network: forwards, decoding, scoring, the gate and this registry. A trained run records every hash
 # (provenance) but its resume and forward check only weight_hashes_v5(), so a later fix to these files never strands a trained run.
-NOT_WEIGHT_FILES = ("sbev/forward_v5.py", "sbev/forward.py", "sbev/gate_v5.py", "sbev/det_decode.py", "eval/det_score.py", "sbev/common_v5.py", "eval/v5_score.py")
+NOT_WEIGHT_FILES = ("sbev/forward_v5.py", "sbev/forward.py", "sbev/gate_v5.py", "sbev/det_decode.py", "eval/det_score.py", "sbev/common_v5.py", "eval/v5_score.py",
+                    "detect/head_a3.py", "detect/bev_box_head.py")     # the radar-only heads' code: recorded, but it decides no Simple-BEV weight
 
 
 def weight_hashes_v5() -> dict:

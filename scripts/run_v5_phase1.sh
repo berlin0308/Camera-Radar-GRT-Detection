@@ -10,7 +10,9 @@
 # point where main asked to stop and report. Every formal column trains and forwards on one GPU type (rule 15): the driver refuses a GPU that is not a
 # Blackwell (compute 12.0, GPUs 2-3), the type Track A used.
 #   L=$IQ1M_DATA/scoreboard_v5/logs; tmux new -d -s v5_p1a "bash scripts/run_v5_phase1.sh phase 1a 3 >> $L/phase1a.log 2>&1"
-# Not here: the radar-only heads of section 7 (Amendment A's head code is not on master).
+#   heads <gpu>      the Phase 1a radar-only heads of section 7 (detect/head_a3.py, det-v1 Amendment 3, seed 0): first the GRT 20 Hz maps of the fold-fifth
+#                    R-GRT-5 heads' training rows (sbev/grt5.py set a3_fifth_train; stops and reports past 2 GPU-h, main 2026-11-13), then R-GRT, R-CFAR-5,
+#                    R-CFAR-1, R-CFAR occupancy-only and R-RA on fifth, central and ptbreeze, and R-GRT-5 mean / max on fifth (other folds: Phase 2)
 set -euo pipefail
 
 main() {
@@ -48,7 +50,28 @@ main() {
     done
     say "MILESTONE v5 ${col}_${fold}_s$seed trained and forwarded"
   }
+  train_head() {  # <gpu> <method> <fold>
+    gpu_step "v5 head $2 $3 s0 (GPU $1)" 0.7 env CUDA_VISIBLE_DEVICES="$1" $PY -m detect.head_a3 train --method "$2" --fold "$3" --seed 0 --device cuda:0
+  }
   case "$what" in
+    heads)
+      local gpu=$1 m f item t0 left stop_s=${V5_GRT5_A3_STOP_S:-7200}
+      blackwell "$gpu"
+      export IQ1M_DEGRADATION_CONFIG=$REPO/configs/degradation_v5.yaml
+      t0=$(date +%s)
+      for item in $($PY -m sbev.grt5 todo --set a3_fifth_train </dev/null); do
+        left=$((stop_s - ($(date +%s) - t0)))
+        if [ "$left" -le 0 ]; then echo "GRT-5 maps for the fifth R-GRT-5 heads passed $((stop_s / 3600)) GPU-h: stop and report" >&2; exit 1; fi
+        gpu_step "v5 grt5 a3_fifth_train $item (GPU $gpu)" 0.5 timeout "$left" env CUDA_VISIBLE_DEVICES="$gpu" $PY -m sbev.grt5 run --set a3_fifth_train \
+          --item "$item" --device cuda:0
+      done
+      OMP_NUM_THREADS=1 nice -n 19 $PY -m sbev.grt5 combine --set a3_fifth_train --jobs 8 </dev/null
+      for f in fifth central ptbreeze; do
+        for m in r_grt r_cfar_5 r_cfar_1 r_cfar_occ r_ra; do train_head "$gpu" "$m" "$f"; done
+      done
+      for m in r_grt_5_mean r_grt_5_max; do train_head "$gpu" "$m" fifth; done
+      say "V5 heads 1a DONE"
+      ;;
     column)
       column "$@"
       say "V5 column $2_$3_s$4 DONE"
