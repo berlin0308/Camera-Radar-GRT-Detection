@@ -523,6 +523,26 @@ Po-Lin, in the det-v1 session: "他現在知道了 還是用。他正在標batch
 
 Constants: `configs/det_protocol.yaml` `second_rater.gold_first_waived`. Code: `detect/gt_second.py::gate`.
 
+### Amendment 5: long pedestrian boxes from the camera teacher are refitted or ignored (2026-11-14, before the label set is frozen)
+
+Po-Lin, relayed by main: "Refit, else ignore". He saw the long boxes while labelling the queue ("box too long", 15 notes). This amendment is fixed before `det-gt-v1-dev` is frozen and before any detector, head or method is scored or trained on det-v1 labels. It changes box geometry only; no label changes.
+
+- **The fault.** For each SAM mask, `detect/openbox_pilot.py` keeps the masked LiDAR points with range ≤ p10 + 1 m. Only the far side of that window is bounded, so a few stray near points inside the mask stretch `minAreaRect` along the camera ray to the person. The strays come from the mask edge, the fisheye edge, or camera–LiDAR timing on the bike. On the queue, 64 of the 66 boxes longer than 2 m lie within 15° of the ray, against 49 % of the shorter boxes. Their points form two range clusters with an empty gap between them: median gap 2.7 m, over 2 m in 70 % of boxes. Such a box's centre lies about l/2 in front of the person, so a centre-matched detection of that person scores as a false positive plus a miss.
+- **Scope.** OpenBox VRU boxes with l > 2 m: 173 of 5,565. VoxelNeXt boxes and vehicles are untouched.
+- **Rule** (thresholds in `configs/det_protocol.yaml` `long_vru_fix`, fixed here). The masks are not stored, so the staged LiDAR points inside the box stand in for the kept masked points. Sort these points by range and split them at the largest gap.
+  - **Refit** when all of the following hold:
+    - the gap is at least 1.0 m;
+    - the far side is clearly denser, meaning it has at least 2× the near side's points;
+    - the far side has at least 8 points.
+
+    The box becomes the `minAreaRect` of the far points, using `openbox_pilot.boxes_of`'s geometry and z rule; its score is kept. If the refitted box is still longer than 2.0 m, it is ignored instead.
+  - **Ignore** in every other case. A box whose final label is `pedestrian` becomes two VRU ignore regions, each with capacity 1, at the centroids of the near and the far cluster, because which side holds the person is not clear. A final label of removal or `unclear` keeps its §2.3 state.
+- **Counts** (`work/long_vru_fix.json`). The plan covers all 173 long boxes: 91 refit, 82 ignore. Among the 91 that are counted pedestrian GT in the scoring region, 48 are refitted and 43 become ignore regions. The ignore cases split into far side not clearly denser (61) and no gap of 1 m (21). The median refitted length is 0.5 m, and the centre moves outward by a median of 1.4 m.
+- **The A5 box audit.** None of the 180 audit items is a long box, so the audit score does not change. The audit judges labels, not geometry. The frame audit is drawn with the fix applied.
+- **Enforced.** `gt_build.py freeze` refuses to run without `--long-vru-fix`, and refuses a plan made under other thresholds. The manifest records the rule and the counts. The original geometry is kept in each record's `long_fix.orig`.
+
+Code: `detect/gt_longbox.py` (`decide`, `apply`) and `detect/gt_build.py::state` (the long-box ignore regions). Tests: `tests/test_gt_longbox.py`.
+
 ## 9. Not verified
 
 - The pilot's 40 labels are Claude only; step A2 checks them. Each stratum has 10 items (Wilson intervals about ±0.3), and some of the 12 fifth items may come from a LiDAR frame 0.1 s off the row.
