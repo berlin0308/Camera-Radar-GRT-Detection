@@ -429,3 +429,29 @@ class V5PhaseOneTest(DriverCase):
                 self.assertEqual([ln.split("--split ")[1].split()[0] for ln in fwd], ["val", "test"] * len(want))
                 self.assertTrue(all("--fold fifth" in ln for ln in trains + fwd))
                 self.assertTrue(any("sbev.budget check --file v5 --stop 124" in ln for ln in lines))
+
+
+class V5HeadsTest(DriverCase):
+    """run_v5_phase1.sh heads: GRT-5 training maps first (stops past the 2 GPU-h limit), then the section 7 heads in order, on a Blackwell only."""
+
+    def test_heads_order(self):
+        out = self.run_driver("run_v5_phase1", ["heads", "2"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("V5 heads 1a DONE", out.stdout)
+        lines = self.called().splitlines()
+        first_head = next(i for i, ln in enumerate(lines) if "detect.head_a3" in ln)
+        self.assertTrue(all(i < first_head for i, ln in enumerate(lines) if "sbev.grt5 run --set a3_fifth_train" in ln or "sbev.grt5 combine" in ln))
+        heads = [(ln.split("--method ")[1].split()[0], ln.split("--fold ")[1].split()[0]) for ln in lines if "detect.head_a3 train" in ln]
+        five = ["r_grt", "r_cfar_5", "r_cfar_1", "r_cfar_occ", "r_ra"]
+        self.assertEqual(heads, [(m, f) for f in ("fifth", "central", "ptbreeze") for m in five] + [("r_grt_5_mean", "fifth"), ("r_grt_5_max", "fifth")])
+
+    def test_grt5_build_stops_past_the_limit(self):
+        out = self.run_driver("run_v5_phase1", ["heads", "2"], V5_GRT5_A3_STOP_S="0")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("stop and report", out.stderr)
+        self.assertNotIn("detect.head_a3", self.called())
+
+    def test_heads_refuse_an_a6000(self):
+        out = self.run_driver("run_v5_phase1", ["heads", "0"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("sbev.grt5 run", self.called())
