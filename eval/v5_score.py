@@ -17,7 +17,8 @@ minimum-cell rule). What v5 adds:
   * D3: per row, delta_r = AP(C+R-GRT) - max(AP(R-GRT head), AP(C)), the max taken per bootstrap resample; row ok if the lower bound >= -0.05, worse if the upper
     bound < -0.05, under every scoring; PASS >= 19 ok rows on every fold, KILL >= 3 worse rows on every fold; the v4-style min is the sensitivity.
   * DiD_M (H_M, section 6): delta(moving) - delta(stopped) of four series under one set of weights; supported / contradicted / unresolved, only where the fold
-    is eligible (unknown share <= 0.40 and both cells >= 40 counted boxes in >= 15 blocks), else descriptive. Never a claim.
+    is eligible (unknown share <= 0.40 and both cells >= 40 counted boxes in >= 15 blocks), else descriptive. Never a claim. Library functions only: score()
+    does not build the motion series yet, because they need the frozen motion-v5 labels (section 6.1).
   * nuScenes-style AP (sensitivity, no claim): the mean over centre-distance thresholds {0.5, 1, 2, 4} m (footprint distance for vehicles) of the 101-point
     AP with precision and recall below 0.1 clipped as nuScenes' calc_ap does (Caesar et al., CVPR 2020).
 Detections come from sbev/forward_v5.py's det.npz (pre-NMS); each column's NMS radius is the one chosen on its validation rows (sbev.gate_v5.choose_nms).
@@ -313,7 +314,7 @@ class Fold:
             blocks = frame_blocks(self.keys, self.traces)
         self.blocks, self.nb = blocks, max(blocks.values()) + 1
         self.W = S.boot_weights(self.nb)
-        self._nms, self._prior, self._truth, self._ser = nms or {}, prior_dets, {}, {}
+        self._nms, self._prior, self._truth, self._ser, self._val = nms or {}, prior_dets, {}, {}, None
 
     def truth(self, scoring: str, source: str | None = None) -> dict:
         """source: None = every box; "openbox" / "voxelnext" = only that origin's boxes counted, the other's turned into ignore regions (as motion strata)."""
@@ -327,18 +328,27 @@ class Fold:
     def nms(self, column: str, seed: int) -> dict:
         if (column, seed) not in self._nms:
             from sbev.gate_v5 import choose_nms, val_dets, val_truth
-            truth, keys, blocks, nb = val_truth(self.fold, self.version)
-            self._nms[(column, seed)] = choose_nms(val_dets(column, seed, self.fold), truth, keys, blocks, nb)
+            if self._val is None:
+                self._val = val_truth(self.fold, self.version)          # once per fold
+            self._nms[(column, seed)] = choose_nms(val_dets(column, seed, self.fold), *self._val)
         return self._nms[(column, seed)]
 
     def has(self, column: str, seed: int, row: str) -> bool:
+        """The column's test detections of `row` exist, and so do its validation detections (needed to choose its NMS radius) unless that is set already."""
         from sbev.forward_v5 import det_path
-        return all(det_path(column, seed, row, t).exists() for t in self.traces if self.rows.get(t))
+        test = all(det_path(column, seed, row, t).exists() for t in self.traces if self.rows.get(t))
+        if not test or (column, seed) in self._nms:
+            return test
+        from sbev.gate_v5 import val_rows_v5
+        return all(det_path(column, seed, "val_clean", t).exists() for t in val_rows_v5(self.fold))
+
+    def frames(self, column: str, seed: int, row: str) -> list:
+        return frames_of(column, seed, row, self.keys, self.nms(column, seed))
 
     def series(self, column: str, seed: int, row: str, scoring: str, group: str = "vru", bucket: str = "near", source: str | None = None) -> "S.Series":
         k = (column, seed, row, scoring, group, bucket, source)
         if k not in self._ser:
-            frames = frames_of(column, seed, row, self.keys, self.nms(column, seed))
+            frames = self.frames(column, seed, row)
             self._ser[k] = series_for(frames, self.truth(scoring, source), self.blocks, self.nb, group, bucket)
         return self._ser[k]
 
@@ -387,6 +397,8 @@ def score(version: str, allow_provisional: bool = False, folds: dict | None = No
             controls[f] = ctl
         out["d2"][f] = {fam: F.cell(("cr_grt", 0), ("cr_cfar", 0), [f"{fam}_s{k}" for k in (1, 2, 3, 4)], c) for fam in FAMILIES}
         out["table_a"][f] = {f"{g}_{bk}": F.cell(("cr_grt", 0), ("cr_cfar", 0), ["clean"], c, g, bk) for g in S.GROUPS for bk in ("near", "far")}
+        out.setdefault("nuscenes_style", {})[f] = {col: {g: nuscenes_ap(F.frames(col, 0, "clean"), F.truth(SCORINGS[0]), F.blocks, F.nb, g)
+                                                         for g in S.GROUPS} for col in ("c", "cr_grt", "cr_cfar")}      # sensitivity, no claim
         if F.has("r_grt", 0, "clean"):
             out["d3"][f] = {rule: {r: d3_row({sc: F.series("cr_grt", 0, r, sc) for sc in SCORINGS}, {sc: F.series("r_grt", 0, r, sc) for sc in SCORINGS},
                                              {sc: F.series("c", 0, r, sc) for sc in SCORINGS}, F.W, c["margin"], rule) for r in ROWS21} for rule in ("max", "min")}

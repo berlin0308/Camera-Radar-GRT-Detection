@@ -21,8 +21,8 @@
   - Anything else is NOT DECIDED, worded "not resolved on the development folds".
 - **D2:** per family, the S1 to S4 mean (`strata_score.paired_mean`), counted over families with one outcome on all three folds.
 - **D3:** per row, the CI of AP(C+R-GRT) − max(AP(R-GRT head), AP(C)); the v4-style min is the sensitivity.
-- **DiD_M:** four series under one set of weights. It is eligible only under the 0.40 unknown share and the 40-box / 15-block minimum; otherwise descriptive, never a claim.
-- **nuScenes-style AP** (sensitivity): see Implementation choices.
+- **DiD_M:** four series under one set of weights. It is eligible only under the 0.40 unknown share and the 40-box / 15-block minimum; otherwise descriptive, never a claim. **Library only:** `score()` does not build the motion series yet, because they need the frozen `motion-v5` labels (section 6.1).
+- **nuScenes-style AP** (sensitivity): written for C, C+R-GRT and C+R-CFAR, both classes, near, clean; see Implementation choices.
 - **Table A** cells (VRU / vehicle × near / far, clean) carry the same outcome words.
 - **Detections:** `sbev/forward_v5.py`'s pre-NMS `det.npz`, with the NMS radius chosen per column on its validation rows (`gate_v5.choose_nms`). A label row missing from a det file is refused.
 
@@ -31,7 +31,8 @@
 2. **The GT-source companion uses Amendment A's minimum cell** (40 counted boxes in 15 blocks). A source below it reads "n too small" and is not compared; otherwise the 13 to 21 % VoxelNeXt-origin share of near VRU would make every fold "depend on the GT source" by noise.
 3. **nuScenes-style AP uses det-v1's 101-point precision envelope**, then nuScenes' `calc_ap` clipping (recall levels up to 0.1 dropped, precision − 0.1 clipped at 0, / 0.9). It averages over 0.5, 1, 2 and 4 m.
 4. **The skill guard reads the prior's AP on the same test rows (S0)**, with K chosen on validation (`gate_v5.prior`), and overrides the statement of every margin.
-5. **D3 needs the radar-only R-GRT head's detections** (`det/r_grt/<row>/<trace>`). Until those exist, D3 reads NOT DECIDED with that reason.
+5. **A column counts as available only with its validation det files** too (its NMS radius is chosen on them), so a column with test files only is skipped rather than stopping the run.
+6. **D3 needs the radar-only R-GRT head's detections** (`det/r_grt/<row>/<trace>`). Until those exist, D3 reads NOT DECIDED with that reason.
 
 ## Commands (after the freeze and the forwards; not run)
 ```

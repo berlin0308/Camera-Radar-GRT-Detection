@@ -218,6 +218,18 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(out["provenance"]["provisional"])
         self.assertTrue(out["provenance"]["config_sha256"].startswith("ceca7e99"))
         self.assertEqual(out["d1"]["controls"]["fifth"], {"vs_cfar_1": "grt_needed", "grt_5_vs_cfar": "grt_needed"})
+        ns = out["nuscenes_style"]["fifth"]
+        self.assertGreater(ns["cr_grt"]["vru"]["mean"], ns["cr_cfar"]["vru"]["mean"])
+        self.assertEqual(ns["c"]["vru"]["mean"], 0.0)
+
+    def test_column_without_validation_files_is_not_available(self):
+        from eval import v5_score as V
+        folds = self.build()
+        F = folds["fifth"]
+        F._nms.pop(("r_grt", 0))
+        with mock.patch("sbev.gate_v5.val_rows_v5", return_value={"outdoor/shadyside.central": [0]}):
+            self.assertFalse(F.has("r_grt", 0, "clean"))                      # test files exist, validation files do not
+            self.assertTrue(F.has("cr_grt", 0, "clean"))                      # NMS already set
 
     def test_missing_rows_are_refused(self):
         from eval.v5_score import frames_of
