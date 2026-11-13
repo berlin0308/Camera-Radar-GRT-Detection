@@ -2,7 +2,7 @@
 
 Status: **ADOPTED 2026-11-12 (Po-Lin), provisional until the det-v1 freeze passes its audits (Decision 1).** Research lane, branch `docs/v5-detection-first`, written 2026-11-11 at Po-Lin's "開始起草" (via main); revised the same day after two fresh-context reviews (section 16) and main's motion-labelling add-on; revised again on 2026-11-12 for the radar weather rule and the radar-clean variants (sections 5.1, 5.2, 16). Docs only: no code, no GPU, no score, no AP computed. Approved by Po-Lin on 2026-11-12 ("那批準 直接跑", via main) as recorded in section 14; the plan and CLAUDE.md edits of Decision 1 are made by main after the merge. The constants live in `configs/v5_detection.yaml`; its sha256 is recorded in `docs/experiments.md` (adoption entry of 2026-11-12). Final folds (`bike/edgewood`, `outdoor/shadyside.west`) are not opened by anything here. `[source]` = read from a cited source; `[own]` = our computation; `ASSUMED` = our choice, no source. Every GPU, cost and hour figure is an ESTIMATE until stated otherwise.
 
-**2026-11-13, before any v5 fusion AP existed:** two dated disclosures were added (3.3 item 8; 5.1) and a reporting addendum was drafted (section 17, **DRAFT until Po-Lin has read it**). No bar, claim, constant or run changed; `configs/v5_detection.yaml` is untouched (sha256 `ceca7e99...`).
+**2026-11-13, before any v5 fusion AP existed:** two dated disclosures were added (3.3 item 8; 5.1) and a reporting addendum was added (section 17, **adopted by Po-Lin on 2026-11-13, "Merge #38 now", via main; in force**). No bar, claim, constant or run changed; `configs/v5_detection.yaml` is untouched (sha256 `ceca7e99...`).
 
 ## 0. Summary
 
@@ -351,9 +351,9 @@ Two fresh-context reviews on 2026-11-11 (`egm-design`, `egm-implementation-readi
 
 **Revision 2026-11-12 (docs only):** adopted by Po-Lin (via main); decisions 1 to 7, 9 and 12 as recommended, 8 Phase 0 only, 10 and 11 later, 13 done per main; config sha256 recorded in `docs/experiments.md`.
 
-**Revision 2026-11-13 (docs only, Explore, no fresh-context review; DRAFT until Po-Lin has read it):** asymmetry 8 added to 3.3 (in-sample GRT maps, from the B7 check); two sentences added to 5.1 (when the weather rule was fixed and what had been seen); section 17 added (order of reporting). No bar, claim, constant, run or GPU figure changed.
+**Revision 2026-11-13 (docs only, Explore, no fresh-context review; adopted by Po-Lin 2026-11-13):** asymmetry 8 added to 3.3 (in-sample GRT maps, from the B7 check); two sentences added to 5.1 (when the weather rule was fixed and what had been seen); section 17 added (order of reporting). No bar, claim, constant, run or GPU figure changed.
 
-## 17. Reporting addendum (2026-11-13; DRAFT, not in force until Po-Lin has read it)
+## 17. Reporting addendum (2026-11-13; adopted by Po-Lin 2026-11-13, in force)
 
 Written by Explore on 2026-11-13 at Po-Lin's request (via main), after the direction review (`docs/explore/direction-review.md`, items B1, B2, B3, B7). **It fixes how v5 results are written up. It changes no run, bar, claim, constant or GPU figure:** sections 4.2, 4.3 and 10 and `configs/v5_detection.yaml` (sha256 `ceca7e99397a1c5dfd16e515785b3b29dfec270a9cdb0938148442cc13a92cbb`) stand as adopted.
 
