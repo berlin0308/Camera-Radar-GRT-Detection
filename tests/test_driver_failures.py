@@ -435,10 +435,13 @@ class V5PhaseOneTest(DriverCase):
 
 
 class V5HeadsTest(DriverCase):
-    """run_v5_phase1.sh heads: GRT-5 training maps first (stops past the 2 GPU-h limit), then the section 7 heads in order, on a Blackwell only."""
+    """run_v5_phase1.sh heads: on an idle A6000 only (Po-Lin 2026-11-13); GRT-5 training maps first (stop past the 2 GPU-h limit), then the 17 heads in order."""
+
+    def run_heads(self, gpu, **env):
+        return self.run_driver("run_v5_phase1", ["heads", gpu], V5_IDLE_SLEEP_S="0", **env)
 
     def test_heads_order(self):
-        out = self.run_driver("run_v5_phase1", ["heads", "2"])
+        out = self.run_heads("0")
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("V5 heads 1a DONE", out.stdout)
         lines = self.called().splitlines()
@@ -449,12 +452,24 @@ class V5HeadsTest(DriverCase):
         self.assertEqual(heads, [(m, f) for f in ("fifth", "central", "ptbreeze") for m in five] + [("r_grt_5_mean", "fifth"), ("r_grt_5_max", "fifth")])
 
     def test_grt5_build_stops_past_the_limit(self):
-        out = self.run_driver("run_v5_phase1", ["heads", "2"], V5_GRT5_A3_STOP_S="0")
+        out = self.run_heads("0", V5_GRT5_A3_STOP_S="0")
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("stop and report", out.stderr)
         self.assertNotIn("detect.head_a3", self.called())
 
-    def test_heads_refuse_an_a6000(self):
-        out = self.run_driver("run_v5_phase1", ["heads", "0"])
+    def test_heads_refuse_a_blackwell(self):
+        out = self.run_heads("2")
         self.assertNotEqual(out.returncode, 0)
+        self.assertIn("A6000s only", out.stderr)
         self.assertNotIn("sbev.grt5 run", self.called())
+
+    def test_heads_refuse_a_busy_gpu(self):
+        out = self.run_heads("0", V5_BUSY_UTIL="5")          # the stub reports 10 % utilization
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("busy", out.stderr)
+        self.assertNotIn("sbev.grt5 run", self.called())
+
+    def test_fusion_columns_still_refuse_an_a6000(self):
+        out = self.run_driver("run_v5_phase1", ["phase", "1a", "0"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("Blackwell GPUs only", out.stderr)
