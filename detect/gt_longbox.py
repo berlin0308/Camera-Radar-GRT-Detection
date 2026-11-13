@@ -93,7 +93,9 @@ def decide(b: dict, pts: np.ndarray) -> dict:
 
 
 def apply(recs: list, plan: dict) -> int:
-    """Apply a plan (id -> decision) to the working records in place; the original geometry is kept in b["long_fix"]. -> records changed."""
+    """Apply a plan (id -> decision) to the working records in place; the original geometry is kept in b["long_fix"]. -> records changed.
+    Call it after gt_build.assign_final: routing (queue bucket, second-rater bucket) reads range and e, and an item is routed on the
+    geometry it was labelled under."""
     n = 0
     for b in recs:
         d = plan.get(b["id"]) if b["id"] else None

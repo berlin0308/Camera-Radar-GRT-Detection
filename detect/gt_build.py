@@ -167,12 +167,12 @@ def cmd_freeze(a) -> None:
     if not a.long_vru_fix:
         sys.exit("Amendment 5: pass --long-vru-fix work/long_vru_fix.json (detect/gt_longbox.py plan)")
     from detect.gt_longbox import apply, load_plan
-    n_fix = apply(recs, load_plan(a.long_vru_fix))
     human = json.load(open(a.human)) if a.human else {}
     queue = json.load(open(WORK / "queue.json"))
     inq = set(queue["items"])
     sec = second_routing()
     assign_final(recs, claude, sec, human, inq, a.candidates_high)
+    n_fix = apply(recs, load_plan(a.long_vru_fix))         # after routing: items are routed on the geometry they were labelled under
     out.mkdir(parents=True)
     (out / "boxes.json").write_text(json.dumps(recs))
     for f in ("prompt_openbox.txt", "prompt_voxelnext.txt"):
