@@ -15,25 +15,31 @@ sys.path.insert(0, str(REPO))
 import numpy as np  # noqa: E402
 
 from explore.radar_reflection import features as F  # noqa: E402
-from explore.radar_reflection.extract import LABELS, OUT, calib_rows  # noqa: E402
+from explore.radar_reflection.extract import LABELS, OUT, VEHICLES, calib_rows  # noqa: E402
 from fusion.dev_split import refuse_final  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 NP = ("reflection", "depiction")
-SCORES = ("S1", "S2", "S3", "S4", "S5", "S6")
+SCORES = ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9")
 SEED = 0
 
 
 def trace_setup(trace: str) -> dict:
     """Per trace: cubes, SLAM and scaled vel-head speed per stored row, the label-free Doppler sign."""
     from eval.ego_speed_curve import slam_speed
-    d = np.load(OUT / (trace.replace("/", "_") + ".npz"))
+    d = dict(np.load(OUT / (trace.replace("/", "_") + ".npz")))
+    vf = OUT / (trace.replace("/", "_") + "__veh.npz")
+    if vf.exists():                                          # vehicle reference rows appended; a row in both files keeps its first copy
+        dv = np.load(vf)
+        d = {k: np.concatenate([d[k], dv[k]]) for k in ("rows", "P", "vel")}
     rows = d["rows"]
     ts_all = np.load(DATA / "cache/lidar_bev/clean" / trace / "ts.npy")
     rj = json.load(open(DATA / "iq1m" / trace / "radar/radar.json"))
     v_slam = slam_speed(trace, ts_all)
     cal = [r for r in calib_rows(trace, ts_all, 100) if r in set(rows.tolist())]
-    pos = {int(r): i for i, r in enumerate(rows)}
+    pos = {}
+    for i, r in enumerate(rows):
+        pos.setdefault(int(r), i)
     votes = {s: float(np.mean([F.sign_votes(F.dc_mask(d["P"][pos[r]]), v_slam[r], rj["doppler_resolution"], s) for r in cal])) for s in (+1, -1)}
     sigma = +1 if votes[+1] > votes[-1] else -1
     if abs(votes[+1] - votes[-1]) < 0.02:
@@ -41,7 +47,8 @@ def trace_setup(trace: str) -> dict:
     moving = [r for r in cal if v_slam[r] > 0.3]
     scale = float(np.median([v_slam[r] / max(d["vel"][pos[r]], 1e-6) for r in moving]))
     mae = float(np.mean([abs(d["vel"][pos[r]] * scale - v_slam[r]) for r in moving]))
-    return {"trace": trace, "P": d["P"], "pos": pos, "ts": ts_all, "dres": rj["doppler_resolution"], "v_slam": v_slam, "vel": d["vel"] * scale,
+    base = np.median(np.stack([F.dc_mask(d["P"][pos[r]]).sum(0) for r in cal]), axis=0)      # [8, 256] label-free per-cell baseline (addendum 1 B, S9)
+    return {"trace": trace, "P": d["P"], "pos": pos, "base": base, "ts": ts_all, "dres": rj["doppler_resolution"], "v_slam": v_slam, "vel": d["vel"] * scale,
             "sigma": sigma, "votes": votes, "vel_scale": scale, "vel_mae": mae, "n_cal": len(cal)}
 
 
@@ -55,7 +62,9 @@ def box_scores(T: dict, r: dict, ego: str, tau_fixed=None, nbins: int = 1) -> di
     vres = F.residual(vax, F.v_static(v, th, T["sigma"]))
     X = F.window(P, ab, rb, nbins=nbins)
     thr = F.tau(v) if tau_fixed is None else tau_fixed
-    return {"S1": F.s1_contrast(P, ab, rb), "S2": F.s2_nonstatic(X, vres, thr), "S3": F.s3_spread(X, vres), "S4": float(F.s4_points(X, P)), "v_ego": v}
+    s7, s8, s9 = F.amp_scores(P, ab, rb, rng, T["base"])
+    return {"S1": F.s1_contrast(P, ab, rb), "S2": F.s2_nonstatic(X, vres, thr), "S3": F.s3_spread(X, vres), "S4": float(F.s4_points(X, P)),
+            "S7": s7, "S8": s8, "S9": s9, "v_ego": v}
 
 
 def occ_scores(trace: str, rows_r: list) -> dict:
@@ -108,6 +117,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     lab = [r for r in csv.DictReader(open(LABELS)) if r["label"] in ("pedestrian", "reflection", "depiction", "other")]
+    lab += list(csv.DictReader(open(VEHICLES)))                # the vehicle reference class (addendum 1 B); never mixed into N, P or K
     traces = sorted({r["trace"] for r in lab})
     refuse_final(traces)
     T = {t: trace_setup(t) for t in traces}
@@ -122,26 +132,26 @@ def main() -> None:
     for r in lab:
         t = T[r["trace"]]
         base = box_scores(t, r, "slam")
-        r.update({k: base[k] for k in ("S1", "S2", "S3", "S4")})
+        r.update({k: base[k] for k in ("S1", "S2", "S3", "S4", "S7", "S8", "S9")})
         r["v_ego_slam"] = base["v_ego"]
         r["v_ego_vel"] = float(t["vel"][t["pos"][r["row"]]])
         r["S2_vel"] = box_scores(t, r, "vel")["S2"]
         for k in ("tau0.3", "tau0.5", "tau1.0", "az3"):
             r["S2_" + k] = box_scores(t, r, "slam", **variants[k])["S2"]
     res = {"setup": {t: {k: T[t][k] for k in ("sigma", "votes", "vel_scale", "vel_mae", "n_cal")} for t in traces}, "auc": {}, "rate": {}, "sens": {}, "desc": {}}
-    groups = {"N": NP, "reflection": ("reflection",), "depiction": ("depiction",), "K_other": ("other",)}
+    groups = {"N": NP, "reflection": ("reflection",), "depiction": ("depiction",), "K_other": ("other",), "V": ("vehicle",)}
     P_ = ("pedestrian",)
     for plat in ("handheld", "bike", "all"):
         for g, labs in groups.items():
             for s in SCORES:
                 res["auc"][f"{plat}|{g}|{s}"] = auc_row(lab, s, labs, P_, plat, 1.0, T)
-        for g in ("N", "K_other"):
+        for g in ("N", "K_other", "V"):
             res["auc"][f"{plat}|{g}|S2_vel"] = auc_row(lab, "S2_vel", groups[g], P_, plat, 1.0, T)
     # multi-score M, held-out
     for plat in ("handheld", "all"):
         for g in ("N", "K_other"):
             sub = [r for r in lab if r["label"] in groups[g] + P_ and (plat == "all" or r["platform"] == plat)]
-            X = np.array([[r["S1"], r["S2"], r["S3"], np.log1p(r["S4"]), r["S5"], r["S6"]] for r in sub], float)
+            X = np.array([[r["S1"], r["S2"], r["S3"], np.log1p(r["S4"]), r["S5"]] for r in sub], float)    # pre-registered M: S1-S5
             keep = ~np.isnan(X).any(1)
             sub, X = [r for r, k in zip(sub, keep) if k], X[keep]
             y = np.array([r["label"] == "pedestrian" for r in sub], float)
@@ -164,7 +174,7 @@ def main() -> None:
                 res["desc"][f"{plat}|{g}"] = {"n": len(sel), "range_med": q("range")[0], "v_ego_med": q("v_ego_slam")[0], "S1_med": q("S1")[0], "S2_med": q("S2")[0],
                                               "S3_med": q("S3")[0], "S4_med": q("S4")[0], "S5_med": q("S5")[0], "S6_med": q("S6")[0], "frac_moving": float(np.mean([r["v_ego_slam"] >= 1 for r in sel]))}
     out = Path(a.out)
-    cols = ["id", "label", "trace", "row", "platform", "range", "az", "v_ego_slam", "v_ego_vel", "S1", "S2", "S3", "S4", "S5", "S6", "S2_vel", "S2_tau0.3", "S2_tau0.5", "S2_tau1.0", "S2_az3"]
+    cols = ["id", "label", "trace", "row", "platform", "range", "az", "v_ego_slam", "v_ego_vel", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S2_vel", "S2_tau0.3", "S2_tau0.5", "S2_tau1.0", "S2_az3"]
     with open(out / "features.csv", "w", newline="") as f:
         w = csv.DictWriter(f, cols, extrasaction="ignore")
         w.writeheader()

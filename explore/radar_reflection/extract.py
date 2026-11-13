@@ -28,6 +28,7 @@ from iq1m_paths import DATA, STRIDE  # noqa: E402
 OUT = DATA / "explore/radar-reflection"
 KEEP = {"pedestrian", "reflection", "depiction", "other"}
 LABELS = REPO / "docs/explore/radar-reflection-check/labels.csv"
+VEHICLES = REPO / "docs/explore/radar-reflection-check/vehicles.csv"
 
 
 def label_rows() -> dict:
@@ -57,7 +58,7 @@ def power(spec) -> np.ndarray:
     return p.sum(2).numpy()
 
 
-def run(trace: str, rows: np.ndarray, batch: int, workers: int) -> None:
+def run(trace: str, rows: np.ndarray, batch: int, workers: int, suffix: str = "") -> None:
     import hydra
     import optree
     import torch
@@ -65,7 +66,7 @@ def run(trace: str, rows: np.ndarray, batch: int, workers: int) -> None:
     from nrdk.framework import Result
     from torch.utils.data import Subset
 
-    out = OUT / (trace.replace("/", "_") + ".npz")
+    out = OUT / (trace.replace("/", "_") + suffix + ".npz")
     if out.exists():
         print(f"{trace}: done already", flush=True)
         return
@@ -107,12 +108,22 @@ def run(trace: str, rows: np.ndarray, batch: int, workers: int) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--calib", type=int, default=100)
+    p.add_argument("--vehicles", action="store_true", help="extract the vehicle reference rows (vehicles.csv) into <trace>__veh.npz")
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--threads", type=int, default=4)
     a = p.parse_args()
     import torch
     torch.set_num_threads(a.threads)
+    if a.vehicles:
+        veh = {}
+        for r in csv.DictReader(open(VEHICLES)):
+            veh.setdefault(r["trace"], set()).add(int(r["row"]))
+        refuse_final(list(veh))
+        for trace, rs in sorted(veh.items()):
+            print(f"{trace}: {len(rs)} vehicle rows", flush=True)
+            run(trace, np.array(sorted(rs), int), a.batch, a.workers, "__veh")
+        return
     lab = label_rows()
     refuse_final(list(lab))
     for trace, rs in sorted(lab.items()):

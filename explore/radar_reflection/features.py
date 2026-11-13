@@ -96,6 +96,17 @@ def sign_votes(P: np.ndarray, v_ego: float, dres: float, sigma: int) -> float:
     return ok / tot
 
 
+def amp_scores(Pdc: np.ndarray, abin: int, rbin: int, r: float, base: np.ndarray | None = None, half: int = HALF) -> tuple:
+    """Addendum 1 B. Pdc [64, 8, 256] DC-masked. Doppler-summed ROI power: S7 = peak (dB) + 40 log10 r, S8 = mean (dB) + 40 log10 r,
+    S9 = peak (dB) minus the per-cell baseline `base` [8, 256] (Doppler-summed power, linear)."""
+    lo, hi = max(rbin - half, 0), min(rbin + half + 1, N_RNG)
+    roi = Pdc[:, abin, lo:hi].sum(0)
+    pk, mn = float(roi.max()), float(roi.mean())
+    db = lambda x: 10 * np.log10(max(x, 1e-30))
+    s9 = db(pk) - db(float(base[abin, lo:hi].max())) if base is not None else float("nan")
+    return db(pk) + 40 * np.log10(max(r, 0.1)), db(mn) + 40 * np.log10(max(r, 0.1)), s9
+
+
 def pair_matrix(rng_n, tr_n, rng_p, tr_p, tol: float) -> np.ndarray:
     """Admissible (n, p) pairs: same trace and |range difference| <= tol."""
     return (np.asarray(tr_n)[:, None] == np.asarray(tr_p)[None, :]) & (np.abs(np.asarray(rng_n)[:, None] - np.asarray(rng_p)[None, :]) <= tol)
