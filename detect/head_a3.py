@@ -442,7 +442,8 @@ def cmd_train(a) -> None:
     maps = load_maps(a.method, items, "clean", grt5_set_of(a.method, a.fold, "train"))
     cfg = {"method": a.method, "fold": a.fold, "seed": a.seed, "labels": lab, "train_rows": {t: len(r) for t, r in tr_rows.items()}, "train_frames": len(items),
            "channels": int(maps.shape[1]), "steps": a.steps, "batch": BATCH, "lr": LR, "weight_decay": WD, "recipe": HT["recipe"], "smoke": a.smoke,
-           "positives": int(sum(len(p) for p in pos)), "amendment": "det-v1 Amendment 3", "gpu": __import__("torch").cuda.get_device_name(a.device)}
+           "positives": int(sum(len(p) for p in pos)), "amendment": "det-v1 Amendment 3", "gpu": __import__("torch").cuda.get_device_name(a.device),
+           "gpu_compute_capability": ".".join(map(str, __import__("torch").cuda.get_device_capability(a.device)))}   # v5 heads: A6000 (8.6), Po-Lin 2026-11-13
     from sbev.common_v5 import code_hashes_v5, fingerprint
     cfg["fingerprint_v5"] = fingerprint(code_hashes_v5())
     (out / "run_config.json").write_text(json.dumps(cfg, indent=1))

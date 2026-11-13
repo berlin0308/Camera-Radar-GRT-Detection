@@ -12,7 +12,10 @@
 #   L=$IQ1M_DATA/scoreboard_v5/logs; tmux new -d -s v5_p1a "bash scripts/run_v5_phase1.sh phase 1a 3 >> $L/phase1a.log 2>&1"
 #   heads <gpu>      the Phase 1a radar-only heads of section 7 (detect/head_a3.py, det-v1 Amendment 3, seed 0): first the GRT 20 Hz maps of the fold-fifth
 #                    R-GRT-5 heads' training rows (sbev/grt5.py set a3_fifth_train; stops and reports past 2 GPU-h, main 2026-11-13), then R-GRT, R-CFAR-5,
-#                    R-CFAR-1, R-CFAR occupancy-only and R-RA on fifth, central and ptbreeze, and R-GRT-5 mean / max on fifth (other folds: Phase 2)
+#                    R-CFAR-1, R-CFAR occupancy-only and R-RA on fifth, central and ptbreeze, and R-GRT-5 mean / max on fifth (other folds: Phase 2).
+#                    Heads on A6000 (Po-Lin, 2026-11-13: frees the Blackwells for the fusion columns): this stage, maps included, refuses anything but an
+#                    A6000 (compute 8.6, GPUs 0-1), so all 17 heads share one GPU type. Before the maps and before each head it refuses a busy GPU: an
+#                    OpenPCDet process or any other compute process on it, or utilization >= V5_BUSY_UTIL (default 20 %) in any of 3 samples.
 set -euo pipefail
 
 main() {
@@ -40,6 +43,26 @@ main() {
     cap=$(nvidia-smi --query-gpu=index,compute_cap --format=csv,noheader | awk -F', ' -v g="$1" '$1 == g {print $2}')
     if [ "$cap" != "12.0" ]; then echo "GPU $1 has compute capability '${cap}', not 12.0: v5 columns train and forward on the Blackwell GPUs only" >&2; exit 1; fi
   }
+  a6000() {  # <gpu index>: the heads' GPU type
+    local cap
+    cap=$(nvidia-smi --query-gpu=index,compute_cap --format=csv,noheader | awk -F', ' -v g="$1" '$1 == g {print $2}')
+    if [ "$cap" != "8.6" ]; then echo "GPU $1 has compute capability '${cap}', not 8.6: the radar-only heads run on the A6000s only (Po-Lin, 2026-11-13)" >&2; exit 1; fi
+  }
+  idle() {  # <gpu index>: refuse a GPU with an OpenPCDet job, another compute process, or utilization >= V5_BUSY_UTIL in any of 3 samples
+    local uuid pid u k
+    uuid=$(nvidia-smi --query-gpu=index,uuid --format=csv,noheader | awk -F', ' -v g="$1" '$1 == g {print $2}')
+    for pid in $(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | awk -F', ' -v u="$uuid" '$1 == u {print $2}'); do
+      if tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -Eq "envs/pcdet|run_lidar_detector|pcdet"; then
+        echo "GPU $1 runs an OpenPCDet job (pid $pid): not taking it" >&2; exit 1
+      fi
+      echo "GPU $1 runs another compute process (pid $pid): not taking it" >&2; exit 1
+    done
+    for k in 1 2 3; do
+      u=$(nvidia-smi --query-gpu=index,utilization.gpu --format=csv,noheader,nounits | awk -F', ' -v g="$1" '$1 == g {print $2}')
+      if [ "${u:-100}" -ge "${V5_BUSY_UTIL:-20}" ]; then echo "GPU $1 is busy ($u % utilization): not taking it" >&2; exit 1; fi
+      [ "$k" = 3 ] || sleep "${V5_IDLE_SLEEP_S:-2}"
+    done
+  }
   column() {  # <gpu> <column> <fold> <seed>
     local gpu=$1 col=$2 fold=$3 seed=$4 split
     blackwell "$gpu"
@@ -51,12 +74,14 @@ main() {
     say "MILESTONE v5 ${col}_${fold}_s$seed trained and forwarded"
   }
   train_head() {  # <gpu> <method> <fold>
+    idle "$1"
     gpu_step "v5 head $2 $3 s0 (GPU $1)" 0.7 env CUDA_VISIBLE_DEVICES="$1" $PY -m detect.head_a3 train --method "$2" --fold "$3" --seed 0 --device cuda:0
   }
   case "$what" in
     heads)
       local gpu=$1 m f item t0 left stop_s=${V5_GRT5_A3_STOP_S:-7200}
-      blackwell "$gpu"
+      a6000 "$gpu"
+      idle "$gpu"
       export IQ1M_DEGRADATION_CONFIG=$REPO/configs/degradation_v5.yaml
       t0=$(date +%s)
       for item in $($PY -m sbev.grt5 todo --set a3_fifth_train </dev/null); do

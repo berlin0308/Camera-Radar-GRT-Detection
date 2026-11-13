@@ -29,6 +29,8 @@
   - Pre-NMS `det.npz` (`sbev/det_decode.py` layout): for v5 methods at `det/<method>/<row>/<trace>`, which `eval/v5_score.py` reads (D3 uses `det/r_grt`), plus `val_clean` for the selection rows. Test forwards run on clean and the 16 radar weather rows; the night rows reuse the clean maps (night radar = clean).
 - **GRT-5 training maps:** `sbev/grt5.py` set `a3_fifth_train` (the 6,251 central and ptbreeze training rows). They are built at Phase 1a run time by `scripts/run_v5_phase1.sh heads`, which stops past 2 GPU-h (main, 2026-11-13).
 
+- **Heads on A6000, Po-Lin 2026-11-13.** All 17 Phase 1 heads and the `a3_fifth_train` GRT-5 maps run on the A6000s (GPUs 0-1, compute 8.6), which frees the Blackwells for the fusion columns. The `heads` stage refuses a Blackwell, and it refuses a busy GPU: an OpenPCDet or other compute process, or >= 20 % utilization. Each head's `run_config.json` records `gpu` and `gpu_compute_capability`. The GRT-5 acceptance does not tie GRT-5 to one GPU type: Phase 0 built `fifth_val` / `fifth_test` on GPU 2 and `fifth_train` on GPUs 2 and 0. The R-GRT-5 heads' selection and test maps therefore come from the Blackwell and their training maps from the A6000.
+
 ## Driver: `bash scripts/run_v5_phase1.sh heads <gpu>` (Blackwell only; needs `phase1_go`)
 1. The GRT 20 Hz maps for `a3_fifth_train`, then the CPU combine.
 2. R-GRT, R-CFAR-5, R-CFAR-1, R-CFAR occupancy-only and R-RA on fifth, central and ptbreeze (15 heads).
