@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion labelling sheet</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1d1f24;--mut:#5d636e;--card:#fff;--line:#d8d6cf;--acc:#2b5fd9;--ok:#1f7a46;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8e9ec;--mut:#9aa0ab;--card:#1d2026;--line:#323741;--acc:#7da2ff;--ok:#5ccb8a;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px}header.top .sp{flex:1}
+main{max-width:1000px;margin:0 auto;padding:16px}h2{margin:34px 0 8px;font-size:20px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.zh{color:var(--mut);margin:2px 0 8px}.rule{margin:10px 0;padding:8px 12px;border-left:3px solid var(--acc);background:var(--card)}
+table.bands{border-collapse:collapse;margin:10px 0;font-size:14px;width:100%}table.bands td,table.bands th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.item{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin:12px 0}
+.item header{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}.item .id{font:700 14px ui-monospace,monospace}
+.item img{max-width:100%;height:auto;border-radius:4px;display:block}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:flex-start}
+.row img.bev{width:min(100%,330px)}.choices{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.choices label{border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer;background:var(--bg)}
+.choices input{margin-right:6px}.choices label.sel{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
+.item.todo{outline:2px solid color-mix(in srgb,var(--bad) 60%,transparent)}
+textarea{width:100%;min-height:34px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}button.sec{background:transparent;color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}.res{font-size:18px;font-weight:700;margin:10px 0}.res.pass{color:var(--ok)}.res.fail{color:var(--bad)}
+.ex .ans{font-weight:700}.note{color:var(--mut);font-size:13px}.locked{opacity:.75}
+input.rater{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:160px}
+</style></head><body>
+<header class="top"><b>Motion labelling sheet</b><span id="prog" class="note"></span><span class="sp"></span>
+<label class="note">Your name <input class="rater" id="rater" placeholder="e.g. yihao"></label>
+<button id="exp" class="sec">Export JSON</button><button id="expcsv" class="sec">Export CSV</button></header>
+<main>
+<h1>Motion labelling / 動作標註</h1>
+<p>Work through the sections in order: 1 rubric, 2 worked examples, 3 gold gate, 4 audit items. Your answers are saved in this browser automatically; press <b>Export JSON</b> when you stop (and at the end) and send the file back. / 請依序完成：1 規則、2 範例、3 gold gate、4 審核題。答案會自動存在此瀏覽器；停下來時與全部做完時請按 Export JSON，並把檔案寄回。</p>
+<h2>1. Rubric / 規則</h2><div id="rubric"></div>
+<h2>2. Ten worked examples / 十個範例</h2><p class="note">The answer and a one-line reason are shown. / 每題附正確答案與一句理由。</p><div id="examples"></div>
+<h2>3. Gold gate / Gold 測驗</h2>
+<p>Ten items with known answers. Answer all ten, then press Submit. You need <b id="gmin"></b> of 10 right. After Submit the gate is locked. / 十題有標準答案的題目。全部作答後按 Submit，需答對 <span id="gmin2"></span> 題；送出後即鎖定。</p>
+<div id="gold"></div><div id="gateres"></div><button id="gsub">Submit gold gate</button>
+<h2>4. Audit items / 審核題 <span class="note" id="acount"></span></h2><div id="audit"></div>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+const KEY = "motion_sheet:" + DATA.sheet_id;
+function cyrb53(str, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+let S = {rater: "", gold: {}, gate: null, audit: {}, comments: {}};
+try { const t = localStorage.getItem(KEY); if (t) S = Object.assign(S, JSON.parse(t)); } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} progress(); }
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function choices(name, cur, locked) {
+  return '<div class="choices">' + DATA.answers.map(a => `<label class="${cur === a ? 'sel' : ''}"><input type="radio" name="${name}" value="${a}" ${cur === a ? 'checked' : ''} ${locked ? 'disabled' : ''}>${esc(DATA.gloss[a])}</label>`).join("") + "</div>";
+}
+function images(it) { return `<img src="${it.cam}" alt="camera crops at t-1 s, t, t+1 s"><div class="row"><img class="bev" src="${it.bev}" alt="top-down map">`; }
+$("rubric").innerHTML = DATA.rubric;
+$("gmin").textContent = DATA.gate_min; $("gmin2").textContent = DATA.gate_min;
+$("examples").innerHTML = DATA.examples.map((e, k) => `<div class="item ex"><header><span class="id">Example ${k + 1}</span><span class="ans">${esc(DATA.gloss[e.answer])}</span></header>${images(e)}<div style="flex:1;min-width:200px"><p>${esc(e.reason)}</p>${e.d === null ? "" : `<p class="note">Displacement read off the grid: about ${e.d} m.</p>`}</div></div></div>`).join("");
+function renderGold() {
+  const locked = !!S.gate;
+  $("gold").innerHTML = DATA.gold.map((it, k) => `<div class="item ${locked ? 'locked' : ''}" id="g_${it.id}"><header><span class="id">Gold ${k + 1}</span></header>${images(it)}<div style="flex:1;min-width:220px">${choices('g_' + it.id, S.gold[it.id], locked)}</div></div></div>`).join("");
+  document.querySelectorAll('#gold input').forEach(i => i.addEventListener('change', e => { S.gold[e.target.name.slice(2)] = e.target.value; save(); renderGold(); }));
+  $("gsub").disabled = locked;
+  if (S.gate) $("gateres").innerHTML = `<div class="res ${S.gate.passed ? 'pass' : 'fail'}">Gold gate: ${S.gate.correct} / ${DATA.gold.length} ${S.gate.passed ? "PASS" : "FAIL: below " + DATA.gate_min + ". Tell Po-Lin before you continue."}</div>`;
+}
+$("gsub").addEventListener("click", () => {
+  const miss = DATA.gold.filter(it => !S.gold[it.id]);
+  if (miss.length) { miss.forEach(it => $("g_" + it.id).classList.add("todo")); $("gateres").innerHTML = `<div class="res fail">Answer all ${DATA.gold.length} items first (${miss.length} left).</div>`; return; }
+  const correct = DATA.gold.filter(it => cyrb53(DATA.salt + ":" + it.id + ":" + S.gold[it.id]) === it.h).length;
+  S.gate = {correct: correct, passed: correct >= DATA.gate_min}; save(); renderGold();
+});
+function renderAudit() {
+  $("acount").textContent = DATA.audit.length ? `(${DATA.audit.length} items)` : "";
+  if (!DATA.audit.length) { $("audit").innerHTML = '<p class="note">The audit items are not in this version yet; they come in the next file. / 審核題尚未放入此版本，會在下一個檔案提供。</p>'; return; }
+  $("audit").innerHTML = DATA.audit.map((it, k) => `<div class="item" id="a_${it.id}"><header><span class="id">${k + 1}</span><span class="note">${it.id}</span></header>${images(it)}<div style="flex:1;min-width:220px">${choices('a_' + it.id, S.audit[it.id], false)}<textarea placeholder="comment (optional) / 備註（選填）" data-id="${it.id}">${esc(S.comments[it.id] || "")}</textarea></div></div></div>`).join("");
+  document.querySelectorAll('#audit input').forEach(i => i.addEventListener('change', e => { const id = e.target.name.slice(2); S.audit[id] = e.target.value; save(); e.target.closest('.choices').querySelectorAll('label').forEach(l => l.classList.toggle('sel', l.firstChild.checked)); }));
+  document.querySelectorAll('#audit textarea').forEach(t => t.addEventListener('input', e => { S.comments[e.target.dataset.id] = e.target.value; save(); }));
+}
+function progress() {
+  const a = Object.keys(S.audit).length;
+  $("prog").textContent = `gold ${Object.keys(S.gold).length}/${DATA.gold.length}${S.gate ? " (submitted)" : ""} · audit ${a}/${DATA.audit.length}`;
+}
+$("rater").value = S.rater; $("rater").addEventListener("input", e => { S.rater = e.target.value; save(); });
+function payload() { return {sheet_id: DATA.sheet_id, rater: S.rater, exported_at: new Date().toISOString(), gold: S.gold, gate: S.gate, audit: Object.fromEntries(Object.keys(S.audit).map(id => [id, {answer: S.audit[id], comment: S.comments[id] || ""}]))}; }
+function download(name, text, type) { const b = new Blob([text], {type: type}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function stamp() { return (S.rater || "rater").replace(/[^\w-]+/g, "_") + "_" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-"); }
+$("exp").addEventListener("click", () => download(`motion_sheet_${stamp()}.json`, JSON.stringify(payload(), null, 1), "application/json"));
+$("expcsv").addEventListener("click", () => {
+  const p = payload(), rows = [["section", "id", "answer", "comment"]];
+  Object.entries(p.gold).forEach(([id, a]) => rows.push(["gold", id, a, ""]));
+  Object.entries(p.audit).forEach(([id, v]) => rows.push(["audit", id, v.answer, v.comment]));
+  rows.push(["gate", "", p.gate ? p.gate.correct + "/" + DATA.gold.length : "not submitted", p.gate ? (p.gate.passed ? "pass" : "fail") : ""]);
+  download(`motion_sheet_${stamp()}.csv`, rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n"), "text/csv");
+});
+renderGold(); renderAudit(); progress();
+</script></body></html>
