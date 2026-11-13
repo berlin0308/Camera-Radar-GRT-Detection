@@ -24,13 +24,13 @@ TRACES=${*:-outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out}
 # final-fold guard (CLAUDE.md, protocol v3.1): fusion.dev_split.refuse_final, plus the shell check below
 $CAPSTONE_ROOT/envs/grt/bin/python -c "import sys; sys.path.insert(0, '$REPO'); from fusion.dev_split import refuse_final; refuse_final(sys.argv[1:])" $TRACES || exit 1
 for t in $TRACES; do
-    case $t in *west*|*edgewood*) echo "final-fold trace refused: $t" >&2; exit 1;; esac
+    case $t in outdoor/shadyside.west|bike/edgewood.back|bike/edgewood.out) echo "final-fold trace refused: $t" >&2; exit 1;; esac
     G=$(pcdet_gpu)
     L=$IQ1M_DATA/logs/det_v1/vxn_${VXN_NAME:-voxelnext_detv1}_${t//\//_}.log
     mkdir -p "$(dirname "$L")"
     say "vxn $t on GPU $G"
     if [ -n "${VXN_ROWS_FILE:-}" ]; then SEL="--rows-file $VXN_ROWS_FILE"; else SEL="--rows-every 4"; fi
-    nice -n 10 $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace $t $SEL --gpu $G --name ${VXN_NAME:-voxelnext_detv1} --out $IQ1M_DATA/cache/det </dev/null > "$L" 2>&1 || { tail -5 "$L"; exit 1; }
+    nice -n 10 $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace $t $SEL --gpu $G --name ${VXN_NAME:-voxelnext_detv1} --empty-on-sparse --out $IQ1M_DATA/cache/det </dev/null > "$L" 2>&1 || { tail -5 "$L"; exit 1; }
     n=$(grep -c 'Error!' "$L" || true)
     if [ "$n" != 0 ]; then say "FAILED: $n NMS errors in $L"; exit 1; fi
     say "MILESTONE vxn $t done"

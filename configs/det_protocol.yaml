@@ -85,6 +85,20 @@ second_rater:                 # amendment 2026-11-06 (Po-Lin, option C, via Outr
   batch_size: 450             # items per page, gold included
   seed: 59
   gold_first: 10              # batch 1: 10 gold items from the claude-label-check set (Po-Lin's labels)
-  gold_first_min_correct: 9   # fewer than 9 of 10 -> stop; original routing, his labels unused
+  gold_first_min_correct: 9   # fewer than 9 of 10 -> stop; original routing, his labels unused (unless waived)
+  gold_first_waived: true     # amendment 4, 2026-11-07 (Po-Lin): batch 1 got 6 of 10; its labels stay in use, later batches keep their own gate
   gold_later: 5               # every later batch: 5 more gold items
   gold_later_min_acc: 0.85    # below this the batch is void (with 5 gold: 5 of 5 needed)
+
+head_training:                # amendment 3, 2026-11-07 (Po-Lin): the shared box head trains on the frozen det-v1 labels by location
+  label_set: det-gt-v1-dev    # frozen and verified; never an unfrozen set, never OpenBox / VoxelNeXt boxes or raw Claude answers
+  train_locations: other_development   # fold F trains on the two other development locations; final folds on all three
+  exclude_validation_window: true      # each trace's last 15 % (first to last v3.1 validation shard row)
+  gap_before_validation_s: 10.0        # label rows dropped before the window (13 rows at 0.8 s)
+  selection_rows: validation_shards    # the fold's v3.1 val_clean shard rows (labelled under decision (a))
+  ignore: mask_heatmap_loss            # ignore regions: no heatmap loss inside the footprint, no regression target
+  background: [depiction, reflection, other, dropped_candidate]
+  draw: uniform
+  recipe: item_11             # detect/bev_box_head.py, 8,000 steps, batch 32, AdamW 1e-3, bf16, seed = run seed
+  cross_check: [b2_head_r_fifth_s0, b2_head_raa_rc_fifth_s0]   # VoxelNeXt-trained B2 heads, scored on the frozen set too
+  capacity_check: {width_factor: 2, methods: [r, raa_rc], fold: fifth, seed: 0}   # proposed, needs Po-Lin's GPU OK

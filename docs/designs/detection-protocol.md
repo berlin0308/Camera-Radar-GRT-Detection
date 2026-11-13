@@ -11,7 +11,7 @@ Status: **approved 2026-11-06 (Po-Lin; decision record in §8). Phase A is being
 | Not objects (a detection there is a false positive) | depictions, reflections, other structure | 2.3 |
 | Ground truth | OpenBox teacher boxes plus VoxelNeXt (LiDAR-only) boxes the teacher lacks; Claude labels every box blind; `high` accepted; Po-Lin reviews the uncertain **VRU boxes within 10 m** (about 540); other uncertain teacher boxes become ignore regions, other uncertain candidates are dropped | 3 |
 | Label quality | Po-Lin's blind audits: 180 accepted boxes in 6 strata (label precision) and 60 frames (GT completeness), before any method is scored | 3.6 |
-| Independence | Formal Table 5 heads train on VoxelNeXt boxes, never on OpenBox or Claude output. A one-fold coupling check comes first | 3.7 |
+| Independence | Occupancy models never train on detection labels. **Amendment 3 (11/07):** the shared box head trains on the frozen det-v1 labels of the other development locations, never on the scored trace (was: VoxelNeXt boxes; the B2 coupling check moved the CAPRA − R gap by about 0.05) | 3.7, 8 |
 | Matching | VRU: centre ≤ 1.0 m. Vehicle: detection centre within **2.5 m of the GT footprint**, replacing today's 2 m centre rule, which the pilot shows scores a whole-car detection as a miss plus a false positive | 4.1 |
 | Metrics | **AP per class in 0–10 m** (primary), then 10–22.4 m; ΔAP to R; recall at 0.1 false positives per frame at a validation-chosen threshold; occluded-VRU and in-sector recall; AP of a no-sensor prior and skill | 4.2–4.6 |
 | Statistics | Paired 10 s block bootstrap per fold and seed; a claim needs every development fold and must hold under three pre-registered sensitivity scorings | 4.8 |
@@ -172,6 +172,8 @@ All checks are blind to Claude's answer, the source and the routing. They are dr
 Po-Lin's time: 5 + 22 + 30 min, plus the queue (≈ 66 min), ≈ 2 h in all.
 
 ### 3.7 Independence from the methods under test
+
+> **Amendment 3 (2026-11-07, §8) replaces the training target below:** heads train on the frozen det-v1 labels of the other development locations. The text of this section is kept as written.
 
 **Rule: no method under test is trained on OpenBox or Claude output.** Selection (score threshold, NMS radius, the training-free student's settings) uses the audited GT on the fold's validation rows. Those rows come from other locations, which is standard. Training against the GT is not allowed.
 
@@ -423,7 +425,7 @@ If a final audit stratum fails, it follows §3.6's rule (one fresh draw, then un
 | decision | chosen |
 |---|---|
 | D1 | Plan change accepted with the wording above: `docs/plan.md` (non-goal, changelog 2026-11-06) and an amendment under Protocol v3 item 11 in `docs/experiments.md`. Notion is synced by main |
-| D2 | Run B2 first, then return to Po-Lin with the numbers; default (b) |
+| D2 | Run B2 first, then return to Po-Lin with the numbers; default (b). **Replaced 11/07 by Amendment 3** |
 | D3 | Queue near VRU only; overflow cap 800 |
 | D4 | Claude Code agents, no API key, about 10 boxes per agent; agent-call count reported as the work goes |
 | D5 | Vehicles match within 2.5 m of the footprint |
@@ -485,6 +487,42 @@ Po-Lin, relayed by main: "Yes, both", in answer to "Go with (a) yes, and keep (b
 - **(a) The validation shard rows are labelled.** §5.1 was corrected: the v3.1 validation shards are not on the label grid, and only ptbreeze.out's were labelled. The 1,190 shard rows (central 465, ptbreeze.back 316, fifth 409) get the same pipeline: candidates, three views, Claude through the Batches API (same model, prompt and parser, `via: batch_api`). They are an appended label-row set, `val`: existing item ids and batches are unchanged. Estimate about USD 6. Development folds only.
 - **(b) The 2,168 uncertain near OpenBox vehicles stay ignore regions** (§2.3), and vehicle AP in [0, 10) m carries the low-coverage flag. A later option, not scheduled: a blind audit of about 100 of them by Yihao or Po-Lin, to measure what these boxes are.
 
+### Amendment 3: heads train on the frozen det-v1 labels, by location (2026-11-07, before the label set is frozen)
+
+Po-Lin, directly in this session, after the B2 result: "我可以不要評分GT? 我就拿我的最後由 Claude（以及 Yihao、你）標過的結果 來做GT, 當作我們已經標過了 最後再等標好了再訓練head不就好了", then "Write Amendment 3". It replaces §3.7's training target and D2, and it is written before `det-gt-v1-dev` is frozen and before any head is trained on det-v1 labels.
+
+- **Why.** B2 showed that the training target alone moves every head's AP by 0.06–0.13 and the CAPRA − R gap by about 0.05 in each class (`results/det_v1/b2/b2_report.md`). Much of that is a mismatch between two box conventions: heads trained on one detector's boxes and scored against labels built from another's. Training and scoring on the same audited labels removes the mismatch. It is the ordinary supervised setup: one labelled dataset, split by location, with the scored location never seen in training.
+- **New rule (replaces §3.7's first rule).** The occupancy models under test are never trained on detection labels. The detection head, the same read-out for every method, trains on the frozen det-v1 labels of the other development locations and never on any label of the scored trace. OpenBox boxes, VoxelNeXt boxes and Claude answers that did not reach a final state are never training targets.
+- **Training rows (fold F).** The label rows of the two development locations other than F, minus each trace's validation window (the last 15 %, between the first and last v3.1 validation shard row of that trace) and minus a 10 s gap before it (13 label rows at 0.8 s). Before the gap: fold fifth 6,287 rows (central 2,620, ptbreeze back 1,789, out 1,878); fold central 5,984; fold ptbreeze 4,937. The gap removes about 13 rows per trace. Drawn uniformly. The final folds' heads train on the three development locations' training rows together (≈ 8,600 rows).
+- **Selection rows (fold F).** The fold's v3.1 validation shard rows, all labelled under decision (a): fifth 1,113, central 1,057, ptbreeze 874. Selection chooses the NMS radius by validation AP and the score threshold at 0.1 false positives per frame (item 11.5 as amended 11/06). Nothing else is chosen on them.
+- **Targets.** From the final state of each box (§2.3):
+  - Counted VRU and vehicles are positives, with the box geometry of their source (OpenBox or VoxelNeXt).
+  - Ignore regions (people in vehicles, occluded pedestrians, `unclear` and unresolved teacher boxes, the edge band) are masked out of the heatmap loss inside their footprint and carry no regression target.
+  - Depictions, reflections, other structure and dropped candidates are background, as in scoring.
+- **Recipe.** Unchanged from item 11: `detect/bev_box_head.py` architecture, 8,000 steps, batch 32, AdamW 1e-3, the same loss, bf16, seed = run seed, input = the method's clean probability map pooled ×4 over azimuth. Training-row maps are the fold model's outputs on those rows. Those traces are in the fold model's own training set, so the maps are in-sample, as they were for the legacy and B2 heads. Selection-row maps are the model's validation outputs.
+- **What still couples GT and methods.**
+  - (a) Claude and Grounding DINO read the camera image, so camera-invisible objects are under-represented in training as in scoring. A camera method's head can learn that bias. Only the head trains, on frozen maps, which is the setting where the detection-semantics pilot found 91–98 % of the added detections were real people (§3.7). The frame audit measures misses per method (§3.6).
+  - (b) VoxelNeXt is no longer a training target. Its unconfirmed candidates stay background (§2.3), and scoring S3 still reports them as ignore.
+- **Cross-check (0 GPU-h).** The two B2 heads (VoxelNeXt-trained R and CAPRA (R+C), fold fifth, seed 0) are scored on the frozen set next to the label-trained heads. If CAPRA − R changes sign between them, the table says so.
+- **Head-capacity check (proposed, ≈ 1.3 GPU-h).** R and CAPRA (R+C), fold fifth, seed 0, with a head of twice the trunk width, same recipe. If CAPRA − R keeps its sign and stays within its interval, the ranking does not depend on head size. The head is not tuned; this is the only variant.
+- **Order.** Yihao's batches merged → Po-Lin's queue → audits A5 → `det-gt-v1-dev` frozen → heads trained → scored once on the frozen set. No head trains on an unfrozen label set.
+- **Budget (ASSUMED from B2: 0.63–0.65 GPU-h per head, map computation included).** Seed 0, 7 methods × 3 folds: ≈ 14 GPU-h. Seed 1: ≈ 14 GPU-h more. Capacity check ≈ 1.3. Not approved yet (rule 7): the GPU work needs Po-Lin's OK.
+- **D2** is replaced: neither the legacy heads nor VoxelNeXt-trained heads are the formal Table 5 heads. The legacy heads stay the provisional table's heads, labelled "OpenBox-trained, not independent"; the B2 heads are the cross-check.
+
+Constants: `configs/det_protocol.yaml` `head_training`.
+
+### Amendment 4: batch 1's gold gate failed; Po-Lin keeps the second rater (2026-11-07, before the queue is frozen)
+
+Po-Lin, in the det-v1 session: "他現在知道了 還是用。他正在標batch 2-6", after seeing the four missed gold items.
+
+- **What happened.** Yihao's batch 1 (450 answered, `yihao_batch1.json`) scored 6 of 10 on the gold items; Amendment 1 needs 9. Under Amendment 1 that voids all six batches and his labels go unused.
+- **The four misses** (Po-Lin's label → Yihao's): two in-vehicle occupants seen through the car window (`in_vehicle` → `unclear`; he had not read a box inside a window as the occupant), one person in a dark bus shelter and one person cut off at the image's left edge (`pedestrian` → `other`; both hard frames). None is a random label.
+- **New rule.** Batch 1's gate result stays recorded (`first_gate_passed: false`, `waived: true` in `merge_report.json`), but it no longer voids the batches (`second_rater.gold_first_waived`). Yihao was told the in-vehicle convention before batches 2–6. Each later batch keeps its own gate (5 gold, 5 of 5 correct, else that batch alone falls back to the original routing). Routing is unchanged: same label as Claude → accepted; different, or either `unclear` → Po-Lin's queue.
+- **Why this is low risk.** His mistakes can only change an item's route when they coincide with Claude's answer. An `unclear` or a disagreement goes to the queue; the in-vehicle misses cost queue size, not accepted labels.
+- **Reported with the results.** Batch 1's agreement with Claude and kappa are reported on their own next to batches 2–6, so a batch-1 problem would show. The A5 audits and the κ audit page stay as planned.
+
+Constants: `configs/det_protocol.yaml` `second_rater.gold_first_waived`. Code: `detect/gt_second.py::gate`.
+
 ## 9. Not verified
 
 - The pilot's 40 labels are Claude only; step A2 checks them. Each stratum has 10 items (Wilson intervals about ±0.3), and some of the 12 fifth items may come from a LiDAR frame 0.1 s off the row.
@@ -492,7 +530,8 @@ Po-Lin, relayed by main: "Yes, both", in answer to "Go with (a) yes, and keep (b
 - Vehicle labels have been checked by a human only on 12 easy controls. The box audit's vehicle stratum is the first real check.
 - The cause of VoxelNeXt's "Error!" messages (A1).
 - Track counts (`tracks_band.json`: about 6,900 objects on the label frames) come from a crude link without ego motion. Labelling per track could halve the Claude calls but would add identity-switch errors, so this design labels per box.
-- Head GPU-h (1.3 per head) is Protocol v3's measured rate. v3.1 maps and the VoxelNeXt target may change it.
+- Head GPU-h (1.3 per head) is Protocol v3's measured rate. v3.1 maps and the VoxelNeXt target may change it. B2 measured 0.63–0.65 per head; Amendment 3's budget uses that.
+- Amendment 3's heads see 4,900–6,300 training rows from two locations, against 18,714 rows from 35 traces in B2. Whether the fixed 8,000-step recipe overfits on that is not checked; training and validation loss are logged per head.
 - `_lidar/pose.npz` exists on all four development traces; its frame and units are not yet checked for the swap rule.
 - Whether an Anthropic API key is available (D4). Prices are the 2026-10 price table.
 

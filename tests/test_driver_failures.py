@@ -44,6 +44,7 @@ DRIVERS = {
     "run_scoreboard_tier1": ([], "SB1 ALL DONE", "scoreboard.gate"),
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
+    "run_det_v1_b2": ([], "DETV1 B2 DONE", "b2_coupling.py train --method raa_rc"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
     "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
@@ -363,6 +364,18 @@ class DetV1VxnTest(DriverCase):
         out = self.run_driver("run_det_v1_vxn", ["outdoor/shadyside.west"])
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("run_lidar_detector", self.called())
+
+    def test_development_trace_with_a_final_like_name_runs(self):
+        """outdoor/cmu.west is a development (training) trace: only the three final-fold traces are refused."""
+        out = self.run_driver("run_det_v1_vxn", ["outdoor/cmu.west"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("run_lidar_detector", self.called())
+
+    def test_a_too_sparse_frame_gets_no_boxes_instead_of_stopping_the_run(self):
+        """Master's detector stops on such a frame unless asked (be9214f, kept as the opt-in flag): the det-v1 driver asks."""
+        out = self.run_driver("run_det_v1_vxn", ["outdoor/cmu.west"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("--empty-on-sparse", self.called())
 
 
 class V5ServerFiveTailTest(DriverCase):
