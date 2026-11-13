@@ -247,21 +247,15 @@ def truth_from_records(recs: list, scoring: str, rows: dict, demote=None) -> dic
 
 
 def truth(version: str, scoring: str = "S0") -> dict:
-    """{(trace, row): [Truth]} for every label row of a frozen, verified label set, deduplicated."""
+    """{(trace, row): [Truth]} for every test label row of a frozen, verified label set, deduplicated (the validation-row records in
+    boxes.json are left out here; read them with truth_from_records and their own rows)."""
     bad = verify(version)
     if bad:
         raise ValueError(f"label set {version} does not verify: {bad}")
     recs = json.load(open(ROOT / version / "boxes.json"))
     from detect.gt_candidates import label_rows_with_teacher
-    out = {}
-    for t in sorted({b["trace"] for b in recs}):
-        for r in label_rows_with_teacher(t)[0]:
-            out[(t, int(r))] = ([], [])
-    for b in recs:
-        for tr in state(b, b["final"], scoring):
-            out[(b["trace"], b["row"])][0].append(tr)
-            out[(b["trace"], b["row"])][1].append(b)
-    return {k: dedup(ts, rs) for k, (ts, rs) in out.items()}
+    rows = {t: label_rows_with_teacher(t)[0] for t in sorted({b["trace"] for b in recs})}
+    return truth_from_records(recs, scoring, rows)
 
 
 def main() -> None:
