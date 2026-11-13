@@ -45,6 +45,7 @@ DRIVERS = {
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
     "run_det_v1_b2": ([], "DETV1 B2 DONE", "b2_coupling.py train --method raa_rc"),
+    "run_rtok": (["0"], "RTOK SEED 0 DONE", "rtok.py train --kind rmap --fold ptbreeze"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
     "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
@@ -84,6 +85,8 @@ class DriverCase(unittest.TestCase):
 
     def _upstream_finished(self) -> None:
         """What the waiting drivers wait for, and files the drivers expect from earlier steps."""
+        (self.s4 / "labels/det_gt/det-gt-v1-dev").mkdir(parents=True)     # run_rtok.sh waits for the label freeze
+        (self.s4 / "labels/det_gt/det-gt-v1-dev/MANIFEST.json").write_text("{}")
         (self.logs / "g1r_v1.log").write_text("===== G1R V1 ALL DONE\n")
         (self.logs / "fill_clean.log").write_text("===== MILESTONE fill merged\n")
         (self.logs / "lidar_u.log").write_text("===== MILESTONE held-out done\n")
@@ -429,3 +432,44 @@ class V5PhaseOneTest(DriverCase):
                 self.assertEqual([ln.split("--split ")[1].split()[0] for ln in fwd], ["val", "test"] * len(want))
                 self.assertTrue(all("--fold fifth" in ln for ln in trains + fwd))
                 self.assertTrue(any("sbev.budget check --file v5 --stop 124" in ln for ln in lines))
+
+
+class V5HeadsTest(DriverCase):
+    """run_v5_phase1.sh heads: on an idle A6000 only (Po-Lin 2026-11-13); GRT-5 training maps first (stop past the 2 GPU-h limit), then the 17 heads in order."""
+
+    def run_heads(self, gpu, **env):
+        return self.run_driver("run_v5_phase1", ["heads", gpu], V5_IDLE_SLEEP_S="0", **env)
+
+    def test_heads_order(self):
+        out = self.run_heads("0")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("V5 heads 1a DONE", out.stdout)
+        lines = self.called().splitlines()
+        first_head = next(i for i, ln in enumerate(lines) if "detect.head_a3" in ln)
+        self.assertTrue(all(i < first_head for i, ln in enumerate(lines) if "sbev.grt5 run --set a3_fifth_train" in ln or "sbev.grt5 combine" in ln))
+        heads = [(ln.split("--method ")[1].split()[0], ln.split("--fold ")[1].split()[0]) for ln in lines if "detect.head_a3 train" in ln]
+        five = ["r_grt", "r_cfar_5", "r_cfar_1", "r_cfar_occ", "r_ra"]
+        self.assertEqual(heads, [(m, f) for f in ("fifth", "central", "ptbreeze") for m in five] + [("r_grt_5_mean", "fifth"), ("r_grt_5_max", "fifth")])
+
+    def test_grt5_build_stops_past_the_limit(self):
+        out = self.run_heads("0", V5_GRT5_A3_STOP_S="0")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("stop and report", out.stderr)
+        self.assertNotIn("detect.head_a3", self.called())
+
+    def test_heads_refuse_a_blackwell(self):
+        out = self.run_heads("2")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("A6000s only", out.stderr)
+        self.assertNotIn("sbev.grt5 run", self.called())
+
+    def test_heads_refuse_a_busy_gpu(self):
+        out = self.run_heads("0", V5_BUSY_UTIL="5")          # the stub reports 10 % utilization
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("busy", out.stderr)
+        self.assertNotIn("sbev.grt5 run", self.called())
+
+    def test_fusion_columns_still_refuse_an_a6000(self):
+        out = self.run_driver("run_v5_phase1", ["phase", "1a", "0"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("Blackwell GPUs only", out.stderr)

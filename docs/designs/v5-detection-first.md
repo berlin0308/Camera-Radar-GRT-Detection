@@ -2,6 +2,8 @@
 
 Status: **ADOPTED 2026-11-12 (Po-Lin), provisional until the det-v1 freeze passes its audits (Decision 1).** Research lane, branch `docs/v5-detection-first`, written 2026-11-11 at Po-Lin's "開始起草" (via main); revised the same day after two fresh-context reviews (section 16) and main's motion-labelling add-on; revised again on 2026-11-12 for the radar weather rule and the radar-clean variants (sections 5.1, 5.2, 16). Docs only: no code, no GPU, no score, no AP computed. Approved by Po-Lin on 2026-11-12 ("那批準 直接跑", via main) as recorded in section 14; the plan and CLAUDE.md edits of Decision 1 are made by main after the merge. The constants live in `configs/v5_detection.yaml`; its sha256 is recorded in `docs/experiments.md` (adoption entry of 2026-11-12). Final folds (`bike/edgewood`, `outdoor/shadyside.west`) are not opened by anything here. `[source]` = read from a cited source; `[own]` = our computation; `ASSUMED` = our choice, no source. Every GPU, cost and hour figure is an ESTIMATE until stated otherwise.
 
+**2026-11-13, before any v5 fusion AP existed:** two dated disclosures were added (3.3 item 8; 5.1) and a reporting addendum was added (section 17, **adopted by Po-Lin on 2026-11-13, "Merge #38 now", via main; in force**). No bar, claim, constant or run changed; `configs/v5_detection.yaml` is untouched (sha256 `ceca7e99...`).
+
 ## 0. Summary
 
 | Question | Proposal | § |
@@ -116,6 +118,7 @@ R-GRT box head on the frozen GRT pre-threshold map and R-CFAR box head on 5 ego-
 5. Targets: VoxelNeXt for training; VoxelNeXt, OpenBox and Claude/audit for GT (section 2).
 6. One seed per cell, except fifth's two D1 columns (section 10).
 7. Weather is simulated with the published-source radar model of 5.1 (no radome-film, cover or uneven-film phase terms), so v5 weather may be milder than real severe weather and may understate radar degradation; the smoke gamma levels below S4 and the snow clutter scaling are ASSUMED; mud S4 is extrapolated; night radar is clean by construction, so night differences come from how the network uses the radar when the camera fails (Amendment A section 7).
+8. **GRT's maps are better on the frames GRT was trained on, and most fusion training frames are such frames** (added 2026-11-13; `docs/results/explore-b7-insample.md`, EXPLORATORY, CPU only). Every fold's fusion training set contains GRT's 35 training traces. GRT took gradients on the first 80 % of each of them, and 68.5 / 69.0 / 70.7 % of the fusion training frames (fifth / central / ptbreeze) are those frames; about 17 % are on GRT's own validation part; no fusion validation or test frame is on a GRT training trace. At R-GRT's v4 operating point on fifth and central (logit >= -4.0, stored level k >= 5) GRT's occupancy Chamfer is about 30 % lower on its gradient frames than on its validation part of the same traces (handheld 0.353 against 0.479 m, difference -0.125 [-0.206, -0.068]; bike 0.531 against 0.768 m, -0.237 [-0.388, -0.100]), and the dev folds look like the validation part (fifth 0.514, ptbreeze 0.717). So C+R-GRT is trained on a radar map more accurate than the one it is tested on, and C+R-CFAR has no such gap: **for occupancy Chamfer (v4 Track A, and the auxiliary of 4.5) this is a one-sided confound against C+R-GRT.** At near VRU boxes, the quantity D1 reads, no gap was measured (share of boxes with in-box max >= 0.5, gradient part minus validation part: -0.009 [-0.079, +0.058] handheld, +0.049 [-0.014, +0.100] bike; detectability AUC 0.906 against 0.907 and 0.947 against 0.953). No control run is planned (Po-Lin, 2026-11-13).
 
 ## 4. Metrics
 
@@ -177,6 +180,8 @@ Clean and the 21 v3.2 rows (night, rain, snow, smoke, mud x S1 to S4), plus came
 **Why those terms are not modelled.** The film and cover terms have no published mapping from rain or snow rate to a film or layer on the radome; the yaml records that automotive radomes shed rain and that the calibration target (about 10 dB two-way at 150 mm/h, [Zang et al. 2019]) comes from an abstract without the rain rate and already includes backscatter, so adding clutter on top can count it twice. The phase terms are size checks only (about 21 degrees per 0.1 mm of film variation) and model the same film or layer. The mud cover is kept because it has a source (a measured transmission loss).
 
 **Limitation, in neutral words.** Without those terms v5 weather may be milder than real severe weather, so v5 may understate radar degradation. Two small assumptions remain in the kept terms: \|K\|^2 = 0.93 for rain and the ice scaling for snow, and a white Doppler spectrum for the clutter (optimistic for static occupancy; Sezgin et al. 2023). The radar-clean variants (5.2) show the other end.
+
+**When the rule was fixed, and what had been seen (added 2026-11-13).** The rule was fixed on 2026-11-12, before any v5 score existed. By then the Track A rain rows, computed with the v3.2 film terms, had been seen: C+R-GRT was behind C+R-CFAR in every rain row (fold-mean Chamfer difference +0.096 to +0.525 m over S1 to S4; `docs/v4-trackA-results.md`, "Paired difference").
 
 **The v3.2 rows are the reference.** Track A's rain, snow and mud rows (v3.2 parameters) are unchanged and are cited as the v3.2 reference; no new runs for them.
 
@@ -345,3 +350,87 @@ Two fresh-context reviews on 2026-11-11 (`egm-design`, `egm-implementation-readi
 **Revision 2026-11-12 (docs only, no fresh-context review):** radar weather model set to published-source terms only for every family (rain, snow, mud; `configs/degradation_v5.yaml`); radar-clean variants registered as a descriptive table; costs recomputed (Phase 1 113.2, through Phase 2 about 267).
 
 **Revision 2026-11-12 (docs only):** adopted by Po-Lin (via main); decisions 1 to 7, 9 and 12 as recommended, 8 Phase 0 only, 10 and 11 later, 13 done per main; config sha256 recorded in `docs/experiments.md`.
+
+**Revision 2026-11-13 (docs only, Explore, no fresh-context review; adopted by Po-Lin 2026-11-13):** asymmetry 8 added to 3.3 (in-sample GRT maps, from the B7 check); two sentences added to 5.1 (when the weather rule was fixed and what had been seen); section 17 added (order of reporting). No bar, claim, constant, run or GPU figure changed.
+
+## 17. Reporting addendum (2026-11-13; adopted by Po-Lin 2026-11-13, in force)
+
+Written by Explore on 2026-11-13 at Po-Lin's request (via main), after the direction review (`docs/explore/direction-review.md`, items B1, B2, B3, B7). **It fixes how v5 results are written up. It changes no run, bar, claim, constant or GPU figure:** sections 4.2, 4.3 and 10 and `configs/v5_detection.yaml` (sha256 `ceca7e99397a1c5dfd16e515785b3b29dfec270a9cdb0938148442cc13a92cbb`) stand as adopted.
+
+**State of knowledge at this date.** Seen since section 1 was written: Phase 0 (`docs/v5-phase0.md`: caches, GRT-5 acceptance, gate prior, the power step); the B7 check (`docs/results/explore-b7-insample.md`); the D-lite and C-lite Explore results (Chamfer only). **Not seen: any AP of any v5 fusion network.** None has been trained: Phase 1a has not started, `sbev/model_v5.py` is not on master, and the det-v1 labels are not frozen.
+
+### 17.1 Order of reporting (fixed now)
+
+| Order | What is reported | Status | Defined in |
+|---|---|---|---|
+| 1 (headline) | **Regime contrast against the best single sensor**: per regime, how far each fusion column is above or below its better single sensor, and which radar front end is ahead | Descriptive: estimates with CIs, no bar, no verdict | 17.2 |
+| 2 (secondary) | **Clean C+R-GRT minus C+R-CFAR, VRU near**, as an estimate with an interval that includes seed variation | Descriptive: an estimate, no outcome word | 17.3 |
+| 3 | **D1, D2, D3 exactly as registered** (4.3), with their outcome words, controls and guards | Registered claims, unchanged | 4.2, 4.3, 10 |
+| 4 | Everything else (motion, radar-only heads, in-box response, auxiliary Chamfer and F@0.5, radar-clean variants) | As registered | 4.4 to 7 |
+
+The order is the order of the abstract, the oral and the first results table. A registered claim is never left out because it reads NOT DECIDED.
+
+### 17.2 Headline: regime contrast against the best single sensor
+
+**Quantity.** For a fusion column F, a fold and a row r: `c(F, r) = AP(F) - max(AP(C), AP(R_F))`, VRU near, where R_F is the radar-only head of the same front end (the P1 R-GRT head for C+R-GRT, the P1 R-CFAR-5 head for C+R-CFAR; sections 3.2 and 7). For C+R-GRT this is D3's `delta_r`. The CI is the paired 10 s block bootstrap of section 10, per fold; scorings S0 to S3 are all shown. Beside it, the same rows' `AP(C+R-GRT) - AP(C+R-CFAR)` (D2's quantity).
+
+**Regimes (fixed now, by what the simulator degrades; not chosen from results).**
+
+| Regime | Rows |
+|---|---|
+| Clean | clean |
+| Camera degraded, radar clean | night S1 to S4; the radar-clean variants of rain, snow, smoke and mud (5.2) |
+| Camera and radar degraded | rain, snow, smoke and mud S1 to S4 (full degradation, radar model of 5.1) |
+| One sensor absent | the camera-absent and radar-absent rows (section 5), shown apart, as registered |
+
+**What may be said.** Per regime and fold: the sign and size of `c` for each column with its CI, and which front end is ahead with its CI. Rows are never pooled into one number across regimes. No PASS or KILL word is attached; D3 keeps its own row count and bars. Where a radar-only head has no forward on a row, the contrast is against C alone and is labelled so. **This addendum adds no forward and no run.**
+
+**Why this leads.** It is the pattern that Track A's Chamfer and F@0.5 and the real night capture already show (section 1), and it does not rest on a difference near the margin. Whether AP shows it too is what the table will say.
+
+### 17.3 Secondary: clean C+R-GRT minus C+R-CFAR as an estimate
+
+**Quantity.** `delta = AP(C+R-GRT) - AP(C+R-CFAR)`, VRU near, clean; per fold, and the mean of the three fold deltas. S0 is shown first, S1 to S3 beside it.
+
+**Sampling interval.** Per fold, the paired block bootstrap of section 10. For the fold mean, the percentile interval of the mean of the three folds' draws, folds resampled independently (the rule of `sbev/report_conditions.py`, used for Track A's "mean over the folds").
+
+**Seed term.** Only fifth has two seeds per column (section 10). On fifth the four pairings (C+R-GRT seed a minus C+R-CFAR seed b, a and b in {0, 1}) are scored under one set of bootstrap weights and all four are shown. Fifth's estimate is their mean. `s` = half the range of the four point estimates.
+
+**Seed-inclusive interval.** `[L - s, U + s]`, where `[L, U]` is the sampling interval. The same `s` is applied to central, to ptbreeze and to the fold mean, unshrunk (ASSUMED: seed variation on the other folds is no larger than on fifth; they have one seed and cannot show it).
+
+**What it is and is not.** Two seeds on one fold give a range, not a variance, so this interval is a lower limit on the uncertainty and is not called a 95 % interval. No outcome word of 4.2 is attached to it; the 0.05 margin is drawn as a reference line only. Expected width before any score [own, from the Phase 0 proxy half-widths 0.061 / 0.035 / 0.033]: about +-0.026 AP for the fold mean from sampling alone, wider once `s` is added. For scale, Track A's seed 1 moved C+R-CFAR's clean Chamfer from 0.418 to 0.444 m and C+R-GRT's from 0.418 to 0.419 m.
+
+### 17.4 D1 to D3 as registered, and what to expect of D1
+
+D1, D2 and D3 are scored and tabled exactly as in 4.3: same cells, margin, folds, seeds, control rule, guards and GT-source companion.
+
+**Stated before any score: D1 will most likely read NOT DECIDED.** With the Phase 0 proxy half-widths (fifth 0.061, labelled underpowered; central 0.035; ptbreeze 0.033; `docs/v5-phase0.md`, power step) and a normal approximation (`docs/explore/direction-review-notes/d1_power.py` [own]):
+
+| True delta on every fold (AP) | P(PASS) | P(KILL), before controls | P(NOT DECIDED) |
+|---:|---:|---:|---:|
+| -0.05 | 0.00 | 0.89 | 0.11 |
+| -0.02 | 0.00 | 0.59 | 0.41 |
+| 0.00 | 0.00 | 0.24 | 0.76 |
+| +0.02 | 0.00 | 0.03 | 0.97 |
+| +0.05 | 0.00 | 0.00 | 1.00 |
+| +0.10 | 0.25 | 0.00 | 0.76 |
+| +0.12 | 0.59 | 0.00 | 0.41 |
+| +0.15 | 0.89 | 0.00 | 0.11 |
+
+With a seed standard deviation of 0.02 AP the NOT DECIDED column is 0.86 at 0.00 and at +0.10. The table leaves out the S0 to S3 requirement, the control rule, the two guards and the GT-source companion, each of which can only move a result to NOT DECIDED. It uses legacy heads as a proxy, so it is a statement about the rule's resolution, not a forecast of the delta. Track A's clean Chamfer difference was near zero on two of three folds, which is the region where the rule is silent.
+
+**If D1 reads NOT DECIDED** the write-up says "not resolved on the development folds" (4.3) and gives the estimate of 17.3. It does not say "equal", "no advantage" or "comparable".
+
+### 17.5 Development folds are exploratory; the final folds are kept for one confirmatory run
+
+- Since 2026-10-17 ten dated protocols have been written against the same three development folds (v1, v2, v3, v3.1, det-v1, v3.2, v4, Amendment A, real-world, v5), each written with earlier results on these folds in view. **Every result on fifth, central and ptbreeze, D1 to D3 included, is therefore reported as exploratory.** The outcome words keep their registered meaning; the write-up does not call a development-fold outcome a confirmation.
+- **The final folds stay unopened and are used once.** The cells, the analysis code and this reporting rule are fixed in a dated line before that run (section 10: at most six cells, named after Phase 2 core). Nothing here approves the run (Decision 11 is open).
+
+### 17.6 Disclosures added with this addendum, and what was decided against
+
+- Asymmetry 8 in 3.3 (in-sample GRT maps; B7) and a note in `docs/v4-trackA-results.md`.
+- Two sentences in 5.1 (when the weather rule was fixed and what had been seen).
+- Decided by Po-Lin on 2026-11-13 and recorded here: no with-film sensitivity row; no B7 control run.
+
+### 17.7 For Eng (no constant changes)
+
+The four-pairing score on fifth reuses the four-series resampling written for DiD_M (4.6). The regime table is a regrouping of rows the scorer already produces. Neither needs a key in `configs/v5_detection.yaml`; the regime lists and the seed rule live in this section.

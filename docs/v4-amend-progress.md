@@ -71,3 +71,12 @@ Load each part ran under (nvidia-smi, all processes, of the device it used; 1-mi
 | cfar | CPU part (other GPUs were busy with training; not the timed device) | CPU part (other GPUs were busy with training; not the timed device) | 21.7 / 20.9 |
 | ra | CPU part (other GPUs were busy with training; not the timed device) | CPU part (other GPUs were busy with training; not the timed device) | 22.4 / 25.7 |
 
+
+## 5. C+R-CFAR-1 control, fold fifth (CPU, 2026-11-11)
+
+Question (main, for Po-Lin): how much of C+R-CFAR's edge do the 5 sweeps explain, i.e. does GRT need sweeps (GRT-5)? CFAR-1 (`sbev_cfar1`, seed 0, fold fifth) was trained and forwarded on GPU 3 (train 39,731 s + val/test forwards 1,261 s on the amend ledger); its operating point is chosen on clean validation like every column; scored from the stored records by `sbev/cfar1_control.py` (paired 10 s block bootstrap, the fold's shared weights). Full tables: `docs/v4-amend-cfar1-control.md`. Single seed, single fold: descriptive.
+
+* mCE (reference C+R-CFAR = 1): CFAR-1 **1.047 [1.032, 1.061]**; C+R-GRT 0.872 [0.835, 0.914]; CFAR-1 against GRT as the reference 1.348 [1.265, 1.437].
+* Chamfer, CFAR-1 minus CFAR-5, mean over the 21 rows: **+0.019 m [+0.006, +0.032]** (clean +0.050 [+0.032, +0.073]; night +0.093; rain +0.074; snow +0.034; smoke +0.028; mud -0.142: fewer sweeps are better under mud). F@0.5 -0.019 [-0.022, -0.017].
+* CFAR-1 minus GRT: clean +0.051 [+0.023, +0.075]; night +0.260; snow +0.174; smoke +0.691 (all worse than GRT); rain -0.095 [-0.168, -0.031] and mud -0.374 [-0.459, -0.289] (better than GRT).
+* Share of CFAR-5's edge over GRT that the sweeps explain, only where CFAR-5 beats GRT with a CI excluding 0 (rain and mud): rain **0.44 [0.28, 0.71]**; mud -0.61 [-1.13, -0.36] (CFAR-1 is better than CFAR-5 in mud, so the sweeps are no part of that edge). On clean, night, snow and smoke GRT is at least as good as CFAR-5, so there is no CFAR edge to explain.

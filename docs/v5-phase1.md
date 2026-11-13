@@ -26,6 +26,8 @@ Branch `eng/v5-phase1-code` from master 002989b. Design: `docs/designs/v5-detect
 6. **Smoke runs** go to `$V5_ROOT/smoke_runs` unless `--run-root` is given, and a `trained.ok` of the other kind is refused, so a smoke can never make a formal run skip.
 7. **GPU type:** the driver refuses the A6000s, so every v5 column trains and forwards on the Blackwells (GPUs 2-3), the type Track A used. The design's unit cost (13 GPU-h per column-fold) is for GPU 3.
 
+- **Heads on A6000, Po-Lin 2026-11-13:** the section 7 radar-only heads (`run_v5_phase1.sh heads`, see `docs/heads-a3.md`) run on the A6000s, while every fusion column keeps the Blackwell-only check.
+
 ## Verification
 
 - `tests/test_v5_phase1.py` (10 tests, 3 need a GPU and ran on GPU 1):

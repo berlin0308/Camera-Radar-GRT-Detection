@@ -17,6 +17,7 @@ Labels: `--version provisional:ignore` (working labels, PROVISIONAL) until det-g
   python -m sbev.gate_v5 rows
   python -m sbev.gate_v5 prior --version provisional:ignore
   python -m sbev.gate_v5 power --version provisional:ignore
+  python -m sbev.gate_v5 gate --version det-gt-v1-dev        # after C, C+R-GRT, C+R-CFAR are trained on fifth and forwarded on validation
 """
 import argparse
 import json
@@ -114,6 +115,36 @@ def choose_nms(dets: dict, truth: dict, keys: list, blocks: dict, nb: int) -> di
     return best
 
 
+def val_dets(column: str, seed: int, fold: str) -> dict:
+    """{(trace, row): [(group, score, x, y)]} pre-NMS, from sbev/forward_v5.py's det/<column>/val_clean/<trace>/det.npz on the fold's v5 validation rows;
+    refuses a missing file or row."""
+    from sbev.det_decode import load_det
+    from sbev.forward_v5 import det_path
+    out = {}
+    for t, rows in val_rows_v5(fold).items():
+        p = det_path(column, seed, "val_clean", t)
+        if not p.exists():
+            raise SystemExit(f"{p}: no validation detections")
+        d = load_det(p)
+        missing = [r for r in rows if r not in d]
+        if missing:
+            raise SystemExit(f"{p}: {len(missing)} validation rows missing")
+        out.update({(t, r): d[r] for r in rows})
+    return out
+
+
+def gate_from_dets(fold: str, version: str, seed: int = 0) -> dict:
+    """The recipe gate read from the validation forwards: per gate column the NMS radius chosen on validation, its validation VRU-near AP (S0), then gate()."""
+    truth, keys, blocks, nb = val_truth(fold, version)
+    pr = prior(fold, version)
+    nms, ap = {}, {}
+    for c in GATE_COLUMNS:
+        d = val_dets(c, seed, fold)
+        nms[c] = choose_nms(d, truth, keys, blocks, nb)
+        ap[c] = column_ap(d, truth, keys, blocks, nb, nms[c])["vru"].value()
+    return {"fold": fold, "version": version, "seed": seed, "nms": nms, **gate(ap, pr["prior_val_near_ap"]["vru"])}
+
+
 def gate(val_ap: dict, prior_ap: float) -> dict:
     """val_ap {column: validation VRU-near AP (S0)} for c, cr_grt, cr_cfar -> the fixed rule of section 3.1."""
     missing = [c for c in GATE_COLUMNS if c not in val_ap]
@@ -175,12 +206,14 @@ def power(version: str) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["rows", "prior", "power"])
+    ap.add_argument("what", choices=["rows", "prior", "power", "gate"])
     ap.add_argument("--version", default="provisional:ignore")
     ap.add_argument("--out", help="JSON path")
     a = ap.parse_args()
     if a.what == "rows":
         res = {f: {t: len(r) for t, r in val_rows_v5(f).items()} for f in FOLD_TRACES}
+    elif a.what == "gate":
+        res = gate_from_dets("fifth", a.version)
     elif a.what == "prior":
         res = {f: prior(f, a.version) for f in FOLD_TRACES}
     else:

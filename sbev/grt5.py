@@ -16,7 +16,8 @@ Two steps, so every later multi-frame variant is CPU only:
            (branch explore/grt-multiframe 3938cf1) within 0.002 m. `port` re-runs Explore's own method (stored uint8 maps -> pseudo-logit, nearest-cell warp) on
            the formal full-rate clean cache so the scorer port is checked separately from the v5 method (fp32 logits, bilinear).
 Sets: fifth_test (outdoor/fifth, Track A's test rows, clean + the 16 radar weather rows; rain / snow / mud under degradation_v5.yaml, smoke unchanged),
-      fifth_val (fold fifth's clean validation frames), fifth_train (fold fifth's clean training frames). Night radar is clean by construction.
+      fifth_val (fold fifth's clean validation frames), fifth_train (fold fifth's clean training frames), a3_fifth_train (the det-v1 label rows of central
+      and ptbreeze that the fold-fifth R-GRT-5 heads train on, detect/head_a3.py; built at Phase 1a run time). Night radar is clean by construction.
   python -m sbev.grt5 todo --set fifth_val
   python -m sbev.grt5 run --set fifth_val --item clean:outdoor/shadyside.central --device cuda:0
   python -m sbev.grt5 combine --set fifth_val --jobs 8
@@ -42,7 +43,7 @@ N_AZ, N_RNG = 1024, 256
 RES = 0.08737720774357578
 WINDOW = 5
 DEGRADED = [f"{c}_s{l}" for c in ("rain", "snow", "smoke", "mud") for l in (1, 2, 3, 4)]
-SETS = ("fifth_test", "fifth_val", "fifth_train")
+SETS = ("fifth_test", "fifth_val", "fifth_train", "a3_fifth_train")
 SCORED = ("fifth_test", "fifth_val")
 EXPLORE_MEAN5 = 0.508            # docs/explore-grt-multiframe.md: 5 frames at 20 Hz, mean, own cd_min, clean test rows of fifth (m)
 TOLERANCE = 0.002
@@ -63,6 +64,9 @@ def set_rows(name: str) -> dict:
         from sbev.data import test_rows
         rows = test_rows("outdoor/fifth")
         return {v: {"outdoor/fifth": rows} for v in ["clean"] + DEGRADED}
+    if name == "a3_fifth_train":                  # the fold-fifth R-GRT-5 heads' training rows (central + ptbreeze label rows; detect/head_a3.py), Phase 1a
+        from detect.head_a3 import train_rows
+        return {"clean": {refuse_final([t])[0]: np.array(sorted(rs), np.int64) for t, rs in sorted(train_rows("fifth").items())}}
     from sbev.data import items_of
     train, val, _ = items_of("fifth")
     items = {"fifth_val": val, "fifth_train": train}[name]
