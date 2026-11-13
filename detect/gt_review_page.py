@@ -68,27 +68,28 @@ def src_of(k: dict) -> dict:
     return {"label": LABEL_OF[k["src_cls"]], "text": f"VoxelNeXt (LiDAR only) {k['src_cls']}, score {k['score']:.2f}, {k['range']:.1f} m; no OpenBox box of this class nearby"}
 
 
-def shard_page(ids: list, out: Path, title: str, sub: str, shard_mb: float = 12.0) -> tuple:
-    """A blind labelling page for these item ids, in this order: images as base64 in ~12 MB JSON shards (a version holds at most 511 files).
+def shard_page(ids: list, out: Path, title: str, sub: str, per_shard: int = 2) -> tuple:
+    """A blind labelling page for these item ids, in this order: images as base64 in small JSON shards of `per_shard` items (~250 KB for 2),
+    so a page opens on the current item without loading megabytes (11/14: 12 MB shards stopped Po-Lin's queue from opening). One file per
+    image would exceed the 511 files an artifact version holds.
     Claude's answer and the source appear only after a label is saved. -> (index.html, number of shards)."""
     import base64
     work = DATA / "labels/det_gt/work"
     key = json.load(open(work / "key.json"))["items"]
     claude = json.load(open(work / "claude/claude.json"))
     (out / "data").mkdir(parents=True, exist_ok=True)
-    items, shard, size, k = [], {}, 0, 0
+    items, shard, k = [], {}, 0
     for i in ids:
         imgs = {v: "data:image/jpeg;base64," + base64.b64encode((work / "images" / f"{i}_{v}.jpg").read_bytes()).decode() for v in ("close", "wide", "bev")}
-        n = sum(len(x) for x in imgs.values())
-        if size + n > shard_mb * 2**20 and shard:
-            (out / "data" / f"shard_{k:02d}.json").write_text(json.dumps(shard))
-            shard, size, k = {}, 0, k + 1
-        shard[i], size = imgs, size + n
+        if len(shard) == per_shard:
+            (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps(shard))
+            shard, k = {}, k + 1
+        shard[i] = imgs
         kk = key[i]
-        items.append({"id": i, "shard": f"{k:02d}", "claude": {x: claude.get(i, NO_ANSWER)[x] for x in ("label", "confidence", "reason")}, "src": src_of(kk),
+        items.append({"id": i, "shard": f"{k:03d}", "claude": {x: claude.get(i, NO_ANSWER)[x] for x in ("label", "confidence", "reason")}, "src": src_of(kk),
                       "boxNote": BOX_NOTE[kk["source"]]})
     if shard:
-        (out / "data" / f"shard_{k:02d}.json").write_text(json.dumps(shard))
+        (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps(shard))
     cfg = {"title": title, "collection": "labels", "shardPath": "data/shard_{k}.json", "sub": sub}
     return build(items, cfg, out), k + 1
 
@@ -98,7 +99,7 @@ def cmd_queue(a) -> None:
     q = json.load(open(DATA / "labels/det_gt/work/queue.json"))["items"]
     page, n = shard_page(q, Path(a.out), "Near-VRU Review Queue",
                          f"{len(q)} pedestrian boxes within 10 m that Claude was not sure about (fifth, shadyside.central, ptbreeze). "
-                         "Label first; Claude's answer and the source appear after you save.", a.shard_mb)
+                         "Label first; Claude's answer and the source appear after you save.")
     print(page, len(q), "items,", n, "shards")
 
 
@@ -106,7 +107,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("cmd", choices=["pilot", "queue"])
     ap.add_argument("--out", required=True)
-    ap.add_argument("--shard-mb", type=float, default=12.0)
     a = ap.parse_args()
     {"pilot": cmd_pilot, "queue": cmd_queue}[a.cmd](a)
 

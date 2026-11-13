@@ -202,13 +202,17 @@ function pick(key) {
   $("save").disabled = !canWrite;
 }
 
-const shardCache = {};
-function imgs(it) {   // item images: inline URLs, or base64 images in a JSON shard published next to the page (large sets)
+const shardCache = new Map();   // shard key -> promise of {id: images}; small shards (a couple of items each), only the last few are kept
+const SHARD_KEEP = 6;
+function imgs(it) {   // item images: inline URLs, or base64 images in a small JSON shard published next to the page (large sets)
   if (it.img) return Promise.resolve(it.img);
   const k = it.shard;
-  if (!shardCache[k]) shardCache[k] = fetch(CONFIG.shardPath.replace("{k}", k)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .catch(e => { delete shardCache[k]; throw e; });
-  return shardCache[k].then(s => s[it.id]);
+  if (!shardCache.has(k)) {
+    shardCache.set(k, fetch(CONFIG.shardPath.replace("{k}", k)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .catch(e => { shardCache.delete(k); throw e; }));
+    while (shardCache.size > SHARD_KEEP) shardCache.delete(shardCache.keys().next().value);   // oldest first: memory stays flat over a long sitting
+  }
+  return shardCache.get(k).then(s => s[it.id]);
 }
 function preload(i) { const it = ITEMS[i]; if (!it) return; imgs(it).then(u => { for (const k of ["close", "wide", "bev"]) { const im = new Image(); im.src = u[k]; } }).catch(() => {}); }
 
@@ -219,6 +223,7 @@ function render() {
   $("itemN").textContent = `Item ${cur + 1} of ${ITEMS.length}`;
   $("itemId").textContent = it.id;
   $("boxNote").textContent = it.boxNote || "";
+  if (!resumed) { $("status").textContent = "Loading your saved labels…"; return; }
   imgs(it).then(u => { if (ITEMS[cur] !== it) return; $("imgClose").src = u.close; $("imgWide").src = u.wide; $("imgBev").src = u.bev; })
     .catch(() => { $("status").textContent = "Images did not load. Reload the page to try again."; });
   preload(cur + 1);
@@ -306,7 +311,9 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft") go(cur - 1);
 });
 
+let resumed = false;     // images wait for the label store (or 4 s), so a reopen does not first load item 1
 render(); counts();
+setTimeout(() => { if (!resumed) { resumed = true; render(); } }, 4000);
 
 (async () => {
   const timer = setTimeout(() => showNotice("Still connecting to the label store. Labels you saved before will appear when it answers."), 10000);
@@ -320,7 +327,7 @@ render(); counts();
     for (const d of snap.docs) state[d.id] = d.data();
     if (!snap.metadata.fromCache) { clearTimeout(timer); if (canWrite) showNotice(""); }
     counts();
-    if (first) { first = false; cur = firstOpen(); }
+    if (first) { first = false; cur = firstOpen(); resumed = true; }
     if (!saving) render();
   }, err => { clearTimeout(timer); showNotice("The label store stopped answering (" + err.code + "). Reload the page to continue; saved labels are kept."); });
 })();

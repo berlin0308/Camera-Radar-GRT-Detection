@@ -126,7 +126,7 @@ def cmd_page(a) -> None:
     ids = [ids[j] for j in rng.permutation(len(ids))]
     page, n = shard_page(ids, Path(a.out), "Box Audit A5",
                          f"{len(ids)} boxes for the label audit (fifth, shadyside.central, ptbreeze), in random order. "
-                         "Label each one as you would in the queue; Claude's answer and the source appear after you save.", a.shard_mb)
+                         "Label each one as you would in the queue; Claude's answer and the source appear after you save.")
     print(page, len(ids), "items,", n, "shards;", Counter(s for s in A["box_strata"] for _ in smp["strata"][s]))
 
 
@@ -134,7 +134,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("cmd", choices=["draw", "page"])
     ap.add_argument("--out", default=None)
-    ap.add_argument("--shard-mb", type=float, default=12.0)
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
     {"draw": cmd_draw, "page": cmd_page}[a.cmd](a)
