@@ -66,3 +66,27 @@ The same table is produced for bike (descriptive) and for N vs P pooled over bot
 ## Compute and rules
 
 CPU only: `nice -n 19`, at most 8 threads, at most 8 GB, no GPU; data on the same NAS as server3. Reads only the 524 queue frames. Not touched: `GRT/nrdk`, det-v1 label files, v5 hashed files. Code in `explore/radar_reflection/`, tests in `tests/test_radar_reflection.py`.
+
+## Addendum 1 (2026-11-14): instrument checks and added scope, registered before any score was computed against a label
+
+State at this point: cubes and vel-head outputs are extracted for the 524 labelled rows plus up to 100 label-free calibration rows per trace. Nothing was scored against a label. Three label-free checks were looked at on the calibration rows of `bike/ptbreeze.back` only.
+
+**A. Instrument findings (label-free, change the measures below).**
+
+1. *Zero-Doppler line.* The cube carries a narrow line at 0 m/s that does not follow ego speed: at 6.9 m/s the strongest Doppler bin is 0 m/s in every azimuth bin, while the static scene sits at −5.5 … −7 m/s. Doppler bins 31–33 are therefore zeroed before every ROI score (S1–S9, `features.dc_mask`). The pre-registered `τ` and the static line are unchanged. A standing person has no Doppler either way, so this does not hide a pedestrian signal.
+2. *Sign.* On that trace σ = −1 (static scenery approaches, negative radial velocity): sign votes 0.20 against 0.10. The pre-registered per-trace rule stays; each trace's votes go to the report.
+3. *Azimuth order.* Cube azimuth bins follow the GRT column order (correlation of per-bin log power with per-bin occupancy mass: +0.43 normal, −0.25 reversed).
+
+**B. Added secondary measures and reference class (requested by main for Po-Lin's RCS question).** All secondary: no claim, Bonferroni level 0.05 / 9 now that nine scores are looked at.
+
+- *Range-azimuth magnitude* `A[az, rng] = sqrt(Σ_Doppler P)` on the DC-masked cube. Same ROI as before (cube azimuth bin of the box, ±0.5 m in range).
+
+| id | score |
+|---|---|
+| S7 | peak ROI power `10·log10 max(Σ_Doppler P)` + `40·log10 r`, the R⁴ range normalisation (dB) |
+| S8 | the same with the ROI mean instead of the peak |
+| S9 | peak ROI power (dB) minus the label-free per-cell baseline: the median, over the trace's calibration rows, of the Doppler-summed power of the same (azimuth bin, range bin) (dB). Replaces the R⁴ model with a measured one |
+
+- *Vehicle reference class V.* Real vehicles from the det-v1 candidates: `group = vehicle`, source OpenBox, routed `accepted` with Claude's label `vehicle` at confidence `high`, range < 10 m, on the four dev traces. These are Claude-labelled, not Po-Lin-reviewed (the A5 audit sampled them). 80 boxes per trace drawn at random, seed 0 (`explore/radar_reflection/extract.py --vehicles`). Surface boxes of vehicles are larger than the 1 m range window, so an ROI is only part of a car.
+- *Comparisons.* The same matched-pair AUC, block bootstrap, platform split and same-trace ±1 m rule, for **V vs P on S1–S9 and S2 (Doppler)** and **N (and reflection, depiction alone) vs P on S7–S9**, next to the N vs P results of the main table. The AUC convention is unchanged: `P(score_pedestrian > score_other-class)`, direction not assumed. The decision rule for the primary score and the K positive control are unchanged. A vehicle-versus-pedestrian result is a statement about class cues, not about reflection rejection.
+- *Limit specific to amplitude:* reflections and depictions in glass or on walls often have a strong specular return, pedestrians a weak and aspect-dependent one, so amplitude may separate N from P for reasons unrelated to being a reflection. Range normalisation by R⁴ assumes a point target; a wall is an extended one.
