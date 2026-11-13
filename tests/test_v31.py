@@ -360,6 +360,31 @@ class GpuOrderTest(unittest.TestCase):
         self.assertIn("export CUDA_DEVICE_ORDER=PCI_BUS_ID", (REPO / "scripts/gpu_pick.sh").read_text())
 
 
+class GpuPicksPerHostTest(unittest.TestCase):
+    """Two machines share the NAS: a pick on one must not hide a GPU on the other; the original host keeps the old file name."""
+
+    def pick(self, root, host):
+        import os, subprocess, tempfile
+        with tempfile.TemporaryDirectory() as b:
+            for name, body in (("nvidia-smi", "echo '0, 0, 0'; echo '1, 0, 0'"), ("hostname", f"echo {host}")):
+                (Path(b) / name).write_text("#!/bin/bash\n" + body + "\n")
+                (Path(b) / name).chmod(0o755)
+            env = {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "CAPSTONE_ROOT": str(root)}
+            r = subprocess.run(["bash", "-ec", f"source {REPO}/scripts/gpu_pick.sh; gpu"], env=env, capture_output=True, text=True, check=True)
+            return r.stdout.strip()
+
+    def test_picks_file_per_host(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "data_s4/logs/jobs").mkdir(parents=True)
+            jobs = Path(t) / "data_s4/logs/jobs"
+            self.assertEqual(self.pick(t, "berlin-capstone"), "0")
+            self.assertEqual(self.pick(t, "berlin-capstone"), "1")             # GPU 0 was picked in the last 15 min on this host
+            self.assertEqual(self.pick(t, "berlin-berlin-2"), "0")             # the other host's GPU 0 is not skipped
+            self.assertTrue((jobs / "gpu_picks").exists() and (jobs / "gpu_picks.berlin-berlin-2").exists())
+            self.assertEqual(len((jobs / "gpu_picks").read_text().split("\n")) - 1, 2)
+
+
 class SeedStrideTest(unittest.TestCase):
     """Seed 1 keeps a coarser multiple of the test stride, so its rows are a subset of seed 0's; one call cannot mix strides."""
 

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-CODE = ["augment", "bev", "calib", "camnet", "configs", "detect", "eval", "fusion", "realworld", "scoreboard", "scripts", "iq1m_paths.py"]
+CODE = ["augment", "bev", "calib", "camnet", "configs", "detect", "eval", "fusion", "realworld", "sbev", "scoreboard", "scripts", "iq1m_paths.py"]
 SOURCE_LINE = re.compile(r'^\s*source\s+"\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/(\.\./scripts/)?lib/paths\.sh"')
 
 

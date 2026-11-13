@@ -1,0 +1,83 @@
+# Protocol v4, Amendment A: strata, controls and the "good enough" rule (docs/designs/v4-amendment-strata.md,
+# approved by Po-Lin 2026-11-10, "Approve amend", via main).
+# Every constant the strata scorer uses. This file is the pre-registration: change it only with a dated line in
+# docs/experiments.md saying why and whether any strata number had been seen. Every strata output records the
+# sha256 of this file; the scorer refuses to run when it differs from the hash registered in the amendment.
+# [source] = read from the cited source; [own] = our computation; ASSUMED = our choice, no source.
+version: v4-strata-A
+folds: [fifth, central, ptbreeze]        # development folds only; edgewood and shadyside.west stay unopened
+seed: 0                                  # model and head seed
+
+classes: [vru, vehicle]                  # det-v1 final states; occluded VRU and in-vehicle boxes are ignore regions
+distance:                                # det-v1 buckets, half-open, by GT centre range (configs/det_protocol.yaml)
+  near: [0.0, 10.0]
+  far: [10.0, 22.37]
+conditions: [night, rain, snow, smoke, mud]
+severities: [1, 2, 3, 4]                 # a condition's value is the mean over S1-S4 of the per-severity quantity
+night_radar_is_clean: true               # night R = clean by construction (rule 4): no P1 night cell
+
+motion:
+  # Derived from OpenBox teacher boxes of the same group on the stride-4 teacher rows (5 Hz) and ego pose from
+  # _radar/pose.npz (planar x, y, yaw; radar frame = LiDAR frame ASSUMED, as for C+R-CFAR). Never radar Doppler,
+  # never any detection or map of a method under test.
+  window_rows: 5                         # +-5 teacher rows = +-1.0 s; ASSUMED
+  min_samples: 7                         # track samples inside the window (including the box itself) to call moving, else unknown; ASSUMED
+  gate_m: {vru: 0.8, vehicle: 3.0}       # row-to-row association gate after ego compensation; 0.8 = 4 m/s x 0.2 s, 3.0 = 15 m/s x 0.2 s; ASSUMED
+  v_move_mps: 0.6                        # speed (slope of the world-frame centre) at or above: moving
+  v_stop_mps: 0.3                        # speed at or below, with >= min_samples_stop samples: stopped
+  min_samples_stop: 9                    # to call stopped; ASSUMED
+  # Between v_stop and v_move, a short or broken track, a source other than OpenBox: unknown.
+  # Grounding: free walking mean 1.34 m/s, SD 0.26 (Weidmann 1993, ETH IVT-Berichte 90; read second-hand, shopping
+  # walkers 1.04 m/s), so 0.6 is below almost all walking. Slope noise [own]: sigma_v = sigma_p / sqrt(sum (t - tbar)^2),
+  # samples 0.2 s apart, independent errors; sigma_p 0.2-0.35 m (the self-calibration error alone is about 0.35 m at 20 m,
+  # docs/designs/detection-protocol.md). 7 contiguous samples: sigma_v 0.19-0.33 m/s, so 0.6 is about 2-3 sigma; 9 samples:
+  # 0.13-0.23 m/s, so 0.3 is about 1.3-2.3 sigma; 11 samples: 0.10-0.17 m/s. A low-count or broken track is unknown, not a guess.
+  # Not measured; the speed distribution is reported before any AP stratum is computed.
+  unknown_share_max_for_outcome: 0.40    # VRU-near unknown share above this on a fold: Table B is descriptive on that fold; ASSUMED
+
+cell:
+  min_boxes: 40                          # counted GT boxes in the cell on the fold, else "n too small"; ASSUMED
+  min_blocks: 15                         # distinct 10 s blocks holding one, else "n too small"; ASSUMED
+
+good_enough:
+  margin_ap: 0.05                        # delta; the size by which the head's training target moved the CAPRA - R gap in B2 (0.046 VRU, 0.052 vehicle; PROVISIONAL labels)
+  margin_ap_sensitivity: [0.025, 0.10]   # reported next to the primary, no new claim
+  ci: [2.5, 97.5]
+  scorings: [S0, S1, S2, S3]             # det-v1 sensitivity scorings; an outcome is stated only if it holds under all four
+  outcomes:
+    good_enough: "upper CI bound of AP(GRT) - AP(CFAR) < margin_ap"
+    grt_needed: "lower CI bound of AP(GRT) - AP(CFAR) >= margin_ap"
+    unresolved: "otherwise, and any cell whose outcome differs between scorings"
+
+bootstrap:                               # det-v1 section 4.8: paired, same weights for every series in a comparison
+  block_s: 10.0
+  resamples: 2000
+  seed: 0
+
+pairs:
+  P1: {grt: r_grt_head, cfar: r_cfar_head}          # radar only; primary
+  P2: {grt: cr_grt_head, cfar: cr_cfar_head}        # camera + radar; secondary, only if the in-sample check passes
+r_cfar_head:
+  sweeps: 5                              # as C+R-CFAR (ego-compensated, pose.npz)
+  channels: [occupancy, power, doppler]  # generous to CFAR: the information C+R-CFAR sees
+  sensitivity: [{sweeps: 1}, {channels: [occupancy]}]   # matched temporal context; binary map
+  trained_on: clean maps only
+heads: det-v1 Amendment 3                # same architecture, recipe, labels and selection for every method
+
+follow_failing_sensor:                   # CPU, per-frame Chamfer records of C, R-GRT and the fused model
+  min_gap_m: 0.2                         # frames with |e_C - e_R| below this are excluded; ASSUMED
+  claim_ci_lower: 0.5                    # "follows the worse sensor" in a row if the CI lower bound of mean phi > 0.5
+
+no_sensor_prior:
+  map: scoreboard_fixed_cd               # scoreboard baselines, fixed map from training rows, n chosen on validation
+  empty_map_m: 5.59                      # ON_EMPTY 64 bins x 0.08737720774357578 m (scoreboard/defs.py)
+
+latency:
+  warmup_frames: 50
+  frames: 1000
+  batch_sizes: [1, 8]
+  statistics: [median, p95]
+
+final_folds:
+  strata_to_confirm_max: 6               # named in a dated line in the amendment before any final-fold run
+  needs_approval_by: "2026-11-20"        # Po-Lin

@@ -1,0 +1,34 @@
+[
+ {
+  "condition": "night",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "record_index": 624,
+  "gt_row": 2496,
+  "diff": -0.398323655128479,
+  "median_diff": -0.39756444096565247,
+  "candidates": 588,
+  "chamfer_m": {
+   "rgrt": 0.3656487762928009,
+   "sbev_c": 1.140994906425476,
+   "sbev_cfar": 1.393645167350769,
+   "sbev_grt": 0.99532151222229
+  },
+  "png": "docs/figures/v4-realworld/v4_realworld_night.png"
+ },
+ {
+  "condition": "day",
+  "trace": "realworld/2026-10-29.15-49-40",
+  "record_index": 1436,
+  "gt_row": 5744,
+  "diff": -0.004969634115695953,
+  "median_diff": -0.004976917058229446,
+  "candidates": 790,
+  "chamfer_m": {
+   "rgrt": 0.49824807047843933,
+   "sbev_c": 0.18239402770996094,
+   "sbev_cfar": 0.09666037559509277,
+   "sbev_grt": 0.09169074147939682
+  },
+  "png": "docs/figures/v4-realworld/v4_realworld_day.png"
+ }
+]
