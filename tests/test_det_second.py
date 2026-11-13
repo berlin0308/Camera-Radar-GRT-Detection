@@ -62,8 +62,15 @@ class Gate(unittest.TestCase):
         self.assertTrue(all(v["valid"] for v in g.values()))
 
     def test_first_batch_fails_everything(self):
-        g = G.gate(self.plan, self.answers(wrong_first=2))
+        g = G.gate(self.plan, self.answers(wrong_first=2), waive_first=False)
         self.assertFalse(any(v["valid"] for v in g.values()))
+
+    def test_waived_first_gate_keeps_batch_1_and_later_batches_judged_alone(self):
+        g = G.gate(self.plan, self.answers(wrong_first=4), waive_first=True)
+        self.assertTrue(g[1]["valid"] and g[1]["waived"] and not g[1]["first_gate_passed"])
+        g = G.gate(self.plan, self.answers(wrong_first=4, wrong_later=1), waive_first=True)
+        self.assertTrue(g[1]["valid"])
+        self.assertFalse(any(v["valid"] for k, v in g.items() if k > 1))
 
     def test_later_batch_void_alone(self):
         g = G.gate(self.plan, self.answers(wrong_later=1))           # 4 of 5 = 0.8 < 0.85
