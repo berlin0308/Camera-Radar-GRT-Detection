@@ -230,15 +230,16 @@ def truth_from_records(recs: list, scoring: str, rows: dict, demote=None) -> dic
 
 
 def truth(version: str, scoring: str = "S0") -> dict:
-    """{(trace, row): [Truth]} for every label row of a frozen, verified label set, deduplicated."""
+    """{(trace, row): [Truth]} for every label row and every validation shard row (decision (a)) of a frozen, verified label set,
+    deduplicated. A row without a record is a labelled empty frame."""
     bad = verify(version)
     if bad:
         raise ValueError(f"label set {version} does not verify: {bad}")
     recs = json.load(open(ROOT / version / "boxes.json"))
-    from detect.gt_candidates import label_rows_with_teacher
+    from detect.gt_candidates import label_rows_with_teacher, val_label_rows
     out = {}
     for t in sorted({b["trace"] for b in recs}):
-        for r in label_rows_with_teacher(t)[0]:
+        for r in list(label_rows_with_teacher(t)[0]) + list(val_label_rows(t)[0]):
             out[(t, int(r))] = ([], [])
     for b in recs:
         for tr in state(b, b["final"], scoring):

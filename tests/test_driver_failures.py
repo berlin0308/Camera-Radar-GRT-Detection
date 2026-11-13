@@ -45,6 +45,7 @@ DRIVERS = {
     "run_scoreboard_tier2": (["A"], "SB2 A DONE", "scoreboard.forward --stage ralf --split test --fold ptbreeze"),
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
     "run_det_v1_b2": ([], "DETV1 B2 DONE", "b2_coupling.py train --method raa_rc"),
+    "run_rtok": (["0"], "RTOK SEED 0 DONE", "rtok.py train --kind rmap --fold ptbreeze"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
     "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
@@ -84,6 +85,8 @@ class DriverCase(unittest.TestCase):
 
     def _upstream_finished(self) -> None:
         """What the waiting drivers wait for, and files the drivers expect from earlier steps."""
+        (self.s4 / "labels/det_gt/det-gt-v1-dev").mkdir(parents=True)     # run_rtok.sh waits for the label freeze
+        (self.s4 / "labels/det_gt/det-gt-v1-dev/MANIFEST.json").write_text("{}")
         (self.logs / "g1r_v1.log").write_text("===== G1R V1 ALL DONE\n")
         (self.logs / "fill_clean.log").write_text("===== MILESTONE fill merged\n")
         (self.logs / "lidar_u.log").write_text("===== MILESTONE held-out done\n")
