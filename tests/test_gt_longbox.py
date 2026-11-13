@@ -71,6 +71,19 @@ class Apply(unittest.TestCase):
         LB.apply([a], {"a": {"action": "refit", "geom": {"x": 11.8, "y": 0.0, "z": 0.0, "l": 0.5, "w": 0.4, "h": 0.3, "yaw": 0.0}}})
         self.assertEqual([(t.kind, t.tag) for t in GB.state(a, "pedestrian")], [("ignore", "occluded")])
 
+    def test_freeze_order_keeps_the_routing_of_the_labelled_geometry(self):
+        """A queue item refitted beyond 10 m keeps Po-Lin's label: assign_final runs before apply (11/14 re-freeze bug)."""
+        b = long_box(id="q", x=9.0, range=9.0)
+        claude = {"q": {"label": "pedestrian", "confidence": "medium"}}
+        plan = {"q": {"action": "refit", "geom": {"x": 11.8, "y": 0.0, "z": 0.0, "l": 0.5, "w": 0.4, "h": 1.6, "yaw": 0.0}}}
+        GB.assign_final([b], claude, {}, {"q": {"label": "pedestrian"}}, {"q"})
+        LB.apply([b], plan)
+        self.assertEqual((b["routing"], b["final"], b["range"]), ("queue", "pedestrian", 11.8))
+        c = long_box(id="q", x=9.0, range=9.0)
+        LB.apply([c], plan)                                                       # the wrong order loses the label
+        GB.assign_final([c], claude, {}, {"q": {"label": "pedestrian"}}, {"q"})
+        self.assertNotEqual(c["routing"], "queue")
+
     def test_a_plan_for_a_short_box_is_refused(self):
         with self.assertRaises(AssertionError):
             LB.apply([long_box(id="s", l=1.0)], {"s": {"action": "ignore", "centres": [[1, 0]]}})

@@ -144,8 +144,8 @@ def cmd_page(a) -> None:
     recs, claude = GB.load_work()
     inq = set(json.load(open(GB.WORK / "queue.json"))["items"])
     from detect.gt_longbox import apply, load_plan
-    n_fix = apply(recs, load_plan(GB.WORK / "long_vru_fix.json"))      # Amendment 5, as freeze applies it
     GB.assign_final(recs, claude, GB.second_routing(), human, inq)
+    n_fix = apply(recs, load_plan(GB.WORK / "long_vru_fix.json"))      # Amendment 5, after routing, as freeze applies it
     pairs = frame_truths(recs, smp)
     keys = [(t, int(r)) for t in smp for r in smp[t]]
     keys = [keys[j] for j in np.random.default_rng(GB.CFG["audit"]["seed"] + 2000).permutation(len(keys))]
@@ -203,8 +203,8 @@ def cmd_score(a) -> None:
     json.dump(ans, open(AUD / "frame_labels.json", "w"), indent=1)
     smp = json.load(open(AUD / "frame_sample.json"))["frames"]
     recs, claude = GB.load_work()
-    apply(recs, load_plan(GB.WORK / "long_vru_fix.json"))
     GB.assign_final(recs, claude, GB.second_routing(), json.load(open(a.human)), set(json.load(open(GB.WORK / "queue.json"))["items"]))
+    apply(recs, load_plan(GB.WORK / "long_vru_fix.json"))
     pairs = frame_truths(recs, smp)
     boxed, covered, missed, per = defaultdict(int), defaultdict(int), defaultdict(int), {}
     for fid, k in key["frames"].items():
