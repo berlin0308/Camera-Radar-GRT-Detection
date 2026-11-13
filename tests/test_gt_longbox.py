@@ -17,7 +17,7 @@ from detect import gt_longbox as LB  # noqa: E402
 
 def long_box(**k):
     b = {"id": "x", "source": "openbox", "group": "vru", "x": 8.5, "y": 0.0, "z": 0.0, "l": 7.0, "w": 0.4, "h": 1.0, "yaw": 0.0,
-         "e": 1.0, "range": 8.5, "trace": "t", "row": 0, "in_vehicle": False}
+         "e": 1.0, "range": 8.5, "az": 0.0, "trace": "t", "row": 0, "in_vehicle": False}
     b.update(k)
     return b
 
@@ -58,12 +58,18 @@ class Apply(unittest.TestCase):
                 "b": {"action": "ignore", "centres": [[5.5, 0.0], [11.8, 0.0]]}}
         self.assertEqual(LB.apply([a, b, long_box(id="c")], plan), 2)
         self.assertEqual((a["x"], a["l"], a["long_fix"]["orig"]["x"]), (11.8, 0.5, 8.5))
+        self.assertEqual((a["range"], a["e"], a["long_fix"]["orig"]["range"]), (11.8, 1.6, 8.5))   # derived fields follow the refit
         ta = GB.state(a, "pedestrian")
         self.assertEqual([(t.kind, t.x) for t in ta], [("counted", 11.8)])
         tb = GB.state(b, "pedestrian")
         self.assertEqual([(t.kind, t.x, t.tag) for t in tb], [("ignore", 5.5, "long_box"), ("ignore", 11.8, "long_box")])
         self.assertEqual(GB.state(b, "other"), [])                 # a removal stays a removal
         self.assertEqual([t.kind for t in GB.state(long_box(), "pedestrian")], ["counted"])   # no plan: unchanged
+
+    def test_a_refit_box_with_little_height_becomes_occluded(self):
+        a = long_box(id="a")
+        LB.apply([a], {"a": {"action": "refit", "geom": {"x": 11.8, "y": 0.0, "z": 0.0, "l": 0.5, "w": 0.4, "h": 0.3, "yaw": 0.0}}})
+        self.assertEqual([(t.kind, t.tag) for t in GB.state(a, "pedestrian")], [("ignore", "occluded")])
 
     def test_a_plan_for_a_short_box_is_refused(self):
         with self.assertRaises(AssertionError):
@@ -84,6 +90,24 @@ class Plan(unittest.TestCase):
 
     def test_thresholds_are_amendment_5(self):
         self.assertEqual((LB.MIN_L_M, LB.GAP_M, LB.DENSER, LB.MIN_PTS, LB.MAX_L_M), (2.0, 1.0, 2.0, 8.0, 2.0))
+
+
+class Truth(unittest.TestCase):
+    def test_truth_reads_test_and_validation_rows_only(self):
+        import json
+        import tempfile
+        from unittest import mock
+        recs = [{**long_box(id="a", l=0.6, row=4), "final": "pedestrian", "score": 0.9}, {**long_box(id="b", l=0.6, row=8), "final": "pedestrian", "score": 0.9},
+                {**long_box(id="c", l=0.6, row=99), "final": "pedestrian", "score": 0.9}]
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "v").mkdir()
+            json.dump(recs, open(Path(d) / "v/boxes.json", "w"))
+            with mock.patch.object(GB, "ROOT", Path(d)), mock.patch.object(GB, "verify", return_value=[]), \
+                    mock.patch("detect.gt_candidates.label_rows_with_teacher", return_value=([0, 4], [])), \
+                    mock.patch("detect.gt_candidates.val_label_rows", return_value=([8], [])):
+                T = GB.truth("v")
+        self.assertEqual(sorted(T), [("t", 0), ("t", 4), ("t", 8)])                # row 99 is neither: left out
+        self.assertEqual([len(T[k]) for k in sorted(T)], [0, 1, 1])
 
 
 if __name__ == "__main__":

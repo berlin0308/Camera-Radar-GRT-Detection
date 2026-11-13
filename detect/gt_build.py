@@ -178,7 +178,7 @@ def cmd_freeze(a) -> None:
     for f in ("prompt_openbox.txt", "prompt_voxelnext.txt"):
         (out / f).write_text((WORK / "claude" / f).read_text())
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    inputs = sorted({str(p) for p in (WORK.glob("candidates__*.json"))} | {str(WORK / "key.json"), str(WORK / "claude/claude.json"), str(WORK / "queue.json")}
+    inputs = sorted({str(p) for p in (WORK.glob("candidates__*.json"))} | {str(p) for p in WORK.glob("candidates_val__*.json")} | {str(WORK / "key.json"), str(WORK / "claude/claude.json"), str(WORK / "queue.json")}
                     | ({str(WORK / "second/routing.json"), str(WORK / "second/plan.json")} if sec else set())
                     | ({str(Path(a.human))} if a.human else set()) | {str(Path(f)) for f in a.audit}
                     | ({str(Path(a.long_vru_fix))} if a.long_vru_fix else set()))

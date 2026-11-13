@@ -34,7 +34,7 @@ from iq1m_paths import DATA  # noqa: E402
 _R = GB.CFG["long_vru_fix"]  # Amendment 5's thresholds (configs/det_protocol.yaml)
 MIN_L_M, GAP_M, DENSER, MIN_PTS, MAX_L_M = (float(_R[k]) for k in ("min_l_m", "gap_m", "denser", "min_pts", "max_l_m"))
 STAGE = DATA / "cache/det3d/openbox_pilot_in"
-GEOM = ("x", "y", "z", "l", "w", "h", "yaw")
+GEOM = ("x", "y", "z", "l", "w", "h", "yaw", "range", "az", "e")
 
 
 def rule() -> dict:
@@ -103,6 +103,8 @@ def apply(recs: list, plan: dict) -> int:
         b["long_fix"] = {"action": d["action"], "orig": {k: b[k] for k in GEOM}}
         if d["action"] == "refit":
             b.update(d["geom"])
+            # derived fields follow the new geometry: range / az for buckets, e (= visible LiDAR extent = h for OpenBox) for §2.3's occluded rule
+            b["range"], b["az"], b["e"] = float(math.hypot(b["x"], b["y"])), S.az_deg(b["x"], b["y"]), float(b["h"])
         else:
             b["long_fix"]["centres"] = d["centres"]
         n += 1
@@ -121,9 +123,7 @@ def cmd_plan(a) -> None:
     inq = set(json.load(open(GB.WORK / "queue.json"))["items"])
     plan, tally = {}, Counter()
     cache = {}
-    for b in recs:
-        if not b["id"] or not is_long(b):
-            continue
+    for b in sorted((b for b in recs if b["id"] and is_long(b)), key=lambda b: (b["trace"], b["row"])):
         key = (b["trace"], b["row"])
         if key not in cache:
             cache = {key: np.load(STAGE / b["trace"] / f"{b['row']:05d}.npz")["pts"]}
