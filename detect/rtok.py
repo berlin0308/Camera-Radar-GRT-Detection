@@ -30,7 +30,8 @@ import torch.nn as nn  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 from torch.utils.data import DataLoader, Dataset  # noqa: E402
 
-from detect.bev_box_head import GROUPS, NA, NR, POOL, Head, cell_xy, decode, targets  # noqa: E402
+from detect import head_a3 as A3  # noqa: E402
+from detect.bev_box_head import GROUPS, NA, NR, POOL, Head, decode, targets  # noqa: E402
 from eval import det_score as S  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
@@ -100,71 +101,13 @@ def build(kind: str, dev: str):
     return TokHead(512, unpatch=unpatch() if kind == "rlogits" else None).to(dev)
 
 
-def focal_masked(pred_logit: torch.Tensor, gt: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
-    """detect.bev_box_head.focal with ignore regions: `valid` (1 = counts, 0 = ignored) multiplies the negative term only."""
-    p = torch.sigmoid(pred_logit).clamp(1e-4, 1 - 1e-4)
-    pos = gt.eq(1).float()
-    lp = torch.log(p) * (1 - p) ** 2 * pos
-    ln = torch.log(1 - p) * p ** 2 * (1 - gt) ** 4 * (1 - pos)
-    if valid is not None:
-        ln = ln * valid
-    return -(lp.sum() + ln.sum()) / pos.sum().clamp(min=1)
-
-
 # ---------------------------------------------------------------- labels, rows
 
-def counted_boxes(truths: list) -> list:
-    """Heatmap positives: counted boxes of any range inside the region, (group, x, y, l, w, yaw)."""
-    return [(t.group, t.x, t.y, t.l, t.w, t.yaw) for t in truths if t.kind == "counted" and S.in_region(t.x, t.y)]
-
-
-def ignore_valid(truths: list, xy: np.ndarray | None = None) -> np.ndarray:
-    """[2, NA, NR] float32, 0 where an ignore region of that class absorbs a detection (distance < the class matching radius, as the scorer). Positives are never masked."""
-    xy = cell_xy() if xy is None else xy
-    rad, v = S.radii(), np.ones((len(GROUPS), NA, NR), np.float32)
-    for t in truths:
-        if t.kind != "ignore":
-            continue
-        dx, dy = xy[..., 0] - t.x, xy[..., 1] - t.y
-        if S.CFG["match"][t.group]["distance"] == "centre":       # as the scorer's distance: VRU centre to centre, vehicle centre to footprint
-            d = np.hypot(dx, dy)
-        else:
-            c, s = math.cos(t.yaw), math.sin(t.yaw)
-            u, w = dx * c + dy * s, -dx * s + dy * c
-            d = np.hypot(np.maximum(np.abs(u) - t.l / 2, 0), np.maximum(np.abs(w) - t.w / 2, 0))
-        v[GROUPS.index(t.group)][d < rad[t.group]] = 0
-    return v
-
-
-def split_rows(rows: np.ndarray, lts: np.ndarray, window: tuple, gap_s: float) -> list:
-    """Training rows of one trace: label rows before the validation window's first row by more than gap_s seconds (the window is the
-    last part of the trace, so nothing follows it)."""
-    lo, hi = window
-    t_lo = lts[lo]
-    return [int(r) for r in rows if int(r) < lo and lts[int(r)] < t_lo - gap_s]
-
-
-def fold_rows(fold: str, gap_s: float | None = None) -> dict:
-    """-> {"train": [(trace, row)], "val": [(trace, row)], "test": [(trace, row)]} for a fold (Amendment 3). train: the other locations' label
-    rows before the validation window minus the gap; val: the fold's v3.1 validation shard rows that carry labels (selection); test: the fold's label rows."""
-    from detect.gt_candidates import guard, label_rows_with_teacher, val_label_rows
-    from detect.prior_detector import val_shard_rows
-    gap = S.CFG["head_training"]["gap_before_validation_s"] if gap_s is None else gap_s
-    other = [t for f, ts in FOLD_TRACES.items() if f != fold for t in ts]
-    shards = val_shard_rows(fold)
-    out = {"train": [], "val": [], "test": []}
-    for t in other:
-        guard(t)
-        lts = np.load(DATA / "cache/lidar_bev/clean" / t / "lidar_ts.npy")
-        rows = label_rows_with_teacher(t)[0]
-        lo, hi = min(shards[t]), max(shards[t])
-        out["train"] += [(t, r) for r in split_rows(rows, lts, (lo, hi), gap)]
-        labelled = {int(r) for r in rows} | {int(r) for r in val_label_rows(t)[0]}      # the rows det-v1 labels (test grid + decision (a))
-        out["val"] += [(t, r) for r in sorted(shards[t]) if r in labelled]
-    for t in FOLD_TRACES[fold]:
-        guard(t)
-        out["test"] += [(t, int(r)) for r in label_rows_with_teacher(t)[0]]
-    return out
+def fold_rows(fold: str) -> dict:
+    """-> {"train": [(trace, row)], "val": [(trace, row)], "test": [(trace, row)]} for a fold: head_a3's rows, the one rule of Amendment 3 (training: the other
+    locations' label rows outside the validation window and the gap before it; val: the fold's v3.1 validation shard rows that carry labels; test: the fold's label rows)."""
+    flat = lambda d: [(t, int(r)) for t, rs in d.items() for r in rs]
+    return {"train": flat(A3.train_rows(fold)), "val": flat(A3.selection_rows(fold)), "test": flat(A3.test_rows(fold))}
 
 
 def check_alignment(rows: dict) -> None:
@@ -231,9 +174,9 @@ def to_input(kind: str, x: torch.Tensor, dev: str) -> torch.Tensor:
 class RowSet(Dataset):
     def __init__(self, kind: str, items: list, truth: dict, draws: np.ndarray):
         self.kind, self.items, self.draws = kind, items, draws
-        self.boxes = [counted_boxes(truth[k]) for k in items]
-        self.ign = [[t for t in truth[k] if t.kind == "ignore"] for k in items]
-        self.xy = cell_xy()
+        both = [A3.targets_a3(truth[k]) for k in items]            # Amendment 3's targets: positives, and ignore cells (footprints, outside the scoring region)
+        self.boxes = [b for b, _ in both]
+        self.ign = [i.astype(bool) for _, i in both]                # 1 = no heatmap loss (bool in memory, float32 per sample)
 
     def __len__(self):
         return len(self.draws)
@@ -242,7 +185,7 @@ class RowSet(Dataset):
         k = int(self.draws[j])
         hm, reg, mask = targets(self.boxes[k], "cpu")
         t, r = self.items[k]
-        return torch.from_numpy(row_input(self.kind, t, r)), hm, reg, mask, torch.from_numpy(ignore_valid(self.ign[k], self.xy))
+        return torch.from_numpy(row_input(self.kind, t, r)), hm, reg, mask, torch.from_numpy(self.ign[k].astype(np.float32))
 
 
 # ---------------------------------------------------------------- training, inference
@@ -253,11 +196,11 @@ def held_out_loss(model: nn.Module, kind: str, items: list, truth: dict, dev: st
     items = items[:: max(1, len(items) // n)][:n]
     model.eval()
     tot, cnt = 0.0, 0
-    for x, hm, reg, mask, valid in DataLoader(RowSet(kind, items, truth, np.arange(len(items))), batch_size=32, num_workers=0):
+    for x, hm, reg, mask, ign in DataLoader(RowSet(kind, items, truth, np.arange(len(items))), batch_size=32, num_workers=0):
         with torch.autocast("cuda", dtype=torch.bfloat16):
             ph, pr = model(to_input(kind, x, dev))
-        hm, reg, mask, valid = hm.to(dev), reg.to(dev), mask.to(dev), valid.to(dev)
-        tot += float(focal_masked(ph.float(), hm, valid) + 0.5 * (F.l1_loss(pr.float(), reg, reduction="none") * mask[:, None]).sum() / mask.sum().clamp(min=1)) * len(x)
+        hm, reg, mask, ign = hm.to(dev), reg.to(dev), mask.to(dev), ign.to(dev)
+        tot += float(A3.focal_masked(ph.float(), hm, ign) + 0.5 * (F.l1_loss(pr.float(), reg, reduction="none") * mask[:, None]).sum() / mask.sum().clamp(min=1)) * len(x)
         cnt += len(x)
     model.train()
     return tot / max(cnt, 1)
@@ -272,12 +215,12 @@ def train(kind: str, items: list, truth: dict, seed: int, out: Path, dev: str, s
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], LR, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, LR, total_steps=steps, pct_start=0.1)
     t0, log = time.perf_counter(), open(out / "head_log.jsonl", "w")
-    for step, (x, hm, reg, mask, valid) in enumerate(loader, 1):
-        x, hm, reg, mask, valid = to_input(kind, x, dev), hm.to(dev), reg.to(dev), mask.to(dev), valid.to(dev)
+    for step, (x, hm, reg, mask, ign) in enumerate(loader, 1):
+        x, hm, reg, mask, ign = to_input(kind, x, dev), hm.to(dev), reg.to(dev), mask.to(dev), ign.to(dev)
         with torch.autocast("cuda", dtype=torch.bfloat16):
             ph, pr = model(x)
         ph, pr = ph.float(), pr.float()
-        loss = focal_masked(ph, hm, valid) + 0.5 * (F.l1_loss(pr, reg, reduction="none") * mask[:, None]).sum() / mask.sum().clamp(min=1)
+        loss = A3.focal_masked(ph, hm, ign) + 0.5 * (F.l1_loss(pr, reg, reduction="none") * mask[:, None]).sum() / mask.sum().clamp(min=1)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 5.0)
@@ -377,7 +320,7 @@ def prior_counts(train_keys: list, truth: dict) -> np.ndarray:
     from eval.figures import RES
     c = np.zeros((len(GROUPS), NA, NR))
     for k in train_keys:
-        for g, x, y, *_ in counted_boxes(truth[k]):
+        for g, x, y, *_ in A3.targets_a3(truth[k])[0]:
             ia = int(np.clip((S.az_deg(x, y) + 90) / 180 * NA * POOL, 0, NA * POOL - 1)) // POOL
             ir = int(np.clip(math.hypot(x, y) / RES, 0, NR - 1))
             c[GROUPS.index(g), ia, ir] += 1

@@ -1,4 +1,4 @@
-"""R-tok (docs/designs/r-tok.md): output placement, the unpatch control, ignore-masked focal loss, Amendment 3 row split. Synthetic data only."""
+"""R-tok (docs/designs/r-tok.md): output placement, the unpatch control, and that rows, targets and the masked loss are head_a3's (Amendment 3). Synthetic data only."""
 import sys
 import unittest
 from pathlib import Path
@@ -8,8 +8,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from detect import head_a3 as A3  # noqa: E402
 from detect import rtok as R  # noqa: E402
-from detect.bev_box_head import NA, NR, cell_xy, focal  # noqa: E402
+from detect.bev_box_head import NA, NR, cell_xy  # noqa: E402
 from eval import det_score as S  # noqa: E402
 
 
@@ -54,41 +55,50 @@ class Placement(unittest.TestCase):
         self.assertEqual(sum(p.numel() for p in a.parameters()) - sum(p.numel() for p in b_.parameters()), 256 * 128)   # only the stem differs
 
 
-class Loss(unittest.TestCase):
-    def test_masked_focal_equals_focal_without_ignore(self):
-        torch.manual_seed(0)
-        p, g = torch.randn(1, 2, 16, 16), torch.zeros(1, 2, 16, 16)
-        g[0, 0, 3, 3] = 1.0
-        self.assertAlmostEqual(R.focal_masked(p, g).item(), focal(p, g).item(), places=5)
-        self.assertAlmostEqual(R.focal_masked(p, g, torch.ones_like(g)).item(), focal(p, g).item(), places=5)
+class Amendment3Rule(unittest.TestCase):
+    """R-tok trains under the registered rule: head_a3's rows, targets and masked focal loss, not its own."""
 
-    def test_ignored_cells_carry_no_negative_loss(self):
-        p = torch.full((1, 2, 16, 16), 3.0)            # confident everywhere: every negative is costly
-        g = torch.zeros_like(p)
-        g[0, 0, 0, 0] = 1.0
-        v = torch.ones_like(p)
-        v[0, 0, 8:, :] = 0
-        self.assertLess(R.focal_masked(p, g, v).item(), R.focal_masked(p, g).item())
-        self.assertGreater(R.focal_masked(p, g, v).item(), 0)
+    def test_the_loss_and_the_targets_are_head_a3s(self):
+        import inspect
+        src = inspect.getsource(R)
+        self.assertNotIn("def focal_masked", src)
+        self.assertNotIn("def ignore_valid", src)
+        self.assertNotIn("def counted_boxes", src)
+        self.assertNotIn("def split_rows", src)
+        self.assertIs(R.A3, A3)
 
-    def test_ignore_valid_masks_the_class_near_the_region_only(self):
+    def test_rowset_ignore_is_the_footprint_and_the_outside_of_the_region(self):
         xy = cell_xy()
         ia, ir = 128, 100
         x, y = float(xy[ia, ir, 0]), float(xy[ia, ir, 1])
         t = S.Truth("vru", x, y, 0.6, 0.6, 0.0, kind="ignore", cap=1)
-        v = R.ignore_valid([t], xy)
-        self.assertEqual(v.shape, (2, NA, NR))
-        self.assertEqual(v[0, ia, ir], 0)
-        self.assertEqual(v[1].min(), 1)                 # the vehicle channel is untouched
-        self.assertEqual(v[0, 10, 10], 1)
-        counted = S.Truth("vru", x, y, 0.6, 0.6, 0.0)
-        self.assertEqual(R.ignore_valid([counted], xy).min(), 1)
+        far = S.Truth("vru", x + 3.0, y, 0.6, 0.6, 0.0, kind="ignore", cap=1)     # 3 m away: within a matching radius would be 1 m, still not its footprint
+        counted = S.Truth("vru", 8.0, 0.0, 0.6, 0.6, 0.0)
+        rs = R.RowSet("rmap", [("a", 1)], {("a", 1): [t, counted]}, np.array([0]))
+        ign = rs.ign[0]
+        self.assertEqual(ign.shape, (2, NA, NR))
+        self.assertTrue(ign[0, ia, ir])                                            # the footprint of the ignore region
+        self.assertFalse(ign[1, ia, ir] and not A3.region_mask()[ia, ir])          # only the VRU channel is set by a VRU ignore region (outside-region cells are set in both)
+        self.assertTrue(ign[:, ~A3.region_mask()].all())                           # every cell outside the scoring region
+        self.assertEqual(len(rs.boxes[0]), 1)                                      # the counted box is the only positive
+        rs2 = R.RowSet("rmap", [("a", 2)], {("a", 2): [far]}, np.array([0]))
+        self.assertFalse(rs2.ign[0][0, ia, ir])                                    # no radius rule: 3 m from an ignore footprint is background
 
-    def test_counted_boxes_skip_ignore_and_out_of_region(self):
-        a = S.Truth("vru", 5.0, 0.0, 0.6, 0.6, 0.0)
-        b = S.Truth("vehicle", 5.0, 1.0, 4.0, 2.0, 0.0, kind="ignore")
-        c = S.Truth("vru", -5.0, 0.0, 0.6, 0.6, 0.0)    # behind the sensor: outside the region
-        self.assertEqual(R.counted_boxes([a, b, c]), [("vru", 5.0, 0.0, 0.6, 0.6, 0.0)])
+    def test_masked_loss_drops_ignored_negatives_and_keeps_positives(self):
+        p = torch.full((1, 2, 16, 16), 3.0)
+        g = torch.zeros_like(p)
+        g[0, 0, 0, 0] = 1.0
+        ign = torch.zeros_like(p)
+        ign[0, 0, 8:, :] = 1
+        ign[0, 0, 0, 0] = 1                                                        # a positive is never ignored
+        self.assertLess(A3.focal_masked(p, g, ign).item(), A3.focal_masked(p, g, torch.zeros_like(p)).item())
+
+    def test_fold_rows_are_head_a3s_rows(self):
+        from unittest import mock
+        with mock.patch.object(A3, "train_rows", return_value={"t1": [4, 8]}), mock.patch.object(A3, "selection_rows", return_value={"t2": [100]}), \
+                mock.patch.object(A3, "test_rows", return_value={"t3": [7]}):
+            got = R.fold_rows("fifth")
+        self.assertEqual(got, {"train": [("t1", 4), ("t1", 8)], "val": [("t2", 100)], "test": [("t3", 7)]})
 
 
 class FrozenTruth(unittest.TestCase):
@@ -129,16 +139,6 @@ class Prior(unittest.TestCase):
         self.assertEqual(c.sum(), 2.0)
         self.assertEqual(c[0].max(), 2.0)
         self.assertEqual(c[1].sum(), 0.0)
-
-
-class Rows(unittest.TestCase):
-    def test_split_rows_stops_a_gap_before_the_window(self):
-        lts = np.arange(1000) * 0.2                     # 5 Hz
-        rows = np.arange(0, 1000, 4)
-        got = R.split_rows(rows, lts, (800, 999), 10.0)
-        self.assertEqual(max(got), 748)                 # 800 -> 160.0 s; < 150.0 s needs row <= 749 -> grid row 748
-        self.assertTrue(all(r < 800 for r in got))
-        self.assertEqual(R.split_rows(rows, lts, (800, 999), 0.0)[-1], 796)
 
 
 if __name__ == "__main__":

@@ -31,15 +31,15 @@ Disclosure. The probes that motivated R-tok were trained on fifth and tested on 
 
 **Recipe (item 11, identical for every kind).** 8,000 steps, batch 32, AdamW 1e-3, weight decay 1e-4, OneCycle 0.1, clip 5, bf16, no augmentation, uniform draws over the training rows with the run seed.
 
-**Loss.** Focal loss on the heatmap plus 0.5 × L1 on the regression at positive cells, normalised as `bev_box_head`. Amendment 3's ignore rule is added: for each ignore region of a class, the cells at distance below that class's matching radius (VRU: centre to centre, 1.0 m; vehicle: centre to footprint, 2.5 m; the scorer's own distance and radius) carry no negative heatmap loss. Positives are never masked, so a counted box inside an ignore region keeps its target. Counted boxes of any range inside the region are the positives. Depiction, reflection, other and dropped candidates are background.
+**Loss.** Focal loss on the heatmap plus 0.5 × L1 on the regression at positive cells, normalised as `bev_box_head`. Rows, targets and the masked loss are `detect/head_a3.py`'s (`train_rows`, `selection_rows`, `test_rows`, `targets_a3`, `focal_masked`), the one trainer of Amendment 3 for every method's head, not a copy: an ignore region (people in vehicles, occluded pedestrians, `unclear` and unresolved teacher boxes, the edge band) and every non-counted box is masked out of the heatmap loss inside its **footprint**, and so is every cell outside the scoring region; ignore cells carry no regression target; positives are never masked. Counted boxes inside the scoring region are the positives. (Revised 2026-11-13: an earlier draft masked a disc of the class matching radius around each ignore region, which is not the registered rule, `detection-protocol.md` section 8 and `configs/det_protocol.yaml` `ignore: mask_heatmap_loss`.) Depiction, reflection, other and dropped candidates are background.
 
-**Rows (Amendment 3).** For a fold, the other development locations' label rows (`label_rows_with_teacher`), before each trace's validation window (first to last v3.1 validation shard row) and more than 10 s (on `lidar_ts`) before the window's first row; selection rows: the fold's v3.1 validation shard rows that carry labels; test rows: the fold's label rows. Acceptance numbers, checked against Amendment 3:
+**Rows (Amendment 3).** For a fold, the other development locations' label rows (`label_rows_with_teacher`), outside each trace's validation window (first to last v3.1 validation shard row, over every fold that validates on the trace) and not within 10 s (on `lidar_ts`) before the window's first row (`head_a3.train_rows`; revised 2026-11-13: the counts after the gap were 6,249 / 5,946 / 4,911 with the draft's own window, 6,251 / 5,948 / 4,913 with `head_a3`'s); selection rows: the fold's v3.1 validation shard rows that carry labels; test rows: the fold's label rows. Acceptance numbers, checked against Amendment 3:
 
 | fold | training rows before the gap (Amendment 3) | after the 10 s gap | validation shard rows | with labels |
 |---|---|---|---|---|
-| fifth | 6,287 | 6,249 | 1,113 | 1,106 |
-| central | 5,984 | 5,946 | 1,057 | 1,051 |
-| ptbreeze | 4,937 | 4,911 | 874 | 869 |
+| fifth | 6,287 | 6,251 | 1,113 | 1,106 |
+| central | 5,984 | 5,948 | 1,057 | 1,051 |
+| ptbreeze | 4,937 | 4,913 | 874 | 869 |
 
 The 5–7 shard rows per fold without labels have no OpenBox frame. Per-class NMS radius is chosen by [0, 10) m AP on the selection rows (S0). The 0.1-false-positives-per-frame threshold belongs to Table 5's own pipeline and is not part of this AP comparison.
 
