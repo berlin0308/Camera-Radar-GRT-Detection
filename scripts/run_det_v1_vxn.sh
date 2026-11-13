@@ -30,7 +30,7 @@ for t in $TRACES; do
     mkdir -p "$(dirname "$L")"
     say "vxn $t on GPU $G"
     if [ -n "${VXN_ROWS_FILE:-}" ]; then SEL="--rows-file $VXN_ROWS_FILE"; else SEL="--rows-every 4"; fi
-    nice -n 10 $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace $t $SEL --gpu $G --name ${VXN_NAME:-voxelnext_detv1} --out $IQ1M_DATA/cache/det </dev/null > "$L" 2>&1 || { tail -5 "$L"; exit 1; }
+    nice -n 10 $CAPSTONE_ROOT/envs/pcdet/bin/python detect/run_lidar_detector.py --trace $t $SEL --gpu $G --name ${VXN_NAME:-voxelnext_detv1} --empty-on-sparse --out $IQ1M_DATA/cache/det </dev/null > "$L" 2>&1 || { tail -5 "$L"; exit 1; }
     n=$(grep -c 'Error!' "$L" || true)
     if [ "$n" != 0 ]; then say "FAILED: $n NMS errors in $L"; exit 1; fi
     say "MILESTONE vxn $t done"

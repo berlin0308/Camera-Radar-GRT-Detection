@@ -1,0 +1,59 @@
+# Protocol v4 on Po-Lin's red-rover captures (docs/designs/v4-realworld.md). Frozen with the pre-registration: nothing here is set from a score.
+# Window labels come from realworld/segments.py (raw LiDAR, IMU, camera brightness, the KISS-ICP pose; no model output).
+captures:            # capture folder under data/iq1m/realworld -> condition, from the solar elevation (realworld/segments.py condition_of) and checked on image brightness
+  2026-10-29.15-49-40: day
+  2026-10-29.16-12-38: day
+  2026-10-29.16-27-55: day
+  2026-11-03.17-11-37: dusk
+  2026-11-05.19-11-08: night
+condition:
+  day_min_deg: 6.0       # sun above 6 deg: day
+  night_max_deg: -6.0    # sun below -6 deg (end of civil twilight): night; in between: dusk
+windows:             # realworld/segments.py label rules; set 2026-11-11 from covariates and contact sheets only, before any cache for scoring existed
+  static_speed_max: 0.2      # m/s, median planar speed of the KISS-ICP pose over the window (the rig set down on a desk or a bench)
+  # Attitude: the GT is a fixed z band (-0.3...0.6 m) in the LiDAR frame, so a rig held off level moves the band into the ground or above the obstacles,
+  # and every model was trained on I/Q-1M's handheld attitudes. Envelope = p0.5-p99.5 of the 10 s window-mean IMU pitch / roll of outdoor/fifth and
+  # outdoor/shadyside.central (468 windows: pitch -2.03...5.04, roll -3.94...3.80 deg), widened by 3 deg. Same rig and IMU (Ouster serial
+  # 992112000195 in every lidar.json), so the IMU axes are the same.
+  pitch_range_deg: [-5.0, 8.0]
+  roll_range_deg: [-6.9, 6.8]
+indoor_windows:      # visual audit of the contact sheets (data/results/realworld_v4/segments/captures/<capture>.jpg), inclusive window ranges
+  2026-10-29.15-49-40: [[0, 22]]            # desk, hallways, lift, exit door
+  2026-10-29.16-12-38: []                   # outdoor throughout (the LiDAR overhead cue is high under the trees of windows 0-11)
+  2026-10-29.16-27-55: []                   # outdoor plaza throughout
+  2026-11-03.17-11-37: [[14, 14], [21, 40]] # 14 covered passage; 21-40 inside buildings
+  2026-11-05.19-11-08: [[0, 20], [113, 129]]  # desk, lab, hallways, lobby; 113-129 building entrance, stairwell, hallway
+analysis:
+  fold: fifth            # checkpoints and cd_min of fold fifth, seed 0 (I/Q-1M models that never trained on the fifth location, i.e. CMU campus)
+  seed: 0
+  test_stride: 4         # every 4th GT row of the stride-4 GT cache (1.25 Hz), as the development test traces
+  block_s: 10.0          # bootstrap block, 2,000 resamples, seed 0 (scripts/protocol_v3_report.py)
+  phi_gap_m: 0.2         # follow-the-failing-sensor gap, Amendment A (sbev/controls.py GAP_M)
+calibration:         # fixed 2026-11-11 BEFORE reading Po-Lin's CP calibration (github.com/berlin0308/radar-camera-3d calib/)
+  primary: iq1m      # the calibration the v4 models were trained with, unchanged: official fisheye intrinsics, Simple-BEV extrinsics ASSUMED identity,
+                     # LiDAR frame = radar frame; nothing fitted on the captures
+  cp_check: independent check only. Compare its camera<->LiDAR and radar<->LiDAR transforms with ours (configs/calibration/camera_lidar.yaml;
+            radar = LiDAR frame); report the rotation angle and translation of the difference.
+  tolerance:         # a secondary column "C+R-GRT, CP calibration" is added only if a difference exceeds these; chosen before looking, never by score
+    camera_lidar_rot_deg: 1.0     # the stated accuracy of our self-calibration (about 1 deg / 3 cm, camera_lidar.yaml)
+    camera_lidar_trans_m: 0.03
+    radar_lidar_rot_deg: 2.0      # one azimuth step of the RA check is ~1 deg; the GRT grid is 0.18 deg; 2 deg = 0.35 m at 10 m
+    radar_lidar_trans_m: 0.0874   # one radar range bin
+  # Read 2026-11-11 after the tolerance above was committed (0445ab6). CP calib/extrinsics_joint.json (11/03 board shots, rig from 10/29) against ours:
+  # camera<->LiDAR 1.22 deg (yaw 0.12, pitch 0.19, roll 1.20) and 0.142 m (camera at x -0.028 vs our +0.10 m); radar<->LiDAR yaw 2.75 deg, planar
+  # 0.133 m, plus a radar range offset of 0.183 m. Every tolerance is exceeded, so the secondary columns below are added (realworld/cp_calib.py).
+  # The camera part cannot be given to Simple-BEV without changing the hashed model code (extrinsics are identity inside sbev/model.py): reported only.
+  cp_radar_lidar:    # in our LiDAR frame (x forward, y left): radar boresight yaw (+ left), radar origin, radar range offset (raw - offset = range)
+    yaw_deg: 2.7516          # CP 92.7516 deg from (x right, y forward) radar axes to Ouster lidar axes (-x forward), minus the nominal 90
+    t_xy_m: [0.1327, -0.0115]
+    range_offset_m: 0.183
+    source: github.com/berlin0308/radar-camera-3d calib/extrinsics_joint.json radar_to_lidar + calib/extrinsics_radar_lidar.json range_offset_m
+  secondary_columns: [sbev_grt, rgrt]   # each gets one extra shard, radar variant `cpcal`; C+R-CFAR / RA are not re-run with it
+mount_check:         # relative radar <-> LiDAR azimuth (RA map vs LiDAR band, 300 frames per trace, 10 s block bootstrap; data/results/realworld_v4/radar_lidar_az)
+  # best azimuth shift (deg; 95% CI): I/Q-1M fifth -2.5 [-4.0, -2.5], central -3.5 [-5.0, -3.5], ptbreeze.out -4.5 [-5.5, -4.0];
+  # dusk 11/03 -3.0 [-5.5, -2.0], night 11/05 -3.0 [-4.5, -2.5]  -> the I/Q-1M geometry;
+  # day 10/29: 15-49-40 +0.5 [-1.0, 1.0], 16-12-38 -1.5 [-3.0, 0.0], 16-27-55 +1.0 [0.5, 2.0]  -> ~3.5 deg off (block-weighted 10/29 mean ~0 vs dev mean -3.5).
+  # Sensitivity only (set from these raw-data numbers, before any score): the GRT map of the 10/29 captures rotated back to the I/Q-1M geometry.
+  yawfix_deg: 3.5            # realworld/cp_calib.py convention: + moves map content 3.5 deg to the left (BEV azimuth -3.5)
+  yawfix_captures: [2026-10-29.15-49-40, 2026-10-29.16-12-38, 2026-10-29.16-27-55]
+  yawfix_columns: [sbev_grt, rgrt]

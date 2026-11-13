@@ -1,4 +1,4 @@
-# Real-world captures (P0.8, 10/07; realworld/ingest.py). The five I/Q-1M locations stay unchanged (fusion/train.py
+# Real-world captures (P0.8, 10/07; realworld/ingest.py), for the v3 fusion heads. Protocol v4 uses configs/realworld_v4.yaml instead. The five I/Q-1M locations stay unchanged (fusion/train.py
 # resolves the training scenarios on them even with --predict-only); every capture is one extra, test-only location.
 # A capture is never trained on: its fold reuses the fifth checkpoint and thresholds (copied, not re-picked):
 #   R=$CAPSTONE_ROOT/data_s4/results/fusion/<run>; mkdir -p $R/fold_rigday1

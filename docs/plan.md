@@ -5,6 +5,14 @@ Mirror of the Notion page [Fall 26 Plan](https://app.notion.com/p/3e3503add8a681
 > Status: Active (kick-off done 9/28) · Last updated: 2026-10-01
 
 ## Changelog
+- 2026-11-12 — Added (Po-Lin asked, via main): **v5 target tables** (Tables v5-1 to v5-7) under "Expected results", drawn in the style of Tables 0–5 from `docs/designs/v5-detection-first.md`. The expectations in them are guesses, not bars; the v5 bars and `configs/v5_detection.yaml` are unchanged. Tables 0–5 are now labelled Chamfer-era history.
+- 2026-11-10 — Decided (Po-Lin, "Approve amend", via main): **Protocol v4 Amendment A** (`docs/designs/v4-amendment-strata.md`, `configs/v4_strata.yaml`): after the Track A KILL (C1, C2), keep C1 as the reported test and add a pre-registered secondary, "for which case is CFAR good enough without GRT" (strata class x distance x motion x condition on the development folds, a "good enough" rule with a 0.05 AP margin), with controls C+R-RA, CFAR 1 sweep, an R-CFAR box head, a no-sensor prior row and latency; ~50 GPU-h, ESTIMATE. Results are dev-fold findings unless Po-Lin approves final-fold confirmation by 11/20.
+- 2026-11-09 — Result (Track A, Protocol v4, PR #16): **C1 clean, C1 degraded and C2 are KILL on the three development folds** (fifth, central, ptbreeze; seed 0). C1 clean: C+R-GRT minus C+R-CFAR -0.001 / +0.004 / -0.095 m (only ptbreeze excludes 0); C1 degraded: mCE 0.872 / 1.010 / 0.904 but the worst row is worse on every fold; C2: 12 / 13 / 9 of 21 rows (bar 19). Final folds not touched. Details: `docs/v4-trackA-results.md`.
+- 2026-11-08 — Dropped (Po-Lin): the **radome capture** (`docs/designs/radome-validation.md`) is not run. No claim changes.
+- 2026-11-07 — Decided (Po-Lin, via main): **paper target is a CVPR 2027 workshop paper; Protocol v4 adopted** (`docs/experiments.md`, revision 3 plus the 5-sweep change for C+R-CFAR): Simple-BEV (official code, MIT) with GRT's occupancy output against CFAR radar as the radar input, trained on clean data and tested zero-shot on v3.2 radar degradation; claims C1 (GRT beats CFAR) and C2 (C+R no worse than its best single sensor in ≥ 19 of 21 rows). **CAPRA and our own heads become appendix only.** Timeline to 12/7: fifth by about 11/10, all three folds by about 11/16, C3 and Track B to be approved before 11/23 and run 11/25–11/29, poster / video / website 12/7. Budget for the first package 157 GPU-h (approved).
+- 2026-11-07 — Decided (Po-Lin, "全照建議", via main): **the v3.1 claim gate is adopted as proposed, at `cd_min`** (logic unchanged; gate states at F-max and R1 stay unadopted). Labels updated in `docs/experiments.md`, `docs/baselines-clean-split-results.md`, `docs/designs/baselines-clean-split.md` and the v3.1 report generator.
+- 2026-11-07 — Explore branches `claude-label-check` and `detection-semantics` archived as tags `archive/explore-claude-label-check` and `archive/explore-detection-semantics` (main).
+- 2026-11-07 — In progress: **radar degradation protocol v3.2** (`docs/experiments.md`, branch `eng/radar-v32`), from the Research audit "Radar degradation audit vs sources": noise-floor estimator fixed against its own docstring (it sat 1.6–3.1 dB above the thermal floor, so all clutter and restored noise were too strong), mud cover losses from Kang et al.'s 77–78 GHz columns (S1 6 → 2 dB), mud S4 labelled extrapolated, rain radome film and every phase error labelled ASSUMED, a rain S4 cover 0 vs 8 dB sensitivity row added, and the radome validation protocol (`docs/designs/radome-validation.md`) committed before the Tianshu capture. Rerun not started: its GPU-h estimate waits for Po-Lin (rule 7). No claim changes.
 - 2026-11-09 — Decided (Po-Lin, relayed by main): **R-tok, an extra Table 5 method** (a box head on GRT's frozen decoder tokens), budgeted ≤ 6 GPU-h, with controls R-logits (same trunk on `Wt + b`), the R-map head and the no-sensor prior, trained on the frozen det-v1 labels by location (Amendment 3). Clean row only, radar only. Design and pre-registered outcomes: `docs/designs/r-tok.md`. Training waits for the `det-gt-v1-dev` freeze.
 - 2026-11-07 — Decided (Po-Lin, in the det-v1 session): **det-v1 Amendment 4.** Yihao's batch 1 missed the gold gate (6 of 10, needs 9: two in-vehicle occupants, two hard pedestrians); Po-Lin keeps the second rater, batch 1 stays in use, later batches (2–6, in progress) keep their own gate. `docs/designs/detection-protocol.md` §8.
 - 2026-11-07 — Decided (Po-Lin, in the det-v1 session): **det-v1 Amendment 3.** Table 5's box heads train on the frozen det-v1 labels of the other development locations (split by location, never on the scored trace) instead of VoxelNeXt boxes; replaces D2. Reason: B2 showed the training target alone moves the CAPRA − R gap by about 0.05 AP. GPU for the heads (≈ 14 GPU-h at seed 0) still needs Po-Lin's OK. `docs/designs/detection-protocol.md` §8.
@@ -233,6 +241,87 @@ Goal on top of the capstone deliverables; it changes no logged decision, and any
 - [ ] Repo has a README and `CLAUDE.md` so anyone can reproduce every results table
 
 ## Expected results (target tables)
+
+### v5 target tables (detection first; protocol `docs/designs/v5-detection-first.md`, adopted 2026-11-12, provisional)
+These are the tables v5 fills, drawn in the same style as Tables 0–5 below, which are the Chamfer-era (v1–v4) tables and stay as history. "?" is a cell to fill. The "expect" entries are guesses from the evidence in v5 §1, **not bars**: the bars are in v5 §4.3 and nothing here changes them.
+
+Shared setup: metric is 101-point AP on the frozen det-v1 labels with det-v1 matching (VRU centre < 1.0 m; vehicle < 2.5 m to the footprint); near = [0, 10) m, far = [10, 22.37) m. Delta = AP(GRT column) − AP(CFAR column), with a paired 10 s block-bootstrap 95 % CI (2,000 resamples) per fold, never pooled. Outcome words with margin 0.05 AP: **GRT needed** (lower bound ≥ 0.05), **good enough** (upper bound < 0.05), **unresolved**. Every outcome must hold under scorings S0–S3. Three dev folds: fifth / central / ptbreeze. The final folds are not opened.
+
+#### Table v5-1: D1, clean, class × distance (primary cell = VRU near)
+| Cell | C | C+R-CFAR | C+R-GRT | Delta [CI] per fold | Outcome per fold | What this row shows |
+|---|---|---|---|---|---|---|
+| **VRU near** | ? | ? | ? | ? / ? / ? | ? | **D1**: does fusion need GRT, or is CFAR good enough? PASS = "GRT needed" on all 3 folds and on both seeds on fifth |
+| VRU far | ? | ? | ? | ? | ? | same words, no bar |
+| Vehicle near | ? | ? | ? | ? | ? | secondary, no bar (its AP depends on the target) |
+| Vehicle far | ? | ? | ? | ? | ? | same words, no bar |
+| Seed 1, fifth, VRU near | — | ? | ? | ? | ? | D1 must agree on both seeds |
+| GT-source split, VRU near | — | ? | ? | OpenBox-origin ? / VoxelNeXt-origin ? | ? | if they differ, D1 = "depends on the GT source" |
+
+Guards: each of C, C+R-CFAR and C+R-GRT must beat the no-sensor prior + 0.05 on validation VRU-near AP (recipe gate), and some fusion column must beat C by 0.05 ("radar not used" otherwise). Expect: the GRT map is strong at VRUs (in-box max median 0.70–0.73, 10–14× background) and Track A Chamfer was near-tied clean on fifth and central (−0.001 / +0.004 m) with GRT ahead on ptbreeze (−0.095 m), so VRU near is the cell where GRT is most likely to separate; "unresolved" on central is a live outcome.
+
+#### Table v5-2: D1 equal-frame controls (on every fold where D1 is not "GRT needed", and always on fifth)
+| Pair, VRU near clean | Delta [CI] per fold | Outcome | What this row shows |
+|---|---|---|---|
+| C+R-GRT − C+R-CFAR (D1, 5 sweeps vs 1 frame) | from Table v5-1 | ? | the primary delta |
+| C+R-GRT − C+R-CFAR-1 (1 vs 1) | ? | ? | does CFAR's sweep count explain a KILL? |
+| C+R-GRT-5 − C+R-CFAR (5 vs 5) | ? | ? | the asymmetry the other way |
+| C+R-RA − C+R-CFAR (fifth first) | ? | ? | is a dense classical map enough? |
+
+A D1 KILL stands only if the CFAR-1 row is also "good enough" and the GRT-5 row is not "GRT needed"; otherwise "sweep-attributed", NOT DECIDED. Expect: GRT-5 adds at most ~0.02 m on radar-only Chamfer and smears movers (+0.043 vs +0.020 m), so it may lose on moving VRUs.
+
+#### Table v5-3: D2, degraded, zero-shot (VRU near, mean over S1–S4), with the radar-clean variant beside it
+| Family | C | C+R-CFAR | C+R-GRT | Delta_full [CI] | Outcome (radar degraded) | Delta_RC [CI] | Outcome (radar clean) | What this row shows |
+|---|---|---|---|---|---|---|---|---|
+| Night | ↓↓ | ? | ? | ? | ? | = full (radar is clean by construction) | — | how fusion uses dense vs sparse radar when the camera fails |
+| Rain | ↓ | ? | ? | ? | ? | ? | ? | path loss + clutter (ITU-R P.838, Bertoldo); film and cover not modelled |
+| Snow | ↓↓ | ? | ? | ? | ? | ? | ? | effectively clutter only |
+| Smoke | ↓↓ | ? | ? | ? | ? | ? | ? | camera fails, radar barely changes |
+| Mud | ? | ? | ? | ? | ? | ? | ? | sourced cover loss; S4 extrapolated |
+| **Families "GRT needed" on all 3 folds** | | | | **? of 5** | | ? of 4 (descriptive) | | **D2 PASS needs ≥ 3 of 5** (the full-degradation column only) |
+
+Reading rule for the radar-clean columns (descriptive): if the two outcomes agree, the family's result does not depend on the simulated radar degradation; if they differ, it does. Expect: v5 weather is milder for radar than v3.2 (no film), so the radar-degraded and radar-clean outcomes are likely to agree more often than they would have under v3.2.
+
+#### Table v5-4: D3, "C+R is best" (21 rows: clean + 5 families × S1–S4)
+| Row group | AP(C+R-GRT) | better of AP(R-GRT head), AP(C) | Rows "ok" (lower bound ≥ −0.05) per fold | Rows "worse" (upper bound < −0.05) per fold | What this row shows |
+|---|---|---|---|---|---|
+| Clean | ? | ? | ? | ? | fusion at least matches its best single sensor |
+| Night S1–S4 | ? | ≈ R-GRT | ? | ? | falls back to radar when the camera fails |
+| Rain / snow / smoke / mud S1–S4 | ? | ? | ? | ? | the sensors still complement each other |
+| **Total** | | | **? of 21** | **? of 21** | **PASS ≥ 19 ok on every fold; KILL ≥ 3 worse on every fold** |
+
+Sensitivities: the v4-style "min" reading, and a radar-clean D3 on the 16 + 4 rows. Expect: v4's C2 failed (12 / 13 / 9 of 21) and D3 uses the stricter "better" reference, so a D3 failure is likely under clean-only training. That would motivate the registered R3 training variant (v5 §8); it would not change the bar.
+
+#### Table v5-5: motion, VRU near, clean (descriptive; H_M has no PASS or KILL)
+| Motion | Boxes per fold | Delta, fusion pair [CI] | Delta, radar-only pair [CI] | What this row shows |
+|---|---|---|---|---|
+| Moving | 142 / 426 / 381 | ? | ? | where Doppler (CFAR meta) could help |
+| Stopped | 61 / 228 / 198 | ? | ? | no Doppler signal to use |
+| Unknown | 119 / 647 / 562 | ? | ? | reported, not scored as a stratum |
+| **DiD_M** = moving − stopped | | ? (supported / contradicted / unresolved) | ? | H_M: does Doppler help movers? Eligible only where the unknown share ≤ 0.40 and both cells have ≥ 40 boxes in ≥ 15 blocks |
+
+Counts are near boxes before the counted filter (automatic labels); the Claude-assisted, Yihao-audited motion pass (v5 §6.1) may change them.
+
+#### Table v5-6: radar-only controls, all 3 folds (Amendment A heads; outcome words, no bars)
+| Head | VRU near AP per fold | vs R-CFAR-5 | Question |
+|---|---|---|---|
+| R-GRT | ? | ? | is CFAR enough on radar alone? (B2, fifth: R legacy 0.416) |
+| R-CFAR-5 (3 channels) | ? | — | the reference |
+| R-CFAR-1 | ? | ? | does the sweep count explain it? |
+| R-CFAR occupancy only | ? | ? | how much is power and Doppler worth? |
+| R-GRT-5 mean / max | ? | ? | does stacking help GRT, and does it smear movers? |
+| R-RA | ? | ? | is a dense classical map enough? |
+
+#### Table v5-7: head-independent check and auxiliary (descriptive, no bar)
+| Column | In-box max, median (VRU near) | Share of boxes with in-box max ≥ 0.5 | Recall at 0.1 FP | Head gap | Occupancy Chamfer clean (m) | mCE | What this row shows |
+|---|---|---|---|---|---|---|---|
+| R-GRT map | 0.70 (fifth) | ? | ? | ? | — | — | the GRT map is not empty at VRUs |
+| CFAR points | (≥ 1 point) ? | ? | ? | ? | — | — | how often CFAR has any return on a VRU |
+| C+R-CFAR occupancy channel | ? | ? | ? | ? | ? | ? (ref = 1) | did the object heads change the occupancy output? |
+| C+R-GRT occupancy channel | ? | ? | ? | ? | ? | ? | small AP gap + large map gap points to the head; the reverse points to the map |
+
+Not in v5: L and C+L+R (C3 stays out, rule 1). The real-world detection table (v5 §9) is optional, after Phase 1. Whatever exists at the 11/20 oral is an unvalidated preview, not a D1 outcome.
+
+### v1–v4 target tables (Chamfer era, history)
 Shared setup: metric is BEV occupancy Chamfer distance (m, lower is better), GT is always clean LiDAR, all models cropped to the common FOV and within 22.4 m. Decision thresholds (added 10/02): one per model, chosen on the validation frames of the training traces for all conditions (camera logit > −3.5; radar prob > 0.01; fusion heads per mode); Table 0 alone uses GRT's logit > 0.
 
 ### Rule: when a LiDAR-input model counts

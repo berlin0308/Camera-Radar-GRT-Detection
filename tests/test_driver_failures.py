@@ -47,6 +47,11 @@ DRIVERS = {
     "run_det_v1_b2": ([], "DETV1 B2 DONE", "b2_coupling.py train --method raa_rc"),
     "run_rtok": (["0"], "RTOK SEED 0 DONE", "rtok.py train --kind rmap --fold ptbreeze"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
+    "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
+    "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
+    "run_v5_phase0": (["grt", "0", "rain"], "V5 grt 0 DONE", "grt_to_bev.py --variant rain_s2 --degrade rain:2 --traces bike/ptbreeze.back"),
+    "run_v5_s5": (["tail", "cfar", "fifth", "ptbreeze"], "V5 S5 tail cfar DONE", "cfar_to_bev.py .*--degrade rain_s1 .*--traces outdoor/fifth"),
+    "run_v5_phase1": (["phase", "1a", "2"], "V5 phase 1a DONE", "sbev.forward_v5 --column cr_grt --fold fifth --seed 0 --split test"),
 }
 
 
@@ -108,6 +113,8 @@ class DriverCase(unittest.TestCase):
                     d.mkdir(parents=True)
                     (d / "entropy.npy").touch()
         (self.repo / "LIST").write_text("bike/a\nbike/b\nbike/c\n")
+        (self.s4 / "scoreboard_v5").mkdir(parents=True, exist_ok=True)   # run_v5_phase1.sh starts only after main's go
+        (self.s4 / "scoreboard_v5/phase1_go").touch()
         self.memstat = self.tmp / "memory.stat"   # run_cosmos_q3.sh waits on real memory use otherwise
         self.memstat.write_text("anon 0\n")
 
@@ -273,6 +280,23 @@ class SpecificCasesTest(DriverCase):
         self.assertNotIn("pp_g1u_ptb", self.called())
 
 
+class AmendLedgerTest(DriverCase):
+    def test_amend_columns_book_the_amend_line_and_stop_at_50_whatever_the_queue_passes(self):
+        """Amendment A: C+R-RA / CFAR-1 runs check and book `ledger/amend.jsonl` against 50, even with the queue's Track A SBEV_STOP_H=150; a Track A column keeps the driver line."""
+        out = self.run_driver("run_v4_trackA", ["run", "sbev_ra", "fifth", "0", "2"], SBEV_STOP_H="150")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        calls = [c for c in self.called().splitlines() if "sbev.budget" in c]
+        self.assertTrue(calls)
+        for c in calls:
+            self.assertIn("--file amend", c)
+        self.assertTrue(any("check --stop 50" in c for c in calls), calls)
+        self.calls.write_text("")
+        out = self.run_driver("run_v4_trackA", ["run", "sbev_grt", "fifth", "0", "2"], SBEV_STOP_H="150")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        calls = [c for c in self.called().splitlines() if "sbev.budget" in c]
+        self.assertTrue(calls and all("--file" not in c for c in calls) and any("--stop 150" in c for c in calls), calls)
+
+
 class ChainTest(DriverCase):
     def _bash(self, script, timeout=20):
         return subprocess.run(["bash", "-c", f"set -euo pipefail\nsource scripts/lib/chain.sh\n{script}"], cwd=self.repo,
@@ -349,3 +373,88 @@ class DetV1VxnTest(DriverCase):
         out = self.run_driver("run_det_v1_vxn", ["outdoor/cmu.west"])
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("run_lidar_detector", self.called())
+
+    def test_a_too_sparse_frame_gets_no_boxes_instead_of_stopping_the_run(self):
+        """Master's detector stops on such a frame unless asked (be9214f, kept as the opt-in flag): the det-v1 driver asks."""
+        out = self.run_driver("run_det_v1_vxn", ["outdoor/cmu.west"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("--empty-on-sparse", self.called())
+
+
+class V5ServerFiveTailTest(DriverCase):
+    """run_v5_s5.sh tail: walks backwards, skips finished items, stops V5_S5_MARGIN items before the forward chain's newest started item."""
+
+    def test_tail_stops_before_the_forward_chain(self):
+        cfar = self.s4 / "scoreboard_v5/cache/cfar_meta"
+        for v in ("rain_s1", "rain_s2", "rain_s3"):            # fifth's items 0-2 started or finished by the forward chain
+            (cfar / v / "outdoor/fifth").mkdir(parents=True)
+        (cfar / "mud_s4/outdoor/fifth").mkdir(parents=True)     # item 11 finished by an earlier tail
+        (cfar / "mud_s4/outdoor/fifth/rows.npy").touch()
+        (cfar / "mud_s4/outdoor/fifth/v5_degradation.json").touch()
+        out = self.run_driver("run_v5_s5", ["tail", "cfar", "fifth"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        ran = [ln for ln in self.called().splitlines() if "cfar_to_bev.py" in ln]
+        self.assertEqual([ln.split("--degrade ")[1].split()[0] for ln in ran], ["mud_s3", "mud_s2", "mud_s1", "snow_s4", "snow_s3"])
+        self.assertIn("within 3 of the forward chain (item 2)", out.stdout)
+
+    def test_tail_runs_everything_when_the_forward_chain_has_not_started(self):
+        out = self.run_driver("run_v5_s5", ["tail", "ra", "fifth"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(sum("ra_to_bev.py" in ln for ln in self.called().splitlines()), 12)
+
+
+class V5PhaseOneTest(DriverCase):
+    """run_v5_phase1.sh: waits for main's go file, refuses a non-Blackwell GPU, runs each phase's columns in order with val then test forwards."""
+
+    def test_no_go_file_runs_nothing(self):
+        (self.s4 / "scoreboard_v5/phase1_go").unlink()
+        out = self.run_driver("run_v5_phase1", ["phase", "1a", "2"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("phase1_go", out.stderr)
+        self.assertNotIn("sbev.train_v5", self.called())
+
+    def test_refuses_an_a6000(self):
+        out = self.run_driver("run_v5_phase1", ["phase", "1a", "0"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("not 12.0", out.stderr)
+        self.assertNotIn("sbev.train_v5", self.called())
+
+    def test_phase_order_and_seeds(self):
+        for ph, want in (("1a", ["c 0", "cr_grt 0", "cr_cfar 0"]), ("1b", ["cr_grt_5 0", "cr_cfar_1 0"]), ("1c", ["cr_grt 1", "cr_cfar 1"])):
+            with self.subTest(phase=ph):
+                self.calls.write_text("")
+                out = self.run_driver("run_v5_phase1", ["phase", ph, "2"])
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                lines = self.called().splitlines()
+                trains = [ln for ln in lines if "sbev.train_v5" in ln]
+                self.assertEqual([f"{ln.split('--column ')[1].split()[0]} {ln.split('--seed ')[1].split()[0]}" for ln in trains], want)
+                fwd = [ln for ln in lines if "sbev.forward_v5" in ln]
+                self.assertEqual([ln.split("--split ")[1].split()[0] for ln in fwd], ["val", "test"] * len(want))
+                self.assertTrue(all("--fold fifth" in ln for ln in trains + fwd))
+                self.assertTrue(any("sbev.budget check --file v5 --stop 124" in ln for ln in lines))
+
+
+class V5HeadsTest(DriverCase):
+    """run_v5_phase1.sh heads: GRT-5 training maps first (stops past the 2 GPU-h limit), then the section 7 heads in order, on a Blackwell only."""
+
+    def test_heads_order(self):
+        out = self.run_driver("run_v5_phase1", ["heads", "2"])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("V5 heads 1a DONE", out.stdout)
+        lines = self.called().splitlines()
+        first_head = next(i for i, ln in enumerate(lines) if "detect.head_a3" in ln)
+        self.assertTrue(all(i < first_head for i, ln in enumerate(lines) if "sbev.grt5 run --set a3_fifth_train" in ln or "sbev.grt5 combine" in ln))
+        heads = [(ln.split("--method ")[1].split()[0], ln.split("--fold ")[1].split()[0]) for ln in lines if "detect.head_a3 train" in ln]
+        five = ["r_grt", "r_cfar_5", "r_cfar_1", "r_cfar_occ", "r_ra"]
+        self.assertEqual(heads, [(m, f) for f in ("fifth", "central", "ptbreeze") for m in five] + [("r_grt_5_mean", "fifth"), ("r_grt_5_max", "fifth")])
+
+    def test_grt5_build_stops_past_the_limit(self):
+        out = self.run_driver("run_v5_phase1", ["heads", "2"], V5_GRT5_A3_STOP_S="0")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("stop and report", out.stderr)
+        self.assertNotIn("detect.head_a3", self.called())
+
+    def test_heads_refuse_an_a6000(self):
+        out = self.run_driver("run_v5_phase1", ["heads", "0"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("sbev.grt5 run", self.called())

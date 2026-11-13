@@ -203,8 +203,15 @@ def provisional_records(queue_as: str = "ignore") -> list:
     return recs
 
 
-def truth_from_records(recs: list, scoring: str, rows: dict) -> dict:
-    """{(trace, row): [Truth]} for every (trace, row) in rows (trace -> label rows), deduplicated."""
+def demoted(t: "S.Truth") -> "S.Truth":
+    """A counted box as an ignore region: a detection on it is neither right nor wrong. It absorbs its match plus the group extras (cap + 1), which is
+    deliberately not CFG["ignore_capacity"]: the box is a real object of another stratum, not an uncertain label."""
+    return t if t.kind != "counted" else S.Truth(t.group, t.x, t.y, t.l, t.w, t.yaw, "ignore", t.cap + 1, "stratum")
+
+
+def truth_from_records(recs: list, scoring: str, rows: dict, demote=None) -> dict:
+    """{(trace, row): [Truth]} for every (trace, row) in rows (trace -> label rows), deduplicated.
+    demote(record) -> True turns that record's counted boxes into ignore regions (a stratum scores only the boxes it keeps; Amendment A)."""
     out = {(t, int(r)): ([], []) for t, rs in rows.items() for r in rs}
     for b in recs:
         if (b["trace"], b["row"]) not in out:
@@ -212,7 +219,14 @@ def truth_from_records(recs: list, scoring: str, rows: dict) -> dict:
         for tr in state(b, b["final"], scoring):
             out[(b["trace"], b["row"])][0].append(tr)
             out[(b["trace"], b["row"])][1].append(b)
-    return {k: dedup(ts, rs) for k, (ts, rs) in out.items()}
+    res = {}
+    for k, (ts, rs) in out.items():
+        kept = dedup(ts, rs)                                  # deduplicate first: a stratum must not resurrect a twin that the full set drops
+        if demote is not None:
+            by_id = {id(t): b for t, b in zip(ts, rs)}
+            kept = [demoted(t) if demote(by_id[id(t)]) else t for t in kept]
+        res[k] = kept
+    return res
 
 
 def truth(version: str, scoring: str = "S0") -> dict:

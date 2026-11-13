@@ -17,6 +17,8 @@ write their own slice of the same output file (~6.6 frames/s per worker):
   $CAPSTONE_ROOT/envs/cfar/bin/python bev/cfar_to_bev.py --az-sign -1 --jobs 12 --traces outdoor/fifth
 Protocol v3.1 (docs/designs/baselines-clean-split.md): --degrade <variant> applies augment.radar_degrade to the raw I/Q first, as bev/radar_degraded.py does for GRT; the
 detector is unchanged. --every N keeps every Nth GT row. Either needs --out, outside $IQ1M_DATA/cache, and a finished ts.npy is skipped.
+Protocol v4 (docs/experiments.md): --meta --rows rows.npy --sweeps 5 keeps every detection's power, Doppler and SNR for the rows' radar frames and the 4 before
+them (per radar frame, not accumulated: bev/cfar_sweeps.py ego-compensates and accumulates them with the trace's `_radar/pose.npz`).
 Output (same layout as the other caches): data/cache/radar_bev/cfar/<trace>/{occ,ts}.npy, meta.json
 """
 
@@ -44,7 +46,10 @@ N_AZ, N_RNG = 1024, 256
 EL_SIZE, AZ_SIZE = 8, 128
 
 
-def make_detector(range_res: float, doppler_res: float):
+def make_detector(range_res: float, doppler_res: float, meta: bool = False):
+    """meta=False: detect(iq) -> (mask [B, r, d], xyzv [B, r, d, 4]), as always. meta=True (protocol v4, docs/experiments.md): detect(iq) -> (mask, xyzv, power, snr),
+    power [B, r, d] = CFARCASO's own range-Doppler spectrum for detection (sum over the antenna array of |.|^2, plus 1; amplitude units of xwr's FFT),
+    snr [B, r, d] its signal to noise ratio. The mask and xyzv are the same arrays in both modes."""
     proc = rsp.AWR1843Boost(window=True, size={"elevation": EL_SIZE, "azimuth": AZ_SIZE})
     cfar = rsp.CFARCASO()
     pc = rsp.PointCloud(range_res, doppler_res, angle_fov=(90.0, 90.0),
@@ -57,7 +62,15 @@ def make_detector(range_res: float, doppler_res: float):
         ea = jnp.abs(proc.elevation_azimuth(rd))  # [B, d, el, az, r]
         return jax.vmap(pc)(ea, mask)
 
-    return detect
+    @jax.jit
+    def detect_meta(iq):
+        rd = proc.doppler_range(iq)
+        mask, power, snr = jax.vmap(lambda x: cfar(jnp.abs(x)))(rd)
+        ea = jnp.abs(proc.elevation_azimuth(rd))
+        m, xyzv = jax.vmap(pc)(ea, mask)
+        return m, xyzv, power, snr
+
+    return detect_meta if meta else detect
 
 
 def read_iq(radar, idx, degrade=None, res=None, ts=None) -> np.ndarray:
@@ -117,6 +130,90 @@ def check_sign(trace: str, n: int) -> None:
               f"({len(v)} frames)")
 
 
+META_COLS = ("x", "y", "z", "power_db", "doppler", "snr")   # per detection; x forward, y left (BEV: negative azimuth = left), metres; Doppler m/s
+
+
+def meta_frames(rows: np.ndarray, gt_idx: np.ndarray, sweeps: int) -> np.ndarray:
+    """Radar frames a set of GT rows needs: the row's own radar frame and the previous sweeps - 1 (consecutive radar frames, as the official
+    Simple-BEV radar sweeps are consecutive sweeps), sorted, unique, not below 0."""
+    f = gt_idx[rows][:, None] - np.arange(sweeps)[None]
+    return np.unique(f[f >= 0])
+
+
+def meta_shard(args, radar, frames, rts, res, dres, out: Path, lo: int, hi: int) -> None:
+    """One worker's contiguous slice of `frames`: detections with meta, to dets.<k>.npy / offs.<k>.npy."""
+    degrade = degradation_of(args.degrade)
+    detect = make_detector(res, dres, meta=True)
+    chunks, counts = [], []
+    for s0 in range(lo, hi, args.batch):
+        fr = frames[s0:min(s0 + args.batch, hi)]
+        iq = read_iq(radar, fr, degrade, res, rts[s0:min(s0 + args.batch, hi)])
+        if len(fr) < args.batch:  # pad the last batch: one compiled shape only
+            iq = np.concatenate([iq, np.zeros((args.batch - len(fr),) + iq.shape[1:], iq.dtype)])
+        mask, xyzv, power, snr = map(np.asarray, detect(jnp.asarray(iq)))
+        for b in range(len(fr)):
+            m = mask[b]
+            d = np.concatenate([xyzv[b][m][:, :3], 10 * np.log10(power[b][m])[:, None], xyzv[b][m][:, 3:4], snr[b][m][:, None]], axis=1).astype(np.float32)
+            chunks.append(d)
+            counts.append(len(d))
+        if args.shard == 0 and (s0 - lo) % (args.batch * 100) == 0:
+            print(f"worker 0: {s0 - lo}/{hi - lo} frames", flush=True)
+    np.save(out / f"dets.{args.shard}.npy", np.concatenate(chunks) if chunks else np.zeros((0, len(META_COLS)), np.float32))
+    np.save(out / f"counts.{args.shard}.npy", np.asarray(counts, np.int64))
+
+
+def run_meta(args, trace: str) -> None:
+    """Protocol v4 CFAR input: for the GT rows in --rows (an .npy file), detections WITH meta (power, Doppler, SNR) of the rows' radar frames and the previous
+    --sweeps - 1 frames, one record per radar frame, in <out>/<trace>/{frames,rts,offs,dets,rows}.npy + meta.json (rows.npy last = finished). The detector is
+    make_detector's, with the radar degradation of augment/radar_degrade as --degrade; frames are not accumulated here (bev/cfar_sweeps.py does that)."""
+    rows = np.load(args.rows)
+    radar, gt_idx, _, res, dres = radar_frames(trace, 1)
+    frames = meta_frames(rows, gt_idx, args.sweeps)
+    rts = radar.metadata.timestamps[frames]
+    out = Path(args.out) / trace
+    if args.shard is not None:
+        n = args.jobs
+        bounds = np.linspace(0, len(frames), n + 1).astype(int)
+        meta_shard(args, radar, frames, rts, res, dres, out, bounds[args.shard], bounds[args.shard + 1])
+        return
+    if (out / "rows.npy").exists():
+        assert np.array_equal(np.load(out / "rows.npy"), rows), f"{out}: finished with other rows"
+        print(f"{out}: finished, skipping")
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    start = time.perf_counter()
+    n = max(1, min(args.jobs, len(frames) // args.batch))
+    threads = max(1, (os.cpu_count() or 2) // 2 // n)
+    env = os.environ | {"JAX_PLATFORMS": "cpu", "XLA_FLAGS": f"--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads={threads}",
+                        "OMP_NUM_THREADS": str(threads), "OPENBLAS_NUM_THREADS": str(threads)}
+    ws = [subprocess.Popen([sys.executable, __file__, "--traces", trace, "--az-sign", str(args.az_sign), "--out", args.out, "--batch", str(args.batch), "--jobs", str(n),
+                            "--rows", args.rows, "--sweeps", str(args.sweeps), "--meta", *(["--degrade", args.degrade] if args.degrade else []), "--shard", str(k)],
+                           env=env, preexec_fn=lambda: os.nice(10)) for k in range(n)]
+    if any(w.wait() for w in ws):
+        raise RuntimeError(f"{trace}: a CFAR meta worker failed")
+    dets, counts = [], []
+    for k in range(n):
+        dets.append(np.load(out / f"dets.{k}.npy"))
+        counts.append(np.load(out / f"counts.{k}.npy"))
+    counts = np.concatenate(counts)
+    assert len(counts) == len(frames), (len(counts), len(frames))
+    np.save(out / "dets.npy", np.concatenate(dets))
+    np.save(out / "offs.npy", np.concatenate([[0], np.cumsum(counts)]).astype(np.int64))
+    np.save(out / "frames.npy", frames)
+    np.save(out / "rts.npy", rts)
+    for k in range(n):
+        (out / f"dets.{k}.npy").unlink()
+        (out / f"counts.{k}.npy").unlink()
+    json.dump({"trace": trace, "frames": int(len(frames)), "rows": int(len(rows)), "sweeps": args.sweeps, "az_sign": args.az_sign, "degrade": args.degrade, "columns": META_COLS,
+               "power": "10 log10 of CFARCASO's spectrum for detection (sum |.|^2 over antennas + 1)", "detector": "xwr.rsp.jax CFARCASO() defaults + PointCloud argmax AoA",
+               "commit": subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()}, open(out / "meta.json", "w"), indent=1)
+    tmp = out / f".rows.{os.getpid()}.npy"
+    np.save(tmp, rows)
+    os.replace(tmp, out / "rows.npy")
+    print(f"{trace}: {len(frames)} radar frames ({len(rows)} rows x {args.sweeps} sweeps) in {time.perf_counter() - start:.0f}s with {n} workers, "
+          f"median {int(np.median(counts))} detections/frame -> {out}", flush=True)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--traces", nargs="+", required=True)
@@ -128,7 +225,16 @@ def main() -> None:
     p.add_argument("--shard", type=int, help=argparse.SUPPRESS)  # internal: worker index
     p.add_argument("--degrade", help="radar variant, e.g. rain_s2; `clean` means none")
     p.add_argument("--every", type=int, default=1, help="keep every Nth GT row")
+    p.add_argument("--meta", action="store_true", help="protocol v4: detections with power / Doppler / SNR of --rows' radar frames and the previous --sweeps - 1 (needs --out, --rows)")
+    p.add_argument("--rows", help="--meta: .npy of GT rows")
+    p.add_argument("--sweeps", type=int, default=5, help="--meta: radar frames per row (the official Simple-BEV nsweeps)")
     args = p.parse_args()
+    if args.meta:
+        if not args.rows or args.out == str(DATA / "cache/radar_bev/cfar") or Path(args.out).resolve().is_relative_to((DATA / "cache").resolve()):
+            p.error("--meta needs --rows and --out outside the formal caches")
+        for t in args.traces:
+            run_meta(args, t)
+        return
     guarded = args.degrade is not None or args.every != 1
     if guarded:
         if args.out == str(DATA / "cache/radar_bev/cfar") or Path(args.out).resolve().is_relative_to((DATA / "cache").resolve()):

@@ -1,0 +1,201 @@
+# Protocol v5, detection first: constants (docs/designs/v5-detection-first.md).
+# STATUS: ADOPTED 2026-11-12 (Po-Lin), provisional until the det-v1 freeze passes its audits. No score, no AP and no GPU run
+# exists yet. The sha256 of this file is recorded in docs/experiments.md (adoption entry of 2026-11-12). Change it only with a
+# dated line there saying why and whether any v5 number had been seen; the v5 scorer refuses a config whose sha256 differs
+# from the registered one.
+# [source] = read from the cited source; [own] = our computation; ASSUMED = our choice, no source.
+version: v5-detection-first
+folds: [fifth, central, ptbreeze]        # development folds only; edgewood and shadyside.west stay unopened
+seed: 0                                  # model seed
+seeds_extra: {seed: 1, folds: [fifth], columns: [cr_grt, cr_cfar], test_rows: same_as_seed_0}
+
+labels:
+  set: det-gt-v1-dev                     # frozen det-v1 labels; v5 is adopted only with the freeze and its audits passed
+  audit_pass: "box audit at most 1 error in 30 per stratum (configs/det_protocol.yaml audit)"
+  provisional_allowed: false             # unless Po-Lin decides otherwise; then outputs are labelled and the outcome recomputed at the freeze supersedes
+  verify_manifest: true                  # the scorer records label-set version + manifest hash and refuses a set that does not verify (det-v1 section 3.8)
+  training_target: voxelnext             # det-v1 section 3.7: never OpenBox or Claude output
+  validation_rows: det_v1_shard_rows     # fifth 407, central 462, ptbreeze.back 316; NOT all 1,113 clean validation frames
+
+matching: configs/det_protocol.yaml      # det-v1: VRU centre 1.0 m, vehicle footprint 2.5 m, ignore capacity 1, buckets, scorings S0-S3
+buckets: {near: [0.0, 10.0], far: [10.0, 22.37]}
+primary: {class: vru, bucket: near, rows: [clean]}
+nuscenes_style_ap_sensitivity: {thresholds_m: [0.5, 1.0, 2.0, 4.0], vehicle_distance: footprint, clip_below: 0.1}   # Caesar et al. CVPR 2020; sensitivity, no claim
+
+network:
+  base: simple_bev_segnet                # third_party/simple_bev be46f0e, recipe = Protocol v4; vendored tree NOT edited
+  steps: 25000
+  new_files: [sbev/model_v5.py, sbev/released_init_v5.py, sbev/targets_v5.py, sbev/det_decode.py]   # under sbev/, eval/, detect/ only; never fusion/ (store.CODE_FILES glob)
+  hashes: code_hashes_v5                 # includes the new files and the unchanged v4 files they depend on
+  columns_registry: separate_dict        # not sbev.common.COLUMNS
+  roots: {V5_ROOT: scoreboard_v5, links_read_only: [scoreboard_v4/cache/frames, scoreboard_v4/cache/radar_bev, scoreboard_v4/cache/cfar_meta, scoreboard_v4/cache/ra], never_set_globally: V4_ROOT}
+  outputs:                               # Cartesian, X right, Z forward, 0.1 m cells, 224 x 384
+    segmentation: {channels: [occupancy, vru, vehicle]}   # official head, last conv widened to 3, re-initialised
+    centre: {channels: 1, class_agnostic: true, sigmoid: true}   # official head, loaded from the nuScenes camera-only checkpoint
+    offset: {channels: 2, unit: cells, decoded: false}           # official head, trained and not decoded
+  loss: {occupancy: "BCE as Track A (ce_weight)", masks: "BCE pos_weight 2.13, one new learned weight", centre: "balanced MSE, center_weight", offset: "L1 on mask union, offset_weight", log_variance_init: 0, log_weights_per_column: true}   # weight differences GRT vs CFAR = named confound
+  targets:
+    source: voxelnext_boxes_of_training_frames   # thresholds/groups from configs/det_protocol.yaml candidates; boxes inside the Cartesian grid
+    frames_without_voxelnext_run: occupancy_loss_only
+    frames_with_run_and_no_boxes: empty_targets
+    centre_sigma_m: {vru: 0.4, vehicle: 1.2}     # ASSUMED; Simple-BEV / FIERY use 3 cells = 1.5 m at 0.5 m
+    centre_overlap: max
+  decode:
+    peak: {kernel: 3, equality_ties: first_row_major, floor: 0.01, top_k: 60}   # legacy detect/head_v3 decode constants
+    score: "centre value x class mask probability at the peak"
+    class: larger_mask
+    frame_map: "x = Z of the peak cell centre (+0.5 cell), y = -X"              # eval/det_score.py: x forward, y left, az = -atan2(y, x); unit-tested
+    nms_radius_grid_m: {vru: [0.0, 0.5, 1.0], vehicle: [0.0, 1.0, 2.0]}        # det-v1 section 4.3, chosen on validation
+    store_layout: "scoreboard_v5/det/<column>/<row>/<trace>/det.npz"           # legacy det.npz layout: (group, score, x, y)
+  recipe_gate:
+    when: "C, C+R-GRT, C+R-CFAR trained on fifth and validation forwards exist"
+    rule: "each validation VRU-near AP >= no-sensor prior AP + 0.05"           # ASSUMED
+    repairs_one_round_apply_to_all: ["mask pos_weight x2 or x4", "centre sigma x0.5 or x1.5", "steps 40000"]
+    radar_not_used: "neither fusion column beats C by 0.05 on validation VRU-near AP -> D1 NOT DECIDED"
+    launch: back_to_back
+    repair_cost_gpu_h_up_to: 39          # not in the request; needs Po-Lin's OK
+
+radar_degradation_v5:                    # section 5.1: radar weather terms with a published source only; one rule for every family
+  file: configs/degradation_v5.yaml      # full copy of configs/degradation.yaml (hashed by Track A, never edited) with exactly the five keys below changed; a test asserts the diff
+  select: "IQ1M_DEGRADATION_CONFIG=configs/degradation_v5.yaml, set per v5 radar-cache job, never globally"   # augment/radar_degrade.py already reads this variable
+  changed_keys:                          # each set to [0, 0, 0, 0]; the radome-film, cover and uneven-film phase terms of v3.2 are not modelled
+    - radar.rain.cover_two_way_db        # was [0.5, 2.0, 4.0, 8.0], ASSUMED
+    - radar.rain.phase_error_deg         # was [0, 5, 10, 20], ASSUMED
+    - radar.snow.cover_two_way_db        # was [0.0, 1.0, 3.0, 6.0], ASSUMED
+    - radar.snow.phase_error_deg         # was [0, 5, 10, 20], ASSUMED
+    - radar.mud.phase_error_deg          # was [5, 15, 30, 60], ASSUMED
+  kept:
+    rain: {path_attenuation: "ITU-R P.838-3 k 1.130, alpha 0.7125", clutter: "Bertoldo 2018 eta_a 1.6e-4, eta_b 0.65 (|K|^2 0.93 ASSUMED)"}
+    snow: {path_attenuation: "Zhang et al. survey k 0.6, alpha 1.0", clutter: "eta_a 3.1e-5 (ice scaling ASSUMED, named)"}
+    mud: {cover_two_way_db: "[2, 12, 30, 60] Kang et al. 2025; S4 extrapolated and labelled"}
+    smoke: unchanged                     # cover and phase already 0; caches equal v4's and stay linked
+  caches: "rain, snow and mud radar caches (GRT, CFAR-meta, RA, GRT 20 Hz) rebuilt into scoreboard_v5; not linked from scoreboard_v4 (rain_s*, snow_s*, mud_s*)"
+  v3_2_rows: reference_only              # Track A rows with v3.2 parameters stay as the reference; no new runs
+  severity_notes:                        # [own], eta ~ R^0.65
+    rain_path_attenuation_two_way_db_at_22_4_m: [0.16, 0.50, 0.82, 1.80]
+    rain_clutter_step_db: [4.5, 2.0, 3.1]
+    snow_path_attenuation_two_way_db_at_22_4_m: [0.03, 0.07, 0.13, 0.27]
+    snow_clutter_step_db: [2.6, 2.0, 2.0]
+  limitation: "without those terms v5 weather may be milder than real severe weather and may understate radar degradation"
+radar_clean_variants:                    # section 5.2; descriptive table, no pass/kill
+  families: [rain, snow, smoke, mud]
+  severities: [1, 2, 3, 4]
+  night: already_radar_clean
+  inputs: "clean GRT / CFAR-meta / RA caches paired with the degraded camera rows (the night pairing); forwards only"
+  columns_not_rerun: [c]
+  reading: "compare delta_full and delta_RC outcome words per family and fold; agree -> outcome independent of radar degradation; no verdict"
+  d3_sensitivity: "same rule on the 16 + 4 radar-clean rows"
+
+columns:
+  c: {radar: none}
+  cr_cfar: {radar: cfar_meta, sweeps: 5, channels: [valid, power, doppler, lag]}      # v4 column
+  cr_grt: {radar: grt_prob, frames: 1}                                                # v4 column
+  cr_cfar_1: {radar: cfar_meta, sweeps: 1}
+  cr_grt_5:
+    radar: grt_logit_mean_sigmoid_uint8
+    frames: 5                            # r, r-1, ..., r-4 at 20 Hz; 0.2 s span chosen for equality with CFAR, not for performance
+    logits: raw_fp32
+    warp: "inverse sampling on the polar 1024 x 256 grid with the relative planar pose (Pose(pose.npz, radar ts); reference index searchsorted(radar ts, row ts), as MetaSource); bilinear"
+    invalid: "samples outside FOV/range and frames without a valid pose are excluded; mean over valid frames per cell; reference frame without pose -> current frame only"
+    combine: "mean of logits, sigmoid, uint8 floor(p x 255)"                          # Track A prob convention; one channel through RadarToCart and /255
+    acceptance_test: "reproduce Explore radar-only Chamfer 0.508 m (5 frames at 20 Hz, mean) on fifth within 0.002 m; Explore bundle branch explore/grt-multiframe commit 3938cf1"
+  cr_ra: {radar: ra_fft_magnitude, folds: [fifth], spec: "Eng's frozen RA spec (configs/ra_freeze.yaml)"}
+control_rule:                            # replaces a CI-based trigger
+  controls: [cr_grt_5, cr_cfar_1]
+  run_on: "fifth always; any other fold on which D1 (C+R-GRT vs C+R-CFAR) is not 'GRT needed'"
+  kill_overturned_if: "C+R-GRT vs C+R-CFAR-1 reads 'GRT needed', or C+R-GRT-5 vs C+R-CFAR reads 'GRT needed' -> D1 NOT DECIDED (sweep-attributed)"
+radar_only_heads: [r_grt, r_cfar_5, r_cfar_1, r_cfar_occ, r_grt_5_mean, r_grt_5_max, r_ra]   # all three folds; Amendment A P1 recipe
+
+claims:                                  # PASS / KILL set before any v5 score; anything else is NOT DECIDED ("not resolved on the development folds")
+  margin_ap: 0.05                        # ASSUMED; Amendment A (B2 coupling shift 0.046 VRU, 0.052 vehicle; PROVISIONAL labels, frozen-map heads)
+  margin_ap_sensitivity: [0.025, 0.10]
+  scorings: [S0, S1, S2, S3]
+  d1:
+    quantity: "AP(C+R-GRT) - AP(C+R-CFAR), VRU near, clean"
+    pass: "GRT needed on all 3 folds and on both seeds on fifth"
+    kill: "good enough on all 3 folds and on both seeds on fifth, and not overturned by control_rule"
+    seeds_disagree: not_decided
+    radar_not_used_guard: "a fold where neither fusion column beats C by 0.05 (lower bound) -> NOT DECIDED there"
+    gt_source_companion: "delta on OpenBox-origin and VoxelNeXt-origin boxes separately; differing outcomes -> 'depends on the GT source', NOT DECIDED"
+  d2:
+    quantity: "the same delta per family (night, rain, snow, smoke, mud), each the mean over S1-S4, VRU near"
+    pass: "GRT needed on all 3 folds in >= 3 of 5 families"
+    kill: "good enough on all 3 folds in >= 3 of 5 families"
+  d3:
+    rows: 21
+    quantity: "delta_r = AP(C+R-GRT) - max(AP(R-GRT head), AP(C)), VRU near"
+    row_ok: "lower CI bound >= -0.05"
+    row_worse: "upper CI bound < -0.05"
+    pass: ">= 19 rows ok on every fold"
+    kill: ">= 3 rows worse on every fold"
+    sensitivity: "v4-style min instead of max"
+  skill_guard_ap_above_prior: 0.05       # ASSUMED; below prior + 0.05 a cell reads "no skill", never "good enough"
+  vehicle_near: secondary                # same outcome words, no bar (AP depends on the target: 0.67-0.85 across B2 heads)
+
+in_box_response:                         # head-independent; descriptive, no bar (definitions = PR #29, realworld/grt_vru.py)
+  footprint_margin_m: 0.25
+  background: "mean over FOV cells at the box's range +-0.5 m outside every grown box"
+  grids: {heads_input: "max-pooled x4 over azimuth, 256 x 256", also: "full 1024 x 256"}
+  statistics: [median_in_box_max, share_at_or_above_level]
+  level: {map_prob: 0.5, cfar_points: 1}  # cfar_points level ASSUMED
+  sources: [grt_input_map, cfar_points, fusion_occupancy_channel]   # fusion logit inverted from the store quantiser floor((logit+10)/0.1)
+  head_gap: "share(in-box max >= level) - recall at the validation-chosen 0.1 FP/frame operating point"   # illustrative, no threshold
+
+motion:                                  # Amendment A definitions, unchanged (configs/v4_strata.yaml, sha256 7757c24562db5dcb34b06b5d051fb835b31823be1d0128b7f5df5a15ef5700ff; never edited)
+  config: configs/v4_strata.yaml
+  h_m: {statement: "delta(moving) - delta(stopped) < 0 on VRU near clean", words: [supported, contradicted, unresolved], bar: none, claim: false}
+  eligibility: {unknown_share_max: 0.40, min_boxes: 40, min_blocks: 15, otherwise: descriptive}   # fifth 0.370, central 0.497, ptbreeze 0.493 (report.json)
+  attribution: "radar-only occupancy-only CFAR head vs the 3-channel head, moving vs stopped"
+  claude_labels:                         # section 6.1; a decision (13), not adopted
+    file: motion-v5
+    items: {scope: "unknown, near, counted", upper_bound: 4081, expected: 2400, vru: 700, vehicle: 1700, vehicle_optional: true}
+    input: "camera crops t-1, -0.5, 0, +0.5, +1 s + BEV track; never radar, Doppler, maps or detections"
+    answers: [moving, stopped, unsure]
+    pipeline: "det-v1 (gt_claude.py, gt_claude_api.py), Message Batches API, model claude-opus-5-5, effort explicit, 50-item consistency check, one re-ask"
+    cost_usd: {vru_only: [5, 11], vru_vehicle: [17, 37], upper_bound_items: [29, 64], overhead: 0.10, cap: 100}   # ESTIMATE; claude-opus-5-5 4/20 per MTok, Batches -50 %
+    audit: {rater: yihao, sample: 200, per_class: 100, gold_gate: "9 of 10 (Po-Lin gold)", later_pages: "5 gold, 5 of 5 or void", agreement_min: 0.85, wilson_lower_min: 0.75, on_fail: "automatic labels only for that class"}   # bars ASSUMED (det-v1 gold bar)
+    hours: {yihao: 2, po_lin: 0.5}
+    order: "after det-v1 batches 2-6 merged and the det-v1 freeze; frozen before the first v5 AP"
+    report_both: [automatic_only, automatic_plus_audited_claude]
+
+bootstrap: {block_s: 10.0, resamples: 2000, seed: 0, ci: [2.5, 97.5]}   # det-v1 section 4.8
+power_step: {metric: "paired CI half-width h, VRU near clean, per fold", source: "legacy heads' stored boxes, det-v1 step A6, CPU, before any v5 AP", underpowered_label_if_h_above: 0.05, automatic_consequence: none}   # ASSUMED label bound; the observed v5 CI decides
+
+training_regime:
+  primary: r0_clean_only
+  variant_r3:                            # registered, run in Phase 3 after its own cache estimate and OK
+    columns: [cr_grt, cr_cfar]
+    fold: fifth
+    clean_share: 0.25                    # ASSUMED; CAPRA MIX is 25 % clean + 10 cells at 7.5 %
+    cells: "5 families x S1-S3, 5 % each (75 %); night degrades the camera only"
+    held_out: {severity: 4, real_world: true}
+    reading: "AP VRU near on S4 rows, R3 minus R0, paired CI; 'reliability learned' only if the real-world night capture shows the same sign, else 'simulator-only'"
+    caches_needed: "degraded camera, GRT and CFAR-meta caches for the training traces; cost NOT estimated"
+  waiver: "v4 'a model never sees a degraded frame in training' is waived for R3 only, labelled"
+
+auxiliary: {chamfer_m: true, f_at_0_5: true, mce_reference: cr_cfar, bar: none}
+
+scorer_additions: [did_m, d2_family_count, d3_row_rule, skill_and_radar_not_used_guards, gt_source_split, nuscenes_style_ap, label_and_config_hash_check, v4_strata_constant_loader_with_assert]
+
+gpu_h_estimate:                          # ESTIMATES; unit = one fusion column-fold
+  column_fold: 13                        # 25,000 steps at 0.55-0.58 steps/s = 12.0-12.6 h + forwards + heads margin
+  phase_0: 10.7                          # VoxelNeXt gap 3 + GRT 20 Hz maps 5 (GPUs 0 and 1) + rain/snow/mud radar cache rebuild 2.7 (fifth 0.7, central 0.85, ptbreeze 1.15)
+  radar_only_controls_total: 12
+  phase_1a: 49.5                         # 3 x 13 + radar-only heads 10 + radar-clean forwards 2 x 0.25
+  phase_1b: 26.5                         # GRT-5, CFAR-1 (+ 2 x 0.25 radar-clean forwards)
+  phase_1c: 26.5                         # seed 1 of C+R-GRT, C+R-CFAR (+ 2 x 0.25)
+  phase_1_total: 113.2                   # 0 + 1a + 1b + 1c (109 in the first draft); Phase 0 + 1a alone = 60.2
+  radar_clean_forwards_per_radar_column_fold: 0.25   # 16 rows vs 23 rows at 0.35
+  weather_cache_rebuild_basis: "v4 radar caches 3.4 GPU-h / 168 GB for 4 families on the 4 dev traces -> one family 0.9 GPU-h / 42 GB; rain + snow + mud = 2.7 GPU-h / 126 GB; smoke not rebuilt"
+  phase_2_core: 79                       # 6 x 13 + radar-clean forwards 4 x 0.25
+  phase_2_controls_up_to: 61             # 4 x 13 + about 8 for GRT-5 maps + 4 x 0.25
+  phase_2_ra_fifth: 13.3
+  core_fusion_training_three_folds: 117  # 39 + 78
+  core_with_prerequisites: 138           # 117 + Phase 0 10.7 + radar-only heads 10; plus about 2.5 of radar-clean forwards
+  through_phase_2_all: 267               # 113.2 + 79 + 61 + 13.3 = 266.5
+  phase_3_up_to: 145                     # R3 26 (+ caches not estimated), RA 2 folds 26, CFAR-0 13, real-world 1, final folds 78
+  not_in_request: [recipe_repair_up_to_39, r3_caches, final_folds_78]
+  ledger_line: v5
+  gpus: "GPU 3 (free about 18:30 on 11/12); GPU 2 only at >= 0.55 steps/s; A6000s 2.2x slower (booked wall hours); VoxelNeXt on GPUs 0 and 1 only (rule 14)"
+
+final_folds: {opened: false, needs_approval_by: "2026-11-20", cells_named_after: phase_2_core, max_cells_to_confirm: 6, labels: det-gt-v1-final}

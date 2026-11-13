@@ -127,6 +127,8 @@ def main() -> None:
                    help="run only the LiDAR frames within 1 ms of every k-th GT row of the data root (det-v1 label rows: 4); overrides --stride / --start / --n")
     p.add_argument("--rows-file", default=None, help="JSON {trace: [GT rows]}: run only the LiDAR frames within 1 ms of these rows (overrides the others)")
     p.add_argument("--chunk", type=int, default=500)
+    p.add_argument("--empty-on-sparse", action="store_true", help="a frame too sparse for VoxelNeXt's top-K decode gets no boxes (logged, listed in meta.json) "
+                   "instead of stopping the run; off by default")
     p.add_argument("--out", default=str(DATA / "cache/det"))
     args = p.parse_args()
     os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu)
@@ -156,7 +158,7 @@ def main() -> None:
 
     model, ds, cfg = build_model(args.cfg, args.ckpt)
     start = time.perf_counter()
-    sparse = []   # frames too sparse for the decoder: recorded, no detections
+    sparse = []
     from pcdet.models import load_data_to_gpu
     with torch.no_grad():
         for c0 in range(0, len(idx), args.chunk):
@@ -173,9 +175,10 @@ def main() -> None:
                 load_data_to_gpu(batch)
                 try:
                     pred = model.forward(batch)[0][0]
-                except RuntimeError as e:   # VoxelNeXt's top-K decode (K = 500) cannot reshape a frame with fewer voxels: no detections
-                    if "is invalid for input of size" not in str(e):
+                except RuntimeError as e:          # VoxelNeXt's top-K decode needs >= K (500) voxel candidates
+                    if not (args.empty_on_sparse and "is invalid for input of size" in str(e)):
                         raise
+                    print(f"frame {int(i)}: too few voxels for the top-K decode ({e}); recorded with no boxes", flush=True)
                     sparse.append(int(i))
                     continue
                 b = pred["pred_boxes"].cpu().numpy().astype(np.float32)
@@ -185,7 +188,7 @@ def main() -> None:
                 rec["labels"].append(pred["pred_labels"].cpu().numpy().astype(np.int16))
                 rec["frame"].append(np.full(len(b), i, np.int32))
             empty = {"boxes": np.zeros((0, 9), np.float32), "scores": np.zeros(0, np.float32), "labels": np.zeros(0, np.int16), "frame": np.zeros(0, np.int32)}
-            np.savez(f, **{k: (np.concatenate(v) if v else empty[k]) for k, v in rec.items()})
+            np.savez(f, **{k: np.concatenate(v) if v else empty[k] for k, v in rec.items()})     # a chunk of only too-sparse frames has no boxes
     elapsed = time.perf_counter() - start
 
     parts = [np.load(f) for f in sorted((out / "chunks").glob(f"{tag}_*.npz"))]
@@ -200,7 +203,7 @@ def main() -> None:
                "ckpt": args.ckpt, "classes": CLASSES,
                "score_thresh_model": next(pp.SCORE_THRESH for pp in (cfg.MODEL.DENSE_HEAD.get("POST_PROCESSING"),
                                                                      cfg.MODEL.get("POST_PROCESSING")) if pp and "SCORE_THRESH" in pp),
-               "detections": int(len(det["scores"])), "sparse_frames_no_detections": sparse, "seconds": elapsed, "commit": commit},
+               "detections": int(len(det["scores"])), "seconds": elapsed, "commit": commit, "sparse_frames_no_boxes": sparse},
               open(out / "meta.json", "w"), indent=2)
     print(f"done: {len(det['scores'])} detections on {len(idx)} frames in {elapsed:.0f}s "
           f"({len(idx) / max(elapsed, 1e-9):.1f} fps) -> {out}")

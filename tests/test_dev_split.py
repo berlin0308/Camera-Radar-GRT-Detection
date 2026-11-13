@@ -22,10 +22,13 @@ from iq1m_paths import SWEEP_DATA  # noqa: E402
 FOLDS = yaml.safe_load(open(REPO / "configs/fusion/folds.yaml"))["locations"]
 DEV = ("fifth", "shadyside.central", "ptbreeze")
 REAL = (SWEEP_DATA / "cache/t2_scale/assign/outdoor/fifth.npz").exists()
-SOURCE_DIRS = ("fusion", "eval", "scoreboard", "detect", "camnet", "scripts", "bev", "calib", "augment", "realworld")
+SOURCE_DIRS = ("fusion", "eval", "scoreboard", "detect", "camnet", "scripts", "bev", "calib", "augment", "realworld", "sbev")
 # A file may name a final trace or a held-out list only if it is routed through fusion.dev_split, or is listed here with its reason.
 ALLOWED = {
     "fusion/dev_split.py": "defines the guard",
+    "scripts/deck_detsem_slides.py": "slide text only (the 4,177 final-trace frames finding); reads deck JSON and extracts, no trace data",
+    "scripts/deck_latest.py": "slide text only (the 11/04 split finding); reads deck JSON, figures and a scoreboard report, no trace data",
+    "scripts/deck_v31_slides.py": "slide text only (what protocol v3.1 changed); reads deck JSON and extracts, no trace data",
     "scripts/t2_scale_assign.py": "builds the row lists; HELD is filtered by fold_items, and TraceCache refuses a final trace",
     "scripts/download_iq1m_bike_test.sh": "downloads",
     "scripts/download_iq1m_outdoor_test.sh": "downloads",
