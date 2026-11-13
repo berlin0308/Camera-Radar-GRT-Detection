@@ -59,6 +59,12 @@ def s2_nonstatic(X: np.ndarray, vres: np.ndarray, thr: float) -> float:
     return float(w[np.abs(vres) >= thr].sum() / tot) if tot > 0 else float("nan")
 
 
+def s2_points(X: np.ndarray, P: np.ndarray, vres: np.ndarray, thr: float) -> float:
+    """Post-hoc: S2 over the ROI's 'point' cells only (power > 10 x the frame median, as S4); NaN when there is none."""
+    Y = np.where(X > 10.0 * np.median(P), X, 0.0)
+    return s2_nonstatic(Y, vres, thr)
+
+
 def s3_spread(X: np.ndarray, vres: np.ndarray) -> float:
     w = X.sum(1)
     tot = w.sum()

@@ -63,7 +63,7 @@ def box_scores(T: dict, r: dict, ego: str, tau_fixed=None, nbins: int = 1) -> di
     X = F.window(P, ab, rb, nbins=nbins)
     thr = F.tau(v) if tau_fixed is None else tau_fixed
     s7, s8, s9 = F.amp_scores(P, ab, rb, rng, T["base"])
-    return {"S1": F.s1_contrast(P, ab, rb), "S2": F.s2_nonstatic(X, vres, thr), "S3": F.s3_spread(X, vres), "S4": float(F.s4_points(X, P)),
+    return {"S1": F.s1_contrast(P, ab, rb), "S2": F.s2_nonstatic(X, vres, thr), "S3": F.s3_spread(X, vres), "S4": float(F.s4_points(X, P)), "S2pt": F.s2_points(X, P, vres, thr),
             "S7": s7, "S8": s8, "S9": s9, "v_ego": v}
 
 
@@ -83,13 +83,16 @@ def block_ids(rows: list, T: dict) -> list:
     return [f'{r["trace"]}:{int((T[r["trace"]]["ts"][int(r["row"])] - T[r["trace"]]["ts"][0]) // 10)}' for r in rows]
 
 
-def auc_row(rows: list, score: str, a_lab, p_lab, platform, tol: float, T: dict, seed: int = SEED, extra: np.ndarray | None = None, minv: float = -1.0):
+def auc_row(rows: list, score: str, a_lab, p_lab, platform, tol: float, T: dict, seed: int = SEED, match_also: tuple | None = None, minv: float = -1.0):
     """Pair-level AUC of `score` (rows carry the score values) for a_lab (non-person side) vs p_lab (pedestrian) on a platform."""
     sel = lambda labs: [r for r in rows if r["label"] in labs and (platform == "all" or r["platform"] == platform) and r["v_ego_slam"] >= minv]
     a, p = sel(a_lab), sel(p_lab)
     if len(a) < 10 or len(p) < 10:
         return {"n_a": len(a), "n_p": len(p), "pairs": 0, "auc": None}
     A = F.pair_matrix([r["range"] for r in a], [r["trace"] for r in a], [r["range"] for r in p], [r["trace"] for r in p], tol)
+    if match_also:                                           # post-hoc: also require |difference of this score| <= tolerance
+        k, t2 = match_also
+        A &= np.abs(np.array([r[k] for r in a], float)[:, None] - np.array([r[k] for r in p], float)[None, :]) <= t2
     sa, sp = np.array([r[score] for r in a], float), np.array([r[score] for r in p], float)
     auc, lo, hi = F.block_bootstrap_auc(sa, sp, A, block_ids(a, T), block_ids(p, T), seed=seed)
     return {"n_a": len(a), "n_p": len(p), "pairs": int(A.sum()), "auc": auc, "lo": lo, "hi": hi}
@@ -132,7 +135,7 @@ def main() -> None:
     for r in lab:
         t = T[r["trace"]]
         base = box_scores(t, r, "slam")
-        r.update({k: base[k] for k in ("S1", "S2", "S3", "S4", "S7", "S8", "S9")})
+        r.update({k: base[k] for k in ("S1", "S2", "S3", "S4", "S7", "S8", "S9", "S2pt")})
         r["v_ego_slam"] = base["v_ego"]
         r["v_ego_vel"] = float(t["vel"][t["pos"][r["row"]]])
         r["S2_vel"] = box_scores(t, r, "vel")["S2"]
@@ -165,6 +168,16 @@ def main() -> None:
         res["sens"][f"tol{tol}"] = auc_row(lab, "S2", NP, P_, "handheld", tol, T)
     res["sens"]["moving_v>=1"] = auc_row(lab, "S2", NP, P_, "handheld", 1.0, T, minv=1.0)
     res["sens"]["moving_v>=1_K"] = auc_row(lab, "S2", ("other",), P_, "handheld", 1.0, T, minv=1.0)
+    res["posthoc"] = {"S2_matched_S1_2dB": auc_row(lab, "S2", NP, P_, "handheld", 1.0, T, match_also=("S1", 2.0)),
+                      "S2_matched_S1_2dB_K": auc_row(lab, "S2", ("other",), P_, "handheld", 1.0, T, match_also=("S1", 2.0)),
+                      "S2_matched_S1_2dB_V": auc_row(lab, "S2", ("vehicle",), P_, "handheld", 1.0, T, match_also=("S1", 2.0)),
+                      "S2pt": auc_row(lab, "S2pt", NP, P_, "handheld", 1.0, T), "S2pt_K": auc_row(lab, "S2pt", ("other",), P_, "handheld", 1.0, T),
+                      "S1_matched_S1_n/a": None}
+    res["posthoc"].pop("S1_matched_S1_n/a")
+    ped = [r for r in lab if r["label"] == "pedestrian" and r["platform"] == "handheld"]
+    s2p = np.array([r["S2"] for r in ped], float)
+    res["posthoc"]["ped_handheld_S2_pctiles"] = {str(q): float(np.nanpercentile(s2p, q)) for q in (10, 25, 50, 75, 90)}
+    res["posthoc"]["ped_handheld_corr_S2_S1"] = float(np.corrcoef(s2p[~np.isnan(s2p)], np.array([r["S1"] for r in ped], float)[~np.isnan(s2p)])[0, 1])
     for plat in ("handheld", "bike"):
         for g, labs in {**groups, "pedestrian": P_}.items():
             res["rate"][f"{plat}|{g}"] = rate_row(lab, labs, plat, 0.2, T)
@@ -174,7 +187,7 @@ def main() -> None:
                 res["desc"][f"{plat}|{g}"] = {"n": len(sel), "range_med": q("range")[0], "v_ego_med": q("v_ego_slam")[0], "S1_med": q("S1")[0], "S2_med": q("S2")[0],
                                               "S3_med": q("S3")[0], "S4_med": q("S4")[0], "S5_med": q("S5")[0], "S6_med": q("S6")[0], "frac_moving": float(np.mean([r["v_ego_slam"] >= 1 for r in sel]))}
     out = Path(a.out)
-    cols = ["id", "label", "trace", "row", "platform", "range", "az", "v_ego_slam", "v_ego_vel", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S2_vel", "S2_tau0.3", "S2_tau0.5", "S2_tau1.0", "S2_az3"]
+    cols = ["id", "label", "trace", "row", "platform", "range", "az", "v_ego_slam", "v_ego_vel", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S2pt", "S2_vel", "S2_tau0.3", "S2_tau0.5", "S2_tau1.0", "S2_az3"]
     with open(out / "features.csv", "w", newline="") as f:
         w = csv.DictWriter(f, cols, extrasaction="ignore")
         w.writeheader()
