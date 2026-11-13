@@ -8,6 +8,7 @@ Readers: truth(version, scoring) -> {(trace, row): [Truth]} for every label row,
 
   IQ1M_DATA=.../data_s4 python detect/gt_build.py queue
   IQ1M_DATA=.../data_s4 python detect/gt_build.py freeze --version det-gt-v1-dev --human <po-lin labels.json> [--audit <audit.json>]
+      --long-vru-fix work/long_vru_fix.json
 """
 import argparse
 import hashlib
@@ -82,6 +83,9 @@ def state(b: dict, label: str | None, scoring: str = "S0") -> list:
     T = lambda g, kind, c, tag: S.Truth(g, b["x"], b["y"], b["l"], b["w"], b["yaw"], kind, c, tag)
     if label in CLASS_OF:
         g = CLASS_OF[label]
+        lf = b.get("long_fix")
+        if g == "vru" and lf and lf["action"] == "ignore":           # detect/gt_longbox.py: a long box that could not be refitted
+            return [S.Truth("vru", float(x), float(y), 0.0, 0.0, 0.0, "ignore", cap, "long_box") for x, y in lf["centres"]]
         if g == "vru" and b["e"] < CFG["occluded_extent_m"] and sc.get("occluded") != "counted":
             return [T(g, "ignore", cap, "occluded")]
         return [T(g, "counted", S.group_cap(b["l"], b["w"]) if g == "vehicle" else 0, "counted")]
@@ -143,23 +147,32 @@ def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def cmd_freeze(a) -> None:
-    out = ROOT / a.version
-    if out.exists():
-        sys.exit(f"{out} exists: versions are never edited (make a new one)")
-    recs, claude = load_work()
-    human = json.load(open(a.human)) if a.human else {}
-    queue = json.load(open(WORK / "queue.json"))
-    inq = set(queue["items"])
-    sec = second_routing()
+def assign_final(recs: list, claude: dict, sec: dict, human: dict, inq: set, candidates_high: bool = False) -> None:
+    """Set each record's claude, human, routing and final label in place (what freeze writes)."""
     for b in recs:
-        r = route(b, claude.get(b["id"]), a.candidates_high, sec.get(b["id"]))
+        r = route(b, claude.get(b["id"]), candidates_high, sec.get(b["id"]))
         if r == "queue" and b["id"] not in inq:
             r = "unresolved"                                 # overflow beyond the cap
         b["claude"] = claude.get(b["id"])
         b["human"] = human.get(b["id"]) if b["id"] in inq else None
         b["routing"] = r
         b["final"] = final_label(b, b["claude"], b["human"], r)
+
+
+def cmd_freeze(a) -> None:
+    out = ROOT / a.version
+    if out.exists():
+        sys.exit(f"{out} exists: versions are never edited (make a new one)")
+    recs, claude = load_work()
+    if not a.long_vru_fix:
+        sys.exit("Amendment 5: pass --long-vru-fix work/long_vru_fix.json (detect/gt_longbox.py plan)")
+    from detect.gt_longbox import apply, load_plan
+    n_fix = apply(recs, load_plan(a.long_vru_fix))
+    human = json.load(open(a.human)) if a.human else {}
+    queue = json.load(open(WORK / "queue.json"))
+    inq = set(queue["items"])
+    sec = second_routing()
+    assign_final(recs, claude, sec, human, inq, a.candidates_high)
     out.mkdir(parents=True)
     (out / "boxes.json").write_text(json.dumps(recs))
     for f in ("prompt_openbox.txt", "prompt_voxelnext.txt"):
@@ -167,12 +180,16 @@ def cmd_freeze(a) -> None:
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     inputs = sorted({str(p) for p in (WORK.glob("candidates__*.json"))} | {str(WORK / "key.json"), str(WORK / "claude/claude.json"), str(WORK / "queue.json")}
                     | ({str(WORK / "second/routing.json"), str(WORK / "second/plan.json")} if sec else set())
-                    | ({str(Path(a.human))} if a.human else set()) | ({str(Path(a.audit))} if a.audit else set()))
+                    | ({str(Path(a.human))} if a.human else set()) | ({str(Path(a.audit))} if a.audit else set())
+                    | ({str(Path(a.long_vru_fix))} if a.long_vru_fix else set()))
     man = {"version": a.version, "protocol": CFG["version"], "commit": commit, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "model": "claude-opus-5-5 (Claude Code agents)", "config_sha256": sha(REPO / "configs/det_protocol.yaml"),
            "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
            "audit": json.load(open(a.audit)) if a.audit else None, "candidates_high_fallback": a.candidates_high,
-           "second_rater": bool(sec), "counts": {r: sum(b["routing"] == r for b in recs) for r in ("accepted", "agreed", "queue", "unresolved", "geometry")}}
+           "second_rater": bool(sec),
+           "long_vru_fix": {"amendment": "5", "rule": CFG["long_vru_fix"], "boxes": n_fix,
+                            "refit": sum(b.get("long_fix", {}).get("action") == "refit" for b in recs)},
+           "counts": {r: sum(b["routing"] == r for b in recs) for r in ("accepted", "agreed", "queue", "unresolved", "geometry")}}
     (out / "MANIFEST.json").write_text(json.dumps(man, indent=1))
     print(json.dumps(man["counts"]), "->", out)
 
@@ -253,6 +270,7 @@ def main() -> None:
     ap.add_argument("--version", default="det-gt-v1-dev")
     ap.add_argument("--human", default=None)
     ap.add_argument("--audit", default=None)
+    ap.add_argument("--long-vru-fix", default=None, help="Amendment 5: the detect/gt_longbox.py plan (required by freeze)")
     ap.add_argument("--candidates-high", action="store_true", help="A2 fallback: route every VoxelNeXt candidate to the queue")
     a = ap.parse_args()
     {"queue": cmd_queue, "freeze": cmd_freeze}[a.cmd](a)

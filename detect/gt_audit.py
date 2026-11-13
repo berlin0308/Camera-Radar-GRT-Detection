@@ -6,6 +6,10 @@
          Refuses to redraw (the draw is fixed once Po-Lin has seen any item).
   page   the box audit page: the 180 items shuffled together (no stratum shown), blind; Claude's answer and the source appear after a save
          (detect/gt_review_page.shard_page). The frame audit page needs the final GT boxes, so it is built after Po-Lin's queue is done.
+  score  snapshot Po-Lin's box-audit answers (an ArtifactData `labels` export dir) -> work/audit/box_labels.json, and score each stratum:
+         an error is an item whose §2.3 state under Po-Lin's label differs from its state under the accepted label (class and
+         counted / ignore / nothing; e.g. reflection for other is no error, unclear for pedestrian is). Skipped items are not audited:
+         the stratum is scored on the items labelled, and the bar (at most box_max_errors) is unchanged -> work/audit/box_result.json.
 
 IMPLEMENTATION CHOICES (the design does not fix them): "accepted" includes the second rater's agreed items; strata take boxes inside the
 scoring region from the test-row and validation-row candidates alike; the frame audit is 15 frames per trace (the design says "stratified by
@@ -13,6 +17,7 @@ trace"), drawn from the test label rows. Final-fold traces are never opened (onl
 
   IQ1M_DATA=.../data_s4 python detect/gt_audit.py draw
   IQ1M_DATA=.../data_s4 python detect/gt_audit.py page --out <dir>
+  IQ1M_DATA=.../data_s4 python detect/gt_audit.py score --labels <ArtifactData out_dir>/labels
 """
 import argparse
 import json
@@ -118,6 +123,58 @@ def cmd_draw(a) -> None:
     print("frame audit:", {t: len(v) for t, v in frames.items()})
 
 
+def wilson(k: int, n: int, z: float = 1.96) -> tuple:
+    """Wilson score interval of k successes in n."""
+    if n == 0:
+        return (0.0, 1.0)
+    p, d = k / n, 1 + z * z / n
+    c, h = (p + z * z / (2 * n)) / d, z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return (float(c - h), float(c + h))
+
+
+def labels_from_dir(d: Path) -> dict:
+    """An ArtifactData export (<doc_id>.json per document) -> {id: document}."""
+    return {f.stem: json.load(open(f)) for f in sorted(Path(d).glob("*.json"))}
+
+
+def state_sig(b: dict, label: str | None) -> list:
+    return sorted((t.group, t.kind) for t in GB.state(b, label))
+
+
+def score(smp: dict, recs: list, claude: dict, sec: dict, human: dict) -> dict:
+    by = {b["id"]: b for b in recs if b["id"]}
+    out = {}
+    for s in A["box_strata"]:
+        items = []
+        for i in smp["strata"][s]:
+            b, ans = by[i], claude[i]
+            acc = GB.final_label(b, ans, None, GB.route(b, ans, False, sec.get(i)))
+            po = (human.get(i) or {}).get("label")
+            items.append({"id": i, "accepted": acc, "po_lin": po, "error": None if po is None else state_sig(b, po) != state_sig(b, acc)})
+        n = sum(x["error"] is not None for x in items)
+        e = sum(bool(x["error"]) for x in items)
+        out[s] = {"n": n, "skipped": len(items) - n, "errors": e, "agree": (n - e) / n if n else None, "wilson95": wilson(n - e, n),
+                  "pass": e <= A["box_max_errors"], "items": items}
+    return out
+
+
+def cmd_score(a) -> None:
+    human = labels_from_dir(Path(a.labels))
+    smp = json.load(open(AUD / "box_sample.json"))
+    ids = {i for v in smp["strata"].values() for i in v}
+    assert set(human) <= ids, f"labels not in the audit sample: {sorted(set(human) - ids)[:5]}"
+    snap = AUD / "box_labels.json"
+    json.dump(human, open(snap, "w"), indent=1)
+    recs, claude = GB.load_work()
+    res = score(smp, recs, claude, GB.second_routing(), human)
+    json.dump({"box_sample_sha256": GB.sha(AUD / "box_sample.json"), "labels_sha256": GB.sha(snap), "bar_max_errors": A["box_max_errors"],
+               "strata": res}, open(AUD / "box_result.json", "w"), indent=1)
+    for s, r in res.items():
+        lo, hi = r["wilson95"]
+        print(f"{s:12s} n={r['n']:2d} skipped={r['skipped']} errors={r['errors']} agree={r['agree']:.3f} [{lo:.2f}, {hi:.2f}] "
+              f"{'PASS' if r['pass'] else 'FAIL'}  {[(x['accepted'], x['po_lin']) for x in r['items'] if x['error']]}")
+
+
 def cmd_page(a) -> None:
     from detect.gt_review_page import shard_page
     smp = json.load(open(AUD / "box_sample.json"))
@@ -132,11 +189,12 @@ def cmd_page(a) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["draw", "page"])
+    ap.add_argument("cmd", choices=["draw", "page", "score"])
     ap.add_argument("--out", default=None)
+    ap.add_argument("--labels", default=None)
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
-    {"draw": cmd_draw, "page": cmd_page}[a.cmd](a)
+    {"draw": cmd_draw, "page": cmd_page, "score": cmd_score}[a.cmd](a)
 
 
 if __name__ == "__main__":

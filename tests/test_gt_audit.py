@@ -66,3 +66,33 @@ class Pools(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Score(unittest.TestCase):
+    """The box-audit score: an error is a change of §2.3 state, not of label name; a skipped item is not audited."""
+
+    def setUp(self):
+        geo = {"l": 0.6, "w": 0.6, "yaw": 0.0}
+        self.recs = [box(id=f"b{k}", **geo) for k in range(4)] + [box(id="v", group="vehicle", **geo)]
+        self.claude = {r["id"]: {"label": "pedestrian", "confidence": "high"} for r in self.recs}
+        self.claude["b3"] = {"label": "other", "confidence": "high"}
+        self.claude["v"] = {"label": "vehicle", "confidence": "high"}
+        self.smp = {"strata": {s: [] for s in GA.A["box_strata"]}}
+        self.smp["strata"]["ob_vru_near"] = ["b0", "b1", "b2"]
+        self.smp["strata"]["removal"] = ["b3"]
+        self.smp["strata"]["ob_vehicle"] = ["v"]
+
+    def test_state_change_is_an_error_and_label_synonyms_are_not(self):
+        human = {"b0": {"label": "pedestrian"}, "b1": {"label": "unclear"}, "b2": {"skipped": True},
+                 "b3": {"label": "reflection"}, "v": {"label": "vehicle"}}
+        r = GA.score(self.smp, self.recs, self.claude, {}, human)
+        self.assertEqual((r["ob_vru_near"]["n"], r["ob_vru_near"]["skipped"], r["ob_vru_near"]["errors"]), (2, 1, 1))
+        self.assertEqual(r["removal"]["errors"], 0)            # other -> reflection: both are background
+        self.assertTrue(r["ob_vru_near"]["pass"])
+        human["b0"] = {"label": "vehicle"}
+        self.assertFalse(GA.score(self.smp, self.recs, self.claude, {}, human)["ob_vru_near"]["pass"])
+
+    def test_wilson_matches_the_design_bounds(self):
+        self.assertAlmostEqual(GA.wilson(30, 30)[0], 0.886, places=2)   # §3.6: 0 errors -> 0.89
+        self.assertAlmostEqual(GA.wilson(29, 30)[0], 0.833, places=2)   # 1 error -> 0.83
+        self.assertEqual(GA.wilson(0, 0), (0.0, 1.0))

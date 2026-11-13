@@ -1,0 +1,248 @@
+<title>/*__TITLE__*/</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* The labelling bench of detect/gt_review_page.html, reshaped for whole frames: camera frame full width, BEV and the count rail beside. */
+:root {
+  --bg: #e9ecea; --surface: #f8faf9; --ink: #18201d; --muted: #5a6661; --line: #cdd4d0;
+  --accent: #1d6b58; --accent-ink: #f4faf7; --ped: #e0a800; --veh: #1f8ad6; --ign: #c03cc0; --region: #3f9a4a; --chip: #dfe5e2; --differ: #b4452f;
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121615; --surface: #1a201e; --ink: #e3e9e6; --muted: #93a19b; --line: #2d3532;
+  --accent: #4db394; --accent-ink: #0d1412; --ped: #f0bf2a; --veh: #4aa8f0; --ign: #e070e0; --region: #6cc27c; --chip: #252d2a; --differ: #e9806b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121615; --surface: #1a201e; --ink: #e3e9e6; --muted: #93a19b; --line: #2d3532;
+  --accent: #4db394; --accent-ink: #0d1412; --ped: #f0bf2a; --veh: #4aa8f0; --ign: #e070e0; --region: #6cc27c; --chip: #252d2a; --differ: #e9806b; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 1400px; margin: 0 auto; padding-block: 14px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 14px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; }
+h1 { font: 700 22px/1.2 var(--f-display); letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; display: flex; }
+.bar i { display: block; height: 100%; }
+.bar .done { background: var(--accent); }
+.bar .skip { background: var(--muted); opacity: .5; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); }
+.counts b { color: var(--ink); font-weight: 600; }
+.notice { border: 1px solid var(--differ); background: var(--surface); padding: 10px 12px; border-radius: 6px; font-size: 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); }
+.sw { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+figure img { width: 100%; height: auto; display: block; border-radius: 4px; background: var(--chip); }
+figcaption { font-size: 12px; color: var(--muted); }
+.camwrap { overflow: auto; border-radius: 4px; }
+.camwrap.zoom img { width: 1920px; max-width: none; cursor: zoom-out; }
+.camwrap img { cursor: zoom-in; }
+.lower { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .lower { grid-template-columns: minmax(0, 1fr); } }
+.rail { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.rail-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rail-head .n { font: 700 18px/1 var(--f-display); }
+.q { margin: 0; font-size: 14px; }
+.boxed { font-size: 13px; color: var(--muted); }
+.step { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.step .t { font-weight: 600; }
+.step .t small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.ctl { display: flex; align-items: center; gap: 6px; }
+.ctl output { font: 700 20px/1 var(--f-mono); min-width: 2ch; text-align: center; }
+.btn { font: 600 14px/1 var(--f-body); border-radius: 6px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.btn.sq { padding: 8px 12px; font-size: 16px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn[disabled] { opacity: .45; cursor: default; }
+.btn .key { font: 500 11px/1 var(--f-mono); opacity: .7; margin-left: 6px; }
+button:focus-visible, textarea:focus-visible, .dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; font: 14px/1.4 var(--f-body); color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+.map { display: grid; gap: 6px; }
+.map h2 { font: 600 13px/1 var(--f-body); color: var(--muted); margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+.dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 4px; }
+.dot { font: 500 11px/1 var(--f-mono); height: 26px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; padding: 0; }
+.dot.done { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.dot.miss { box-shadow: inset 0 -3px 0 var(--differ); }
+.dot.skip { background: var(--chip); color: var(--ink); border-style: dashed; }
+.dot.here { outline: 2px solid var(--ped); outline-offset: 1px; }
+.help { font-size: 12px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div><h1 id="pageTitle"></h1><div class="sub" id="pageSub"></div></div>
+  </header>
+  <div aria-live="polite" style="display:grid;gap:6px">
+    <div class="bar" aria-hidden="true"><i class="done" id="barDone" style="width:0"></i><i class="skip" id="barSkip" style="width:0"></i></div>
+    <div class="counts"><span><b id="cDone">0</b> answered</span><span><b id="cSkip">0</b> skipped</span><span><b id="cLeft">0</b> to go</span><span id="cMiss"></span></div>
+  </div>
+  <div class="notice" id="notice" hidden></div>
+  <div class="legend">
+    <span><i class="sw" style="border-color:var(--ped)"></i>pedestrian box</span>
+    <span><i class="sw" style="border-color:var(--veh)"></i>vehicle box</span>
+    <span><i class="sw" style="border-color:var(--ign)"></i>ignore region (counts as covered)</span>
+    <span><i class="sw" style="border-color:var(--region)"></i>scored region: within the wedge, under 22.4 m</span>
+  </div>
+
+  <figure>
+    <div class="camwrap" id="camwrap"><img id="imgCam" alt="Fisheye camera frame with the final GT boxes and ignore regions drawn"></div>
+    <figcaption>Camera frame. Click it to see it at full size (scroll to move around); click again to fit. Calibration is good to about 1°.</figcaption>
+  </figure>
+
+  <div class="lower">
+    <figure><img id="imgBev" alt="Bird's-eye view of the scored region with LiDAR returns, boxes and ignore regions">
+      <figcaption>BEV of the scored region, sensor at the bottom, forward up. White = LiDAR returns 0.8-1.7 m above ground; rings every 5 m. Ignore region of a pedestrian = 1 m circle.</figcaption></figure>
+    <section class="rail" aria-label="Your count">
+      <div class="rail-head"><span class="n" id="itemN">Frame</span><span class="sub mono" id="itemId"></span></div>
+      <p class="q">How many real people and vehicles inside the green region have <b>no box and no magenta region</b> on them?</p>
+      <div class="boxed" id="boxed"></div>
+      <div class="step"><span class="t">Missed pedestrians<small>people walking, standing or sitting; a rider counts</small></span>
+        <span class="ctl"><button class="btn sq" type="button" data-k="missed_vru" data-d="-1" aria-label="One fewer missed pedestrian">−</button><output id="o-missed_vru">0</output><button class="btn sq" type="button" data-k="missed_vru" data-d="1" aria-label="One more missed pedestrian">+</button></span></div>
+      <div class="step"><span class="t">Missed vehicles<small>cars, vans, trucks, buses</small></span>
+        <span class="ctl"><button class="btn sq" type="button" data-k="missed_vehicle" data-d="-1" aria-label="One fewer missed vehicle">−</button><output id="o-missed_vehicle">0</output><button class="btn sq" type="button" data-k="missed_vehicle" data-d="1" aria-label="One more missed vehicle">+</button></span></div>
+      <label class="sub" for="note">Note (optional): where the missed ones are, or a box that looks wrong</label>
+      <textarea id="note" placeholder="e.g. person behind the bus stop, far left"></textarea>
+      <div class="actions">
+        <button class="btn primary" id="save" disabled>Save<span class="key">Enter</span></button>
+        <button class="btn" id="skip">Skip<span class="key">S</span></button>
+        <button class="btn" id="prev">Back<span class="key">←</span></button>
+        <button class="btn" id="next">Next<span class="key">→</span></button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <section class="map" aria-label="All frames">
+    <h2>All frames</h2>
+    <div class="dots" id="dots"></div>
+    <div class="help">Filled = answered (red underline = at least one miss); you can reopen and save again. Dashed = skipped. Keys: P / Shift+P pedestrian + / −, V / Shift+V vehicle + / −, Enter save, S skip, ← → move.</div>
+  </section>
+</div>
+
+<script>
+const CONFIG = /*__CONFIG__*/{};
+const ITEMS = /*__DATA__*/[];
+const COLL = CONFIG.collection || "frames";
+let db = null, canWrite = false;
+const state = {};
+let cur = 0, saving = false, draft = { missed_vru: 0, missed_vehicle: 0 };
+const $ = id => document.getElementById(id);
+$("pageTitle").textContent = CONFIG.title || ""; $("pageSub").textContent = CONFIG.sub || "";
+function showNotice(m) { $("notice").textContent = m; $("notice").hidden = !m; }
+
+ITEMS.forEach((it, i) => {
+  const d = document.createElement("button");
+  d.className = "dot"; d.id = "dot-" + it.id; d.type = "button"; d.textContent = i + 1; d.setAttribute("aria-label", "Frame " + (i + 1));
+  d.addEventListener("click", () => go(i)); $("dots").appendChild(d);
+});
+document.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => bump(b.dataset.k, +b.dataset.d)));
+$("imgCam").addEventListener("click", () => $("camwrap").classList.toggle("zoom"));
+
+function bump(k, d) { draft[k] = Math.max(0, draft[k] + d); showDraft(); }
+function showDraft() { for (const k of ["missed_vru", "missed_vehicle"]) $("o-" + k).textContent = draft[k]; $("save").disabled = !canWrite || saving; }
+
+const shardCache = new Map(); const SHARD_KEEP = 4;
+function imgs(it) {
+  const k = it.shard;
+  if (!shardCache.has(k)) {
+    shardCache.set(k, fetch(CONFIG.shardPath.replace("{k}", k)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { shardCache.delete(k); throw e; }));
+    while (shardCache.size > SHARD_KEEP) shardCache.delete(shardCache.keys().next().value);
+  }
+  return shardCache.get(k).then(s => s[it.id]);
+}
+function preload(i) { const it = ITEMS[i]; if (it) imgs(it).then(u => { for (const k of ["cam", "bev"]) { const im = new Image(); im.src = u[k]; } }).catch(() => {}); }
+
+function render() {
+  const it = ITEMS[cur]; if (!it) return;
+  const s = state[it.id] || {};
+  $("itemN").textContent = `Frame ${cur + 1} of ${ITEMS.length}`;
+  $("itemId").textContent = it.id;
+  $("boxed").textContent = `Drawn in the region: ${it.n.vru} pedestrian box${it.n.vru === 1 ? "" : "es"}, ${it.n.vehicle} vehicle box${it.n.vehicle === 1 ? "" : "es"}, ${it.n.ignore} ignore region${it.n.ignore === 1 ? "" : "s"}.`;
+  if (!resumed) { $("status").textContent = "Loading your saved answers…"; return; }
+  imgs(it).then(u => { if (ITEMS[cur] !== it) return; $("imgCam").src = u.cam; $("imgBev").src = u.bev; })
+    .catch(() => { $("status").textContent = "Images did not load. Reload the page to try again."; });
+  preload(cur + 1);
+  $("prev").disabled = cur === 0; $("next").disabled = cur === ITEMS.length - 1;
+  $("save").firstChild.textContent = "missed_vru" in s ? "Save again" : "Save";
+  $("status").textContent = "missed_vru" in s ? `Saved: ${s.missed_vru} pedestrian, ${s.missed_vehicle} vehicle missed.` : s.skipped ? "You skipped this one earlier." : "";
+  showDraft();
+  document.querySelectorAll(".dot.here").forEach(d => d.classList.remove("here"));
+  $("dot-" + it.id).classList.add("here");
+}
+function load(i) {
+  const s = state[ITEMS[i].id] || {};
+  draft = "missed_vru" in s ? { missed_vru: s.missed_vru, missed_vehicle: s.missed_vehicle } : { missed_vru: 0, missed_vehicle: 0 };
+  $("note").value = s.note || "";
+}
+function counts() {
+  let done = 0, skip = 0, miss = 0;
+  for (const it of ITEMS) {
+    const s = state[it.id] || {}, el = $("dot-" + it.id), a = "missed_vru" in s;
+    el.classList.toggle("done", a); el.classList.toggle("skip", !a && !!s.skipped);
+    el.classList.toggle("miss", a && (s.missed_vru + s.missed_vehicle) > 0);
+    if (a) { done++; miss += s.missed_vru + s.missed_vehicle; } else if (s.skipped) skip++;
+  }
+  const N = ITEMS.length || 1;
+  $("cDone").textContent = done; $("cSkip").textContent = skip; $("cLeft").textContent = ITEMS.length - done;
+  $("barDone").style.width = (100 * done / N) + "%"; $("barSkip").style.width = (100 * skip / N) + "%";
+  $("cMiss").textContent = done ? `${miss} missed object${miss === 1 ? "" : "s"} so far` : "";
+}
+function firstOpen() { let i = ITEMS.findIndex(it => !("missed_vru" in (state[it.id] || {})) && !state[it.id]?.skipped); if (i < 0) i = ITEMS.findIndex(it => !("missed_vru" in (state[it.id] || {}))); return i < 0 ? 0 : i; }
+function go(i) { if (i < 0 || i >= ITEMS.length) return; cur = i; load(i); $("camwrap").classList.remove("zoom"); render(); window.scrollTo({ top: 0 }); }
+
+async function write(id, body) {
+  saving = true; showDraft(); $("status").textContent = "Saving…";
+  try { await db.collection(COLL).doc(id).set(body); state[id] = body; $("status").textContent = "Saved."; return true; }
+  catch (e) { $("status").textContent = e && e.code === "invalid_argument" ? "This view can't save. Open the page in claude.ai signed in as the owner." : "Not saved (" + (e && e.code || "error") + "). Try again."; return false; }
+  finally { saving = false; showDraft(); }
+}
+function nextOpen() { const j = ITEMS.findIndex((x, k) => k > cur && !("missed_vru" in (state[x.id] || {})) && !state[x.id]?.skipped); return j < 0 ? firstOpen() : j; }
+$("save").addEventListener("click", async () => {
+  const it = ITEMS[cur]; if (saving || !db) return;
+  const ok = await write(it.id, { missed_vru: draft.missed_vru, missed_vehicle: draft.missed_vehicle, note: $("note").value.trim(), ts: new Date().toISOString(), order: cur + 1 });
+  if (ok) { counts(); go(nextOpen()); }
+});
+$("skip").addEventListener("click", async () => {
+  const it = ITEMS[cur]; if (saving || !db || "missed_vru" in (state[it.id] || {})) return;
+  const ok = await write(it.id, { skipped: true, note: $("note").value.trim(), ts: new Date().toISOString(), order: cur + 1 });
+  if (ok) { counts(); go(nextOpen()); }
+});
+$("prev").addEventListener("click", () => go(cur - 1));
+$("next").addEventListener("click", () => go(cur + 1));
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA") { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("save").click(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "p") { bump("missed_vru", e.shiftKey ? -1 : 1); e.preventDefault(); }
+  else if (k === "v") { bump("missed_vehicle", e.shiftKey ? -1 : 1); e.preventDefault(); }
+  else if (e.key === "Enter") { if (!$("save").disabled) $("save").click(); e.preventDefault(); }
+  else if (k === "s") $("skip").click();
+  else if (e.key === "ArrowRight") go(cur + 1);
+  else if (e.key === "ArrowLeft") go(cur - 1);
+});
+
+let resumed = false;
+render(); counts();
+setTimeout(() => { if (!resumed) { resumed = true; load(cur); render(); } }, 4000);
+(async () => {
+  const timer = setTimeout(() => showNotice("Still connecting to the answer store. Answers you saved before will appear when it answers."), 10000);
+  db = await claude.use("db");
+  const user = await claude.use("user");
+  if (!db) { clearTimeout(timer); showNotice("Answers can't be saved in this view. Open the page in claude.ai, signed in."); return; }
+  canWrite = user ? (await user.canEdit()) !== false : true;
+  if (!canWrite) showNotice("You can look, but only the page's owner or an editor can save answers.");
+  let first = true;
+  db.collection(COLL).onSnapshot(snap => {
+    for (const d of snap.docs) state[d.id] = d.data();
+    if (!snap.metadata.fromCache) { clearTimeout(timer); if (canWrite) showNotice(""); }
+    counts();
+    if (first) { first = false; cur = firstOpen(); resumed = true; load(cur); }
+    if (!saving) render();
+  }, err => { clearTimeout(timer); showNotice("The answer store stopped answering (" + err.code + "). Reload the page to continue; saved answers are kept."); });
+})();
+</script>
