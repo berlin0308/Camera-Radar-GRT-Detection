@@ -1445,3 +1445,29 @@ Equivalence over 20 steps from one init, against the old path's own run-to-run s
 
 ### Protocol v5 reporting addendum (2026-11-13, adopted by Po-Lin, "Merge #38 now", via main; written before any v5 fusion AP existed)
 `docs/designs/v5-detection-first.md` section 17, from the direction review (`docs/explore/direction-review.md`, PR #36, EXPLORATORY). It fixes the order of reporting: (1) the regime contrast against the best single sensor, c = AP(F) - max(AP(C), AP(R_F)) per regime (clean / camera degraded, radar clean / both degraded / one sensor absent), descriptive; (2) clean C+R-GRT minus C+R-CFAR, VRU near, as an estimate whose interval includes seed variation (a lower limit); (3) D1-D3 exactly as registered; (4) the rest. D1 is stated in advance as most likely NOT DECIDED (P = 0.76 at a true delta of 0, 0.97 at +0.02). Two disclosures were added at the same time: 5.1 says when the radar weather rule was fixed and what had been seen (Track A rain rows), and 3.3 item 8 names the in-sample GRT map gap from the B7 check (`docs/results/explore-b7-insample.md`, PR #37: whole-map Chamfer about 30 % better on GRT-gradient frames, 68.5-70.7 % of fusion training frames; no gap at near-VRU boxes). No bar, claim, constant, run or GPU figure changed; `configs/v5_detection.yaml` sha256 `ceca7e99...` unchanged.
+
+### Protocol v5 interim regime contrast, fifth seed 0 (2026-11-15, Eng, branch `eng/v5-interim-fifth`). Interim: one fold, one seed, descriptive
+These are the first v5 fusion APs. Section 17.2's contrast is computed on the columns that exist: C, C+R-GRT, C+R-GRT-5 and the radar-only heads R-GRT and R-GRT-5 (mean). The cell is VRU near, `det-gt-v1-dev`, paired 10 s block bootstrap (2,000 resamples, 219 blocks), S0 to S3. The full table is in `docs/results/v5-interim-fifth-s0.md` and the script is `scripts/v5_interim_contrast.py` (CPU only). C+R-CFAR is not trained yet. **No outcome word is attached, and D1, D2 and D3 are not read from this:** they wait for the full Phase 1 set.
+- **Clean.**
+  - AP: C 0.792, C+R-GRT 0.854, C+R-GRT-5 0.872, R-GRT 0.201, R-GRT-5 0.238.
+  - C+R-GRT − C = +0.062 [−0.008, +0.136]; C+R-GRT-5 − C = +0.080 [+0.020, +0.152]; C+R-GRT − C+R-GRT-5 = −0.019 [−0.048, +0.013] (S0 95 % CIs).
+  - C is the better single sensor here, so max(C, R_F) = C.
+- **Camera degraded, radar clean (20 rows: night S1–S4 and the 16 radar-clean rows).**
+  - F − max(C, R_F) is above 0 at the point on 20 of 20 rows for C+R-GRT and on 18 of 20 for C+R-GRT-5.
+  - The CI is above 0 under every scoring on 12 rows for C+R-GRT and on 16 for C+R-GRT-5; no CI is below 0.
+  - The largest contrasts for C+R-GRT are smoke S3 (+0.33), night S4 (+0.28), mud S3 (+0.27), smoke S2 (+0.26) and night S3 (+0.25).
+  - On smoke S4 and mud S4 the fusion APs (0.22 to 0.24) are about the radar-only heads' (0.20 to 0.24).
+- **Camera and radar degraded (16 rows: rain, snow, smoke, mud S1–S4).**
+  - The contrast is positive at the point on 14 of 16 rows for C+R-GRT and on 13 of 16 for C+R-GRT-5.
+  - The CI is above 0 on 7 rows (C+R-GRT) and on 10 rows (C+R-GRT-5).
+  - Mud S3 is below: C+R-GRT 0.106 against C 0.284 (−0.178 [−0.279, −0.091]); C+R-GRT-5 is −0.143. Its radar is blanked (30 dB two-way; R-GRT 0.005), and the clean-trained fusion falls below the camera alone.
+  - Mud S4 has every column below the skill floor (prior + 0.05 = 0.053).
+- **One sensor absent.**
+  - Camera absent: C+R-GRT 0.015 against R-GRT 0.201, and C+R-GRT-5 0.018 against R-GRT-5 0.238.
+  - Radar absent: C+R-GRT 0.284 against C 0.792 (−0.508), and C+R-GRT-5 0.387.
+  - Neither fusion network keeps the remaining sensor's AP.
+- **Front end: C+R-GRT − C+R-GRT-5.**
+  - C+R-GRT-5 is ahead (CI below 0 under every scoring) on snow S4 and on snow S1, S3 and S4 radar-clean (−0.04 to −0.10).
+  - C+R-GRT is ahead on night S4 (+0.096) and smoke S3 (+0.163, both variants).
+  - Elsewhere the CI includes 0.
+- **Provenance.** Config sha256 `ceca7e99…`, v5 fingerprint `384d484897ee`. Track A fingerprint unchanged. No GPU; final folds were not read.
