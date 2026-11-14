@@ -52,7 +52,7 @@ Three readings, none of them claims: (i) the camera is near saturation at 0–10
 
 ## 2. Method of the failure analysis
 
-`[own]` For each dev fold, seed 0, the stored R-tok, R-logits and R-map heads were run on CPU (fp32, nice 19, 8 threads) on the fold's 10,115 det-v1 test rows (R-map still running when this was first written; its columns are marked where used). Detections were post-processed with each head's selected NMS radius and matched with a copy of `eval/det_score.match_frame` that also records the reason for every non-match (asserted identical to `match_frame`'s entries). Each counted truth carries: range, size, teacher source and class, Claude confidence, visible extent `e`, Amendment A motion label (`results/v4_amend/motion_labels`), ego speed (pose, ±0.2 s), the maximum GRT probability inside the grown footprint, CFAR point counts (1 and 5 sweeps), crowding. The **operating point** is the score per head and class that gives 0.1 false positives per frame over all ranges *on the test rows themselves* (descriptive; Table 5's own threshold is chosen on validation rows). Rates carry 95 % 10 s block-bootstrap intervals. No outcome words.
+`[own]` For each dev fold, seed 0, the stored R-tok, R-logits and R-map heads were run on CPU (fp32, nice 19, 8 threads) on the fold's 10,115 det-v1 test rows (R-map included for the clean slices). Detections were post-processed with each head's selected NMS radius and matched with a copy of `eval/det_score.match_frame` that also records the reason for every non-match (asserted identical to `match_frame`'s entries). Each counted truth carries: range, size, teacher source and class, Claude confidence, visible extent `e`, Amendment A motion label (`results/v4_amend/motion_labels`), ego speed (pose, ±0.2 s), the maximum GRT probability inside the grown footprint, CFAR point counts (1 and 5 sweeps), crowding. The **operating point** is the score per head and class that gives 0.1 false positives per frame over all ranges *on the test rows themselves* (descriptive; Table 5's own threshold is chosen on validation rows). Rates carry 95 % 10 s block-bootstrap intervals. No outcome words.
 
 ## 3. What the failure modes say
 
@@ -60,39 +60,39 @@ Three readings, none of them claims: (i) the camera is near saturation at 0–10
 
 ![recall by range](model-next-assets/figures/recall_by_range.png)
 
-R-tok, all folds pooled (AP per range bin; recall at the operating point; "found" = any detection within the match radius):
+R-tok and R-map, all folds pooled (AP per range bin; recall at each head's own operating point; "found" = any detection within the match radius):
 
-| class | range m | n GT | AP | recall@op | found |
-|---|---|---|---|---|---|
-| VRU | 0–2.5 | 160 | 0.57 | 0.49 | 0.67 |
-| VRU | 2.5–5 | 405 | 0.46 | 0.47 | 0.60 |
-| VRU | 5–7.5 | 530 | 0.35 | 0.37 | 0.49 |
-| VRU | 7.5–10 | 546 | 0.38 | 0.39 | 0.51 |
-| VRU | 10–15 | 712 | 0.36 | 0.41 | 0.56 |
-| VRU | 15–22.4 | 371 | 0.10 | 0.21 | 0.33 |
-| vehicle | 0–2.5 | 622 | 0.93 | 0.78 | 0.93 |
-| vehicle | 2.5–5 | 1738 | 0.94 | 0.86 | 0.95 |
-| vehicle | 5–7.5 | 1176 | 0.81 | 0.70 | 0.87 |
-| vehicle | 7.5–10 | 1357 | 0.79 | 0.67 | 0.85 |
-| vehicle | 10–15 | 1827 | 0.51 | 0.45 | 0.77 |
-| vehicle | 15–22.4 | 556 | 0.10 | 0.16 | 0.45 |
+| class | range m | n GT | R-tok AP | R-tok recall@op | R-tok found | R-map AP | R-map recall@op | R-map found |
+|---|---|---|---|---|---|---|---|---|
+| VRU | 0–2.5 | 160 | 0.57 | 0.49 | 0.67 | 0.54 | 0.24 | 0.81 |
+| VRU | 2.5–5 | 405 | 0.46 | 0.47 | 0.60 | 0.26 | 0.28 | 0.68 |
+| VRU | 5–7.5 | 530 | 0.35 | 0.37 | 0.49 | 0.14 | 0.18 | 0.61 |
+| VRU | 7.5–10 | 546 | 0.38 | 0.39 | 0.51 | 0.10 | 0.15 | 0.58 |
+| VRU | 10–15 | 712 | 0.36 | 0.41 | 0.56 | 0.08 | 0.12 | 0.62 |
+| VRU | 15–22.4 | 371 | 0.10 | 0.21 | 0.33 | 0.01 | 0.01 | 0.37 |
+| vehicle | 0–2.5 | 622 | 0.93 | 0.78 | 0.93 | 0.98 | 0.52 | 0.98 |
+| vehicle | 2.5–5 | 1738 | 0.94 | 0.86 | 0.95 | 0.92 | 0.60 | 0.96 |
+| vehicle | 5–7.5 | 1176 | 0.81 | 0.70 | 0.87 | 0.66 | 0.45 | 0.95 |
+| vehicle | 7.5–10 | 1357 | 0.79 | 0.67 | 0.85 | 0.58 | 0.44 | 0.94 |
+| vehicle | 10–15 | 1827 | 0.51 | 0.45 | 0.77 | 0.30 | 0.20 | 0.89 |
+| vehicle | 15–22.4 | 556 | 0.10 | 0.16 | 0.45 | 0.07 | 0.04 | 0.78 |
 
-VRU recall is flat from 2.5 to 15 m and collapses only beyond 15 m, so the near-range VRU deficit is not a range effect. Vehicles are found (0.77 at 10–15 m) but ranked low there: AP 0.51 against found 0.77.
+R-tok's VRU recall is flat from 2.5 to 15 m and collapses only beyond 15 m, so the near-range VRU deficit is not a range effect. Vehicles are found (0.77 at 10–15 m) but ranked low there: AP 0.51 against found 0.77. R-map *finds* more near VRUs than R-tok (0.81 vs 0.67 at 0–2.5 m, 0.62 vs 0.56 at 10–15 m) and ranks them far worse: its VRU AP drops from 0.54 at 0–2.5 m to 0.08 at 10–15 m while R-tok's stays at 0.35–0.46. R-tok's gain over R-map is a gain in separating objects from clutter, not in finding peaks.
 
 ### 3.2 Where the misses are: the head or the map?
 
 Near VRUs (0–10 m), 963 misses of 1,641. Head-independent measure: the maximum GRT probability inside the box.
 
-| GRT map in the box | n GT | R-tok recall | R-logits recall |
-|---|---|---|---|
-| < 0.05 | 72 | 0.01 | 0.00 |
-| 0.05–0.3 | 186 | 0.06 | 0.01 |
-| 0.3–0.7 | 358 | 0.24 | 0.04 |
-| ≥ 0.7 | 1,025 | 0.57 | 0.20 |
+| GRT map in the box | n GT | R-tok recall | R-map recall | R-logits recall |
+|---|---|---|---|---|
+| < 0.05 | 72 | 0.01 | 0.00 | 0.00 |
+| 0.05–0.3 | 186 | 0.06 | 0.03 | 0.01 |
+| 0.3–0.7 | 358 | 0.24 | 0.06 | 0.04 |
+| ≥ 0.7 | 1,025 | 0.57 | 0.29 | 0.20 |
 
 ![recall by map response](model-next-assets/figures/recall_by_map_response.png)
 
-62 % of the VRU misses (596 of 963) have a *strong* map response (≥ 0.5): GRT sees something there and R-tok still does not output a person. What R-tok did on all 963 misses: no peak ≥ 0.01 within the 1.0 m radius 55 %; a peak of the other class (vehicle head) 21 %; a peak below the operating score 20 %; removed by NMS 3 %; consumed by a neighbouring truth 1 %. (Vehicles, 1,189 misses of 4,893: 58 % below the operating score, 38 % no peak.) So the typical VRU miss is **"GRT responds, the head decides it is not a pedestrian"**, a classification problem on static returns, not a localisation or resolution problem.
+62 % of the VRU misses (596 of 963) have a *strong* map response (≥ 0.5): GRT sees something there and R-tok still does not output a person. What R-tok did on all 963 misses: no peak ≥ 0.01 within the 1.0 m radius 55 %; a peak of the other class (vehicle head) 21 %; a peak below the operating score 20 %; removed by NMS 3 %; consumed by a neighbouring truth 1 %. (Vehicles, 1,189 misses of 4,893: 58 % below the operating score, 38 % no peak.) So the typical VRU miss is **"GRT responds, the head decides it is not a pedestrian"**, a classification problem on static returns, not a localisation or resolution problem. Where the map is strong (≥ 0.7), R-map reaches 0.29 and R-tok 0.57: the token head recovers about half of what the map head throws away, and the other half is still thrown away.
 
 ### 3.3 The dominant factor: motion and ego speed
 
@@ -106,7 +106,7 @@ Near VRUs, R-tok recall by Amendment A motion label and ego speed (`[own]`, 95 %
 | stopped | **0.03** (n=118) | 0.14 (n=14) | **0.14** (n=198) |
 | unknown | 0.06 (n=53) | 0.10 (n=41) | 0.35 (n=525) |
 
-With the ego moving at ≥ 1.2 m/s, **moving VRUs 0.77, stopped VRUs 0.14, with the same GRT map response (median 0.93 vs 0.80)**. Per fold, moving VRUs: fifth 0.94, central 0.84, ptbreeze 0.36; stopped: 0.12 / 0.17 / 0.03. ptbreeze is a bike trace with stops: 238 of its 786 near VRU lie on rows with ego < 0.3 m/s (recall 0.08, half of them labelled stopped). Dropping stopped ground truth lifts recall from 0.41 to 0.49, keeping only moving ones gives 0.66, dropping stationary-ego rows 0.47. Weather leaves the stopped floor where it is: R-tok under rain S1 / S3, moving 0.49 / 0.31, stopped 0.09 / 0.08 (section 3.6).
+With the ego moving at ≥ 1.2 m/s, **moving VRUs 0.77, stopped VRUs 0.14, with the same GRT map response (median 0.93 vs 0.80)**. Per fold, moving VRUs: fifth 0.94, central 0.84, ptbreeze 0.36; stopped: 0.12 / 0.17 / 0.03. ptbreeze is a bike trace with stops: 238 of its 786 near VRU lie on rows with ego < 0.3 m/s (recall 0.08, half of them labelled stopped). R-map has the same shape at lower levels (moving 0.36, stopped 0.07, pooled over folds and ego speeds). Dropping stopped ground truth lifts R-tok's recall from 0.41 to 0.49, keeping only moving ones gives 0.66, dropping stationary-ego rows 0.47. Weather leaves the stopped floor where it is: R-tok under rain S1 / S3, moving 0.49 / 0.31, stopped 0.09 / 0.08 (section 3.6).
 
 The "hard" tags compound. VRU ground truth with none of {stopped, ego < 0.3 m/s, VoxelNeXt-only source, Claude confidence not `high`, visible extent < 1.0 m} (48 %, n = 783) has recall **0.65**; with any of them (52 %, n = 858) **0.20**. Single tags: stopped 0.10 (20 % of GT, 31 % of misses), ego < 0.3 m/s 0.08, VoxelNeXt-only 0.08 (n = 118; 7 % of GT), non-high Claude confidence 0.14 (15 % of GT), extent < 1.0 m 0.25 (26 % of GT). The tags overlap and are not independent. Crowding also costs: alone 0.48, one other person within 2 m 0.34, two or more 0.21.
 
@@ -144,12 +144,12 @@ Weather (R-tok and R-map, clean-trained, v5 simulator, seed 0, three folds poole
 
 | condition | head | VRU AP | VRU recall (own 0.1 FP/frame) | moving | stopped | vehicle AP |
 |---|---|---|---|---|---|---|
-| clean | R-tok | 0.41 | 0.41 | 0.66 | 0.10 | 0.87 |
+| clean | R-tok / R-map | 0.41 / 0.17 | 0.41 / 0.20 | 0.66 / 0.36 | 0.10 / 0.07 | 0.87 / 0.76 |
 | rain S1 | R-tok / R-map | 0.24 / 0.07 | 0.31 / 0.09 | 0.49 / 0.15 | 0.09 / 0.05 | 0.71 / 0.62 |
 | rain S3 | R-tok / R-map | 0.12 / 0.03 | 0.19 / 0.06 | 0.31 / 0.06 | 0.08 / 0.03 | 0.49 / 0.47 |
 | snow S2 | R-tok / R-map | 0.35 / 0.13 | 0.38 / 0.15 | 0.59 / 0.26 | 0.10 / 0.06 | 0.80 / 0.72 |
 
-R-tok loses about a quarter of its VRU recall at rain S1 and half at S3 (R-map nearly all of it); moving VRUs carry the loss, stopped ones are already at the floor.
+R-tok loses about a quarter of its VRU recall at rain S1 and half at S3 (R-map: 0.20 to 0.09 to 0.06); moving VRUs carry the loss, stopped ones are already at the floor.
 
 ## 4. Literature
 
@@ -208,7 +208,7 @@ GPU-h are measured R-tok ledger costs scaled up: R-tok training 8,000 steps 0.16
 - Motion labels exist for OpenBox-tracked boxes only (VoxelNeXt-source boxes are `unknown` by construction) and exist mainly for near boxes; the "stopped" label is a ≤ 0.3 m/s track speed, not a ground-truth stillness.
 - The ego-speed dimension is confounded with fold (ptbreeze is the bike trace with stops). The motion × ego table (3.3) is the cleanest cut I could make; I cannot separate "stopped person" from "stationary radar" for the 118 stopped-with-stationary-ego boxes.
 - Late fusion: seed 0, one head, beta two values pre-fixed; a learned temporal model could be better or worse, and mover smear was not measured separately.
-- R-map clean slices: see the note at the end of `tables.md` (R-map inference was still running when the first draft was written).
+- R-map is included for the clean range, map-response and motion slices (seed 0); the temporal persistence and late-fusion tests are R-tok only.
 - v5 interim numbers are unreviewed, one fold, one seed, no CI. Weather numbers are the rows that had been inferred (rain S1, S3, snow S2), not the registered run.
 - Final folds and Tartan / AOP data were not touched. `GRT/nrdk` was read, not edited. No existing pipeline file was modified.
 
