@@ -37,15 +37,19 @@ case "$MODE" in
     }
     $PY detect/rtok_weather.py rows </dev/null
     for cond in "$@"; do
-        todo=
-        for t in $TRACES; do [ -f "$TOKV5/$cond/$t/meta.json" ] || todo=1; done
-        if [ -n "$todo" ]; then
+        fresh=
+        for t in $TRACES; do       # a finished folder without a stamp was not written by this driver: refuse it rather than stamp it now
+            if [ -f "$TOKV5/$cond/$t/meta.json" ]; then
+                [ -f "$TOKV5/$cond/$t/v5_degradation.json" ] || { say "$TOKV5/$cond/$t has meta.json but no v5 stamp: remove it to rebuild" >&2; exit 1; }
+            else fresh="$fresh $t"; fi
+        done
+        if [ -n "$fresh" ]; then
             check_budget; wait_idle
             say "tokens $cond on GPU $G"
             CUDA_VISIBLE_DEVICES=$G JAXTYPING_DISABLE=1 gpu_step "w_tokens_$cond" nice -n 10 $PY bev/grt_tokens_rows.py --variant "$cond" \
-                --rows-dir "$IQ1M_DATA/cache/rtok_weather/rows" --out "$TOKV5" --traces $TRACES --device cuda:0 --workers 6 </dev/null
+                --rows-dir "$IQ1M_DATA/cache/rtok_weather/rows" --out "$TOKV5" --traces $fresh --device cuda:0 --workers 6 </dev/null
+            for t in $fresh; do $PY -m sbev.common_v5 stamp "$TOKV5/$cond/$t" </dev/null; done     # the folders this step wrote, under this config
         fi
-        for t in $TRACES; do [ -f "$TOKV5/$cond/$t/v5_degradation.json" ] || $PY -m sbev.common_v5 stamp "$TOKV5/$cond/$t" </dev/null; done
         todo=
         for f in fifth central ptbreeze; do for s in 0 1; do [ -f "$DETS/${cond}_${f}_s$s.pkl" ] || todo=1; done; done
         if [ -n "$todo" ]; then

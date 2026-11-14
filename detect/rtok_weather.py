@@ -28,6 +28,7 @@ import numpy as np  # noqa: E402
 
 from detect import rtok as R  # noqa: E402
 from eval.rtok_report import CLASSES, FOLDS, NAMES, outcome  # noqa: E402
+from eval.rtok_seeds import kind  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
 WEATHERS, LEVELS, SEEDS = ("rain", "snow", "mud"), (1, 2, 3, 4), (0, 1)
@@ -124,10 +125,12 @@ def check_condition(cond: str) -> dict:
 
 # ---------------------------------------------------------------- commands
 
-def save(path: Path, write) -> None:
+def save(path: Path, write, mode: str = "wb") -> None:
+    """write(file) into a temporary file, closed, then renamed into place: a reader never sees a partial file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    write(tmp)
+    with open(tmp, mode) as fh:
+        write(fh)
     os.replace(tmp, path)
 
 
@@ -137,7 +140,7 @@ def cmd_rows(a) -> None:
         for c in CONDS:
             f = ROWS_DIR / t / f"{c}.npy"
             if not (f.exists() and np.array_equal(np.load(f), rows)):
-                save(f, lambda p: np.save(open(p, "wb"), rows))
+                save(f, lambda fh: np.save(fh, rows))
         print(t, len(rows), "rows")
 
 
@@ -173,7 +176,7 @@ def cmd_infer(a) -> None:
         for s in todo:
             obj = {"cond": a.cond, "fold": fold, "seed": s, "check": check, "nms": {k: heads[(k, s)][1] for k in R.KINDS},
                    "dets": {k: dict(zip(keys, dets[(k, s)])) for k in R.KINDS}}
-            save(dets_path(a.cond, fold, s), lambda p: pickle.dump(obj, open(p, "wb")))
+            save(dets_path(a.cond, fold, s), lambda fh: pickle.dump(obj, fh))
         print(f"{a.cond} {fold}: {len(keys)} rows, seeds {todo}", flush=True)
 
 
@@ -191,7 +194,7 @@ def cmd_score(a) -> None:
     dets = {k: {key: obj["dets"][k][key] for key in keys} for k in R.KINDS}
     rep = {"cond": a.cond, "fold": a.fold, "seed": a.seed, "labels": "frozen", "provisional": False, "frames": len(keys), "blocks": setup[4],
            "check": obj["check"], "scorings": R.score_dets(setup, dets, obj["nms"])}
-    save(report_path(a.cond, a.fold, a.seed), lambda p: json.dump(rep, open(p, "w"), indent=1))
+    save(report_path(a.cond, a.fold, a.seed), lambda fh: json.dump(rep, fh, indent=1), "w")
     print("->", report_path(a.cond, a.fold, a.seed))
 
 
@@ -204,10 +207,6 @@ def cmd_todo(a) -> None:
 
 
 # ---------------------------------------------------------------- the pre-registered reading (design §4)
-
-def kind(label: str) -> str:
-    return label.split(" ")[0]
-
 
 def verdict(labels: list) -> str:
     """6 labels (3 folds x 2 seeds) of one comparison, condition and class -> holds / partial / lost, with any `worse` reported."""

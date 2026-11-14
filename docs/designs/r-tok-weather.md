@@ -63,7 +63,7 @@ Two seeds do not estimate head-training variance. Each seed's CI covers frame sa
 
 ## 6. Cost (measured on a smoke run before this was approved; see §7)
 
-The tokens for the scored rows are exported by `bev/grt_tokens_rows.py` with `IQ1M_DEGRADATION_CONFIG=configs/degradation_v5.yaml`. Every GPU second is booked on the R-tok ledger line (`results/det_v1/rtok/ledger.tsv`, stage prefix `w_`). The work runs on GPU 1 (A6000) only, nice 10, 8 loader workers.
+The tokens for the scored rows are exported by `bev/grt_tokens_rows.py` with `IQ1M_DEGRADATION_CONFIG=configs/degradation_v5.yaml`. Every GPU second is booked on the R-tok ledger line (`results/det_v1/rtok/ledger.tsv`, stage prefix `w_`). The work runs on GPU 1 (A6000) only, nice 10, 8 loader workers. (Run on 11/15: Po-Lin approved GPUs 0 and 1, both A6000, so every forward of this run is on one GPU type (rule 15); one lane per GPU, 6 loader workers each. See §8.)
 
 ## 7. Smoke and estimates (11/15)
 

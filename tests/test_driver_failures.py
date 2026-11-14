@@ -527,6 +527,25 @@ class RtokWeatherTest(DriverCase):
         self.assertIn("--traces outdoor/fifth outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out", calls)
         self.assertIn("sbev.common_v5 stamp", calls)
 
+    def test_a_finished_folder_without_a_stamp_is_refused_not_stamped(self):
+        d = self.s4 / "cache/grt_tokens/occ2d_small/v5/rain_s1/outdoor/fifth"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text("{}")
+        out = self.run_driver("run_rtok_weather", ["lane", "1", "rain_s1"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("has meta.json but no v5 stamp", out.stderr)
+        self.assertNotIn("stamp", self.called())
+
+    def test_only_unfinished_traces_are_exported_and_stamped(self):
+        d = self.s4 / "cache/grt_tokens/occ2d_small/v5/rain_s1/outdoor/fifth"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text("{}")
+        (d / "v5_degradation.json").write_text("{}")
+        out = self.run_driver("run_rtok_weather", ["lane", "1", "rain_s1"])
+        self.assertEqual(out.returncode, 0, out.stdout[-800:] + out.stderr[-800:])
+        self.assertIn("--traces outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out --device", self.called())
+        self.assertNotIn("stamp " + str(d), self.called())
+
     def test_a_lane_refuses_a_gpu_outside_rtok_gpus(self):
         out = self.run_driver("run_rtok_weather", ["lane", "2", "rain_s1"])
         self.assertNotEqual(out.returncode, 0)
