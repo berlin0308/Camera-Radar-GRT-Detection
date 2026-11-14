@@ -42,7 +42,7 @@ case "$MODE" in
         if [ -n "$todo" ]; then
             check_budget; wait_idle
             say "tokens $cond on GPU $G"
-            CUDA_VISIBLE_DEVICES=$G gpu_step "w_tokens_$cond" nice -n 10 $PY bev/grt_tokens_rows.py --variant "$cond" \
+            CUDA_VISIBLE_DEVICES=$G JAXTYPING_DISABLE=1 gpu_step "w_tokens_$cond" nice -n 10 $PY bev/grt_tokens_rows.py --variant "$cond" \
                 --rows-dir "$IQ1M_DATA/cache/rtok_weather/rows" --out "$TOKV5" --traces $TRACES --device cuda:0 --workers 6 </dev/null
         fi
         for t in $TRACES; do [ -f "$TOKV5/$cond/$t/v5_degradation.json" ] || $PY -m sbev.common_v5 stamp "$TOKV5/$cond/$t" </dev/null; done
