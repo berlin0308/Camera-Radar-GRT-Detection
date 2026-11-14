@@ -104,6 +104,15 @@ Every GPU step is booked on `v5x`, which is a separate ledger line (`sbev/budget
 - **Loader.** 36.5 frames/s with 10 workers on a cold cache (C+R-GRT's map loader: 87.8). The recipe needs about 23 frames/s at 0.58 steps/s.
 - **Ledger.** `v5x` at 0.16 GPU-h after the tokens and the smoke run.
 
+## 5b. Order of runs (dated line, 2026-11-15)
+
+- **Phase 1c deferred.** Po-Lin moved C+R-tok ahead of v5 Phase 1c ("可以改先C+R-tok 训练完成嗎？其他的s1 先不用吧", via main): seed 1 of C+R-GRT and C+R-CFAR on fifth is deferred, not cancelled (`docs/designs/v5-detection-first.md` 17.8).
+  - D1 on fifth reads NOT DECIDED until seed 1 exists.
+  - 17.3 reports its sampling interval without the seed term.
+- **Training started.** C+R-tok trains on GPU 2 from 07:33 Taipei on 2026-11-15.
+  - GPU 2 shows about 15 GB held by a process outside this container.
+  - If the guard stops the run below 0.55 steps/s, it restarts on GPU 3 after C+R-CFAR s0 has finished (`V5X_GPUS=3`).
+
 ## 6. Not decided here
 
 - Other folds and seed 1.
