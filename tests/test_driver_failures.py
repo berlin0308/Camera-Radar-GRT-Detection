@@ -473,3 +473,39 @@ class V5HeadsTest(DriverCase):
         out = self.run_driver("run_v5_phase1", ["phase", "1a", "0"])
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("Blackwell GPUs only", out.stderr)
+
+
+class RtokBudgetTest(DriverCase):
+    def ledger(self):
+        f = self.s4 / "results/det_v1/rtok/ledger.tsv"
+        return [l.split("\t") for l in f.read_text().splitlines()] if f.exists() else []
+
+    def test_every_gpu_step_is_booked_and_rtok_gpus_limits_the_pick(self):
+        out = self.run_driver("run_rtok", ["1"], RTOK_GPUS="1")
+        self.assertEqual(out.returncode, 0, out.stdout[-800:])
+        self.assertIn("train rtok fifth on GPU 1", out.stdout)
+        self.assertNotIn("on GPU 0", out.stdout)
+        rows = self.ledger()
+        self.assertEqual(len(rows), 12)          # 3 folds x (3 heads + score)
+        self.assertTrue(all(r[1] == "s1" for r in rows))
+
+    def test_an_absent_gpu_in_rtok_gpus_stops_at_once(self):
+        out = self.run_driver("run_rtok", ["1"], RTOK_GPUS="1, 5")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("names GPU 5", out.stderr)
+        self.assertNotIn("rtok.py train", self.called())
+
+    def test_a_failed_step_is_still_booked(self):
+        out = self.run_driver("run_rtok", ["1"], fail="rtok.py train --kind rlogits --fold fifth")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual([r[2] for r in self.ledger()], ["train_rtok_fifth", "train_rlogits_fifth"])
+
+    def test_the_stop_is_checked_before_each_step(self):
+        f = self.s4 / "results/det_v1/rtok/ledger.tsv"
+        f.parent.mkdir(parents=True)
+        f.write_text("2026-11-14 07:00:00\ts0\tseed0\t27000\thost\n")   # 7.5 GPU-h booked
+        out = self.run_driver("run_rtok", ["1"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("STOP: R-tok ledger 7.50 GPU-h", out.stdout)
+        self.assertNotIn("rtok.py train", self.called())
+        self.assertNotIn("RTOK SEED 1 DONE", out.stdout)
