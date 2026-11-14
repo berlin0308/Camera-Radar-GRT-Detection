@@ -17,8 +17,8 @@ say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 FREEZE=$IQ1M_DATA/labels/det_gt/det-gt-v1-dev/MANIFEST.json
 while [ ! -f "$FREEZE" ]; do say "waiting for the det-gt-v1-dev freeze"; sleep "${RTOK_POLL_S:-600}"; done
 LEDGER=$IQ1M_DATA/results/det_v1/rtok/ledger.tsv
-booked_h() { [ -f "$LEDGER" ] && awk -F'\t' '{s += $4} END {printf "%.2f", s / 3600}' "$LEDGER" || echo 0; }
-check_budget() {  # stop before a step that could carry the line past the stop
+booked_h() { if [ -f "$LEDGER" ]; then awk -F'\t' '{s += $4} END {printf "%.2f", s / 3600}' "$LEDGER"; else echo 0; fi; }
+check_budget() {  # stop before a step that could carry the line past the stop; soft: the margin must exceed the longest step (R-map ~0.65 h)
     local h; h=$(booked_h)
     if awk -v h="$h" -v m="${RTOK_MARGIN_H:-0.7}" -v s="${RTOK_STOP_H:-8}" 'BEGIN {exit !(h + m > s)}'; then
         say "STOP: R-tok ledger $h GPU-h + margin ${RTOK_MARGIN_H:-0.7} passes the stop ${RTOK_STOP_H:-8} GPU-h"; exit 1
@@ -35,6 +35,11 @@ gpu_step() {  # <stage> <command...>: run, book its wall time whether it passed 
     book "$stage" $(( $(date +%s) - t ))
     return $rc
 }
+RTOK_GPUS=${RTOK_GPUS:-}; RTOK_GPUS=${RTOK_GPUS// /}
+if [ -n "$RTOK_GPUS" ]; then  # every listed GPU must exist, or pick_free would wait forever
+    present=$(nvidia-smi --query-gpu=index --format=csv,noheader | cut -d, -f1)
+    for g in ${RTOK_GPUS//,/ }; do grep -qx "$g" <<<"$present" || { say "RTOK_GPUS names GPU $g, which is not present" >&2; exit 1; }; done
+fi
 pick_free() {  # an idle GPU among RTOK_GPUS: under 500 MB used and under 5 % busy
     local g=
     while [ -z "$g" ]; do

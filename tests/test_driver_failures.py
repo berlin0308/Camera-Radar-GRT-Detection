@@ -489,6 +489,12 @@ class RtokBudgetTest(DriverCase):
         self.assertEqual(len(rows), 12)          # 3 folds x (3 heads + score)
         self.assertTrue(all(r[1] == "s1" for r in rows))
 
+    def test_an_absent_gpu_in_rtok_gpus_stops_at_once(self):
+        out = self.run_driver("run_rtok", ["1"], RTOK_GPUS="1, 5")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("names GPU 5", out.stderr)
+        self.assertNotIn("rtok.py train", self.called())
+
     def test_a_failed_step_is_still_booked(self):
         out = self.run_driver("run_rtok", ["1"], fail="rtok.py train --kind rlogits --fold fifth")
         self.assertNotEqual(out.returncode, 0)

@@ -29,6 +29,13 @@ class RtokSeedsTest(unittest.TestCase):
         self.assertIn("| R-tok − R-map | vehicle | better 24 (of 24) | yes |", text)
         self.assertIn("| 0.510 | 0.020 |", text)                       # mean AP and spread
         self.assertIn("yes, better", text)
+        self.assertIn("| 1 | vehicle | better, better, better | passed |", text)
+
+    def test_the_kill_criterion_fires_when_no_fold_is_better(self):
+        reps = fake(0.0)
+        for f in RS.FOLDS:
+            reps[f]["scorings"]["S0"]["paired"]["rtok - rmap / vru"] = {"diff": 0.0, "ci": [-0.05, 0.05]}
+        self.assertIn("| 0 | vru | unresolved, unresolved, unresolved | FIRED", "\n".join(RS.report({0: reps}, [0])))
 
     def test_one_unresolved_seed_breaks_the_claim(self):
         text = "\n".join(RS.report({0: fake(0.0), 1: fake(0.0, ptb_rmap_ci=(-0.01, 0.15))}, [0, 1]))

@@ -4,7 +4,7 @@ Per seed: AP and the pre-registered label of every paired difference (eval/rtok_
 mean paired difference (descriptive, no CI: each seed's bootstrap covers frame sampling only), the seed spread, and whether each label is
 the same on every seed. A claim needs its label on every fold, under S0 to S3, on every seed.
 
-  python eval/rtok_seeds.py --seeds 0 1
+  IQ1M_DATA=<root>/data_s4 python eval/rtok_seeds.py --seeds 0 1    # the R-tok results live under the stride-4 root
 """
 import argparse
 import json
@@ -58,7 +58,11 @@ def report(reps: dict, seeds: list) -> list:
             ks = [kind(outcome(reps[s][f]["scorings"][sc]["paired"][f"{x} - {y} / {g}"]["ci"])) for s in seeds for f in FOLDS for sc in SCORINGS]
             counts = ", ".join(f"{k} {ks.count(k)}" for k in ("better", "worse", "unresolved") if ks.count(k))
             L.append(f"| {NAMES[x]} − {NAMES[y]} | {g} | {counts} (of {len(ks)}) | {'yes' if set(ks) == {'better'} else 'no'} |")
-    L += ["", "Kill criterion (per class): R-tok − R-map `unresolved` or `worse` on every fold. Per seed, the §5 outcome row reads from these labels."]
+    L += ["", "## Kill criterion per seed (S0: R-tok − R-map `unresolved` or `worse` on every fold of a class)", "", "| seed | class | R-tok − R-map labels | kill criterion |", "|---|---|---|---|"]
+    for s in seeds:
+        for g in CLASSES:
+            ks = [kind(outcome(reps[s][f]["scorings"]["S0"]["paired"][f"rtok - rmap / {g}"]["ci"])) for f in FOLDS]
+            L.append(f"| {s} | {g} | {', '.join(ks)} | {'FIRED: R-tok does not beat the occupancy-map head' if 'better' not in ks else 'passed'} |")
     return L
 
 
