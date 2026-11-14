@@ -85,3 +85,12 @@ The tokens for the scored rows are exported by `bev/grt_tokens_rows.py` with `IQ
 - Forwarding the full traces instead would cost about 3.0 GPU-h, from the v5 ledger (about 900 s per condition over the 4 traces), and 4 times the disk. The rows-only forward is cheaper.
 - Inline heads, which keep no tokens, would save the 119 GiB but not GPU time, and they would leave nothing to reuse (for example, for a v5 token fusion column).
 - The R-tok ledger line is at 6.72 GPU-h after the smoke. Its current stop is 8, so the job needs that stop raised, to about 10.5.
+
+## 8. Run (11/15)
+
+Po-Lin: "同意，开跑" (via main, 11/15): about 2.5 GPU-h, the weather tag stops at 3.5 GPU-h, the R-tok line's stop raised from 8 to 10.5; GPUs 0 and 1 (both A6000, one GPU type); tokens under `cache/grt_tokens/occ2d_small/`.
+- Code: `detect/rtok_weather.py`, `scripts/run_rtok_weather.sh` (lanes `rtokw_g0`, `rtokw_g1`; logs `logs/det_v1/rtok_weather_g{0,1}.log`), scoring on server5 CPUs (logs `logs/det_v1/rtok_weather_score_s5_{a,b,c}.log`). Nothing in §2–§4 changed.
+- GPU: 2.85 GPU-h on the weather tag (12 conditions; tokens 37–555 s and inference 294–429 s per condition, slower as this machine's load rose to about 67; includes the 59 s smoke and a 73 s first attempt that failed on the known occ2d jaxtyping bug before any token was written). The R-tok line is at 9.54 GPU-h. Disk: 119 GiB of tokens (`cache/grt_tokens/occ2d_small/v5`), 1.1 GiB of detections and reports.
+- Input check: for every condition and trace, sigmoid(W·token + b) is within 1.07 of 255 levels of the stored v5 map on the 5 checked rows (refused at 3); the v5 maps' timestamps equal the clean radar rows; every token folder carries the v5 stamp.
+- Consistency check of the scorer: the prior, which does not depend on the radar, gives exactly the clean report's AP and CI under S0–S3 on rain_s1 fifth seed 0.
+- Results: `docs/rtok-weather-results.md` and `docs/experiments.md` (11/15).
