@@ -4,7 +4,7 @@
 # (never preempts another job; no OpenPCDet op here, so any GPU). Resumable: a head with a selection.json is not retrained.
 # RTOK_GPUS (comma list, default all) limits the GPUs it may take, so every head of a seed trains on one GPU type (rule 15).
 # Each GPU step is booked on the R-tok ledger line (results/det_v1/rtok/ledger.tsv, wall time x 1 GPU, failed steps included);
-# a step does not start if the booked total plus RTOK_MARGIN_H passes RTOK_STOP_H (Po-Lin 11/14: seed 1 approved, stop at 8 GPU-h).
+# a step does not start if the booked total plus RTOK_MARGIN_H passes RTOK_STOP_H (scripts/lib/rtok_ledger.sh).
 #   tmux new -d -s rtok_s0 "bash scripts/run_rtok.sh 0 >> data_s4/logs/det_v1/rtok_s0.log 2>&1"
 #   tmux new -d -s rtok_s1 "RTOK_GPUS=1 bash scripts/run_rtok.sh 1 >> data_s4/logs/det_v1/rtok_s1.log 2>&1"
 set -euo pipefail
@@ -16,30 +16,10 @@ PY=$CAPSTONE_ROOT/envs/grt/bin/python
 say() { echo "===== $(date '+%m-%d %H:%M') $*"; }
 FREEZE=$IQ1M_DATA/labels/det_gt/det-gt-v1-dev/MANIFEST.json
 while [ ! -f "$FREEZE" ]; do say "waiting for the det-gt-v1-dev freeze"; sleep "${RTOK_POLL_S:-600}"; done
-LEDGER=$IQ1M_DATA/results/det_v1/rtok/ledger.tsv
-booked_h() { if [ -f "$LEDGER" ]; then awk -F'\t' '{s += $4} END {printf "%.2f", s / 3600}' "$LEDGER"; else echo 0; fi; }
-check_budget() {  # stop before a step that could carry the line past the stop; soft: the margin must exceed the longest step (R-map ~0.65 h)
-    local h; h=$(booked_h)
-    if awk -v h="$h" -v m="${RTOK_MARGIN_H:-0.7}" -v s="${RTOK_STOP_H:-8}" 'BEGIN {exit !(h + m > s)}'; then
-        say "STOP: R-tok ledger $h GPU-h + margin ${RTOK_MARGIN_H:-0.7} passes the stop ${RTOK_STOP_H:-8} GPU-h"; exit 1
-    fi
-}
-book() {  # <stage> <seconds>
-    mkdir -p "$(dirname "$LEDGER")"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "s$SEED" "$1" "$2" "$(hostname)" >> "$LEDGER"
-    say "GPU_SECONDS $1 $2 (R-tok ledger $(booked_h) GPU-h)"
-}
-gpu_step() {  # <stage> <command...>: run, book its wall time whether it passed or failed, keep its exit status
-    local stage=$1 t=$(date +%s) rc=0; shift
-    "$@" || rc=$?
-    book "$stage" $(( $(date +%s) - t ))
-    return $rc
-}
+LEDGER_TAG=s$SEED
+source "$(dirname "${BASH_SOURCE[0]}")/lib/rtok_ledger.sh"
 RTOK_GPUS=${RTOK_GPUS:-}; RTOK_GPUS=${RTOK_GPUS// /}
-if [ -n "$RTOK_GPUS" ]; then  # every listed GPU must exist, or pick_free would wait forever
-    present=$(nvidia-smi --query-gpu=index --format=csv,noheader | cut -d, -f1)
-    for g in ${RTOK_GPUS//,/ }; do grep -qx "$g" <<<"$present" || { say "RTOK_GPUS names GPU $g, which is not present" >&2; exit 1; }; done
-fi
+[ -z "$RTOK_GPUS" ] || check_gpus_present "$RTOK_GPUS"
 pick_free() {  # an idle GPU among RTOK_GPUS: under 500 MB used and under 5 % busy
     local g=
     while [ -z "$g" ]; do
