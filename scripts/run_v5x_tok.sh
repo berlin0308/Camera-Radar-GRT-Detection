@@ -9,8 +9,9 @@
 #   forward <gpu>  val then test detections (sbev.forward_v5x)
 #   score          CPU, nice 19, 8 threads: scripts/v5x_tok_contrast.py -> $V5_ROOT/v5x/results/
 #   all <gpu>      check, train, forward, score
-# GPU stages refuse GPU 3 (C+R-CFAR s0 and the queued C+R-GRT s1), any GPU outside V5X_GPUS (default 2 for training and forwards; 0 1 2 for tokens), a GPU
-# with another compute process or utilization >= 20 % in 3 samples, and, for training and forwards, anything but a Blackwell (compute 12.0; rule 15).
+# GPU stages refuse any GPU outside V5X_GPUS (default 2 for training and forwards, 0 1 2 for tokens; GPU 3 only when the caller adds it, after C+R-CFAR s0
+# has finished: main 2026-11-15), a GPU with another compute process or utilization >= 20 % in 3 samples, and, for training and forwards, anything but a
+# Blackwell (compute 12.0; rule 15).
 #   L=$IQ1M_DATA/scoreboard_v5/v5x/logs; tmux new -d -s v5x_tok "bash scripts/run_v5x_tok.sh all 2 >> $L/v5x_tok.log 2>&1"
 set -euo pipefail
 
@@ -34,7 +35,6 @@ main() {
     if [ "$rc" != 0 ]; then say "FAILED ($rc): $name"; return "$rc"; fi
   }
   allowed() {  # <gpu> <allow-list>
-    if [ "$1" = 3 ]; then echo "GPU 3 is not used by v5x (C+R-CFAR s0, then C+R-GRT s1)" >&2; exit 1; fi
     case " $2 " in *" $1 "*) ;; *) echo "GPU $1 is not in the allow-list ($2)" >&2; exit 1 ;; esac
   }
   blackwell() {
