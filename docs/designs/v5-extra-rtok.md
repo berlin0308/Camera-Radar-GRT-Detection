@@ -1,0 +1,113 @@
+# v5 extra 1: C+R-tok, a fusion column on GRT's decoder tokens (pre-registration, 2026-11-15)
+
+Status: **pre-registered before any C+R-tok weight or score exists.**
+- Exploratory and descriptive: a v5 addendum with no bar and no outcome word. Protocol v5's claims D1 to D3, its columns, constants and `configs/v5_detection.yaml` (sha256 `ceca7e99…`) are unchanged, and C+R-tok enters none of them.
+- Asked by Po-Lin ("我覺得值得試 幫我新增v5 extra 第一個就測這個", via main). Budget 15 GPU-h, hard stop 20, on ledger line `v5x` ("同意 15 GPU-h", via main, 2026-11-15).
+- Code: `sbev/model_v5x.py`, `sbev/data_v5x.py`, `sbev/train_v5x.py`, `sbev/forward_v5x.py`, `scripts/run_v5x_tok.sh`, `scripts/v5x_tok_contrast.py`; tests in `tests/test_v5x_tok.py`.
+- Final folds (`bike/edgewood.*`, `outdoor/shadyside.west`) are never opened: their token folders exist, and every read goes through `refuse_final`.
+
+## 1. Question
+
+Does the fusion network gain when its radar branch reads GRT's occ2d decoder tokens instead of GRT's 1-channel probability map?
+- **Why ask.** The radar-only R-tok head beat R-map on VRU near by about 2.7× on fifth: 0.564 against 0.206 (PR #55, `docs/designs/r-tok.md`). Every v5 fusion column sees only the map.
+- **Main's interim raw AP** (fifth, seed 0; `v5_interim_raw_ap_fifth_s0.md`):
+  - On clean VRU near, C+R-GRT has 0.854, below C+R-CFAR-1's 0.878.
+  - On the vehicle class, every fusion column is at or below C whenever the radar is weather-degraded.
+
+**This is not a test of the occupancy output's null space.** That was R-tok's question, controlled by R-logits. C+R-tok's adapter is a learned linear map, so it can represent the map input too. Its trainable radar parameters (about 0.5 M) are more than C+R-GRT's (none before `bev_compressor`).
+
+## 2. The column
+
+C+R-tok is identical to C+R-GRT in every respect (`sbev/model_v5.py`, `sbev/train_v5.py`) except the radar input and its adapter.
+- **Same frame.** It reads the same frame as C+R-GRT: the decoder tokens of the radar row that C+R-GRT's map comes from. Token row r = row r of `radar_bev/clean/<trace>/prob.npy`.
+- **Token input.** fp16 tokens [1024, 512] are read for that frame: 64 azimuth × 16 range patches, token index `a * 16 + r` (`docs/designs/r-tok.md` section 3).
+
+### Adapter (`TokToCart`, outside `model.net`)
+1. **Normalisation.** LayerNorm over the 512 dimensions of each token, with affine terms.
+   - R-tok's first layer is a 1 × 1 conv followed by a batch norm.
+   - Here the normalisation comes first and is per token, because the fusion micro-batch is 8 and train and eval must behave alike.
+   - R-tok's two position channels are dropped: the polar-to-Cartesian warp in step 3 places each patch.
+2. **Linear read-out.** A 1 × 1 conv, 512 → 16 × 4 × 16 = 1,024 channels, then R-tok's depth-to-space (`detect.rtok.depth_to_space`) to a polar map [16, 256, 256].
+   - That map has 256 azimuth columns (native × 4 pooled) and 256 native range bins.
+   - It is GRT's own read-out (a linear map from each token to its 16 × 16 cells) with 16 features per cell instead of one logit, at R-tok's 4 × 16 sub-patch layout.
+   - Default PyTorch init.
+3. **Warp.** Bilinear from polar to the Cartesian grid, the same warp as C+R-GRT's `RadarToCart` (`align_corners=True`, zero outside), at the 256-column azimuth spacing.
+4. **Entry into Segnet.** The 16 channels enter through Segnet's own metaradar path (`use_metaradar=True`, 16 channels, height bin `META_Y = 4`), the path C+R-CFAR uses with 4 of its 16 channels filled.
+   - So `bev_compressor` has C+R-CFAR's shape, and it is re-initialised as in every v5 radar column.
+   - C+R-GRT's non-meta path cannot take features: it sums the radar over height and clamps it to [0, 1].
+5. **Absent radar.** `keep_rad = 0` (the radar-absent row) zeroes the adapter output, the same rule as every v5 radar column.
+
+### Everything else is C+R-GRT's
+- The released camera-only init (`sbev/released_init_v5.py`; the adapter is new and default-initialised).
+- The 3-channel segmentation, centre and offset heads, and the loss and its log-variances (`sbev/loss_v5.py`).
+- The VoxelNeXt targets.
+- The recipe: 25,000 steps, micro-batch 8 × accumulation 5, AdamW 5e-4, OneCycle, clip 5, bf16 autocast, clean frames only (R0), uniform draws and flips from the seed, no speed-up.
+- `sbev/train_v5x.py` runs `sbev/train_v5.main` itself, with the column, the model and the dataset swapped in. The recipe is therefore the same code, not a copy.
+- Run directory: `$V5_ROOT/v5x/runs/cr_tok_fifth_s0`.
+
+## 3. Inputs (no new extraction for training)
+
+| Rows | Token source |
+|---|---|
+| fifth fusion training, 43,680 clean frames | 37,413 rows from the T2 cache `grt_tokens/occ2d_small/scale/clean/<trace>/{tokens,rows}.npy` (31 GRT training traces), 6,267 from the full clean caches of `shadyside.central` and `ptbreeze.*` |
+| fifth validation, 1,113 frames | full clean caches |
+| test, clean, night S1–S4, the 16 `_rc` rows, camera-absent | `grt_tokens/occ2d_small/clean/outdoor/fifth` (radar is clean on these rows) |
+| test, rain, snow, mud S1–S4 | `grt_tokens/occ2d_small/v5/<cond>/outdoor/fifth`, from eng-det-protocol's R-tok weather run under `configs/degradation_v5.yaml` (reused, stamped `v5_degradation.json`) |
+| test, smoke S1–S4 | **new:** `grt_tokens/occ2d_small/v5x/smoke_s<k>/outdoor/fifth`, `bev/grt_tokens_rows.py` under `configs/degradation_v5.yaml` on the 2,725 test label rows (about 5 GPU-min) |
+
+**Why smoke is extracted.** Smoke radar is not clean. Its path attenuation (5 to 90 dB/km) changes the stored GRT map: on fifth row 1000, smoke S4 differs from clean by up to 204 of 255 levels, and the radar-only heads move on smoke rows. Smoke's terms are the same in v4 and v5, so its v5 maps are links to v4's.
+
+**Checks before training and before the forward (`check_tokens`).**
+- **Same frame.** For every trace, one row of each source: `sigmoid(Wt + b)` with GRT's frozen unpatch, rearranged to the 1,024 × 256 grid, must match the stored probability map of that variant to within 3 of 255 levels. This proves the token is the same frame (and the same degradation) as C+R-GRT's map.
+- **Rows exist.** Every training, validation and test row exists in its source.
+- **Weather stamp.** The weather and smoke folders carry the sha256 of `configs/degradation_v5.yaml`.
+
+## 4. Runs, rows and the report
+
+- **Folds and seeds.** Fold fifth, seed 0 only.
+- **GPU.** Training on GPU 2 (Blackwell, the GPU type of every v5 fusion column), refused below 0.55 steps/s after 200 steps. GPU 3 is never used.
+- **Forwards.** Detections only (no occupancy logits; no Chamfer is reported) on the fold's 2,725 test label rows, under the same 39 row names as every v5 radar column, plus `val_clean` (the labelled validation rows, for the NMS radius).
+  - Rows: clean; night S1–S4; the 16 `_rc` rows; rain, snow, smoke and mud S1–S4; camera-absent and radar-absent.
+  - Output files: `det/cr_tok/<row>/<trace>/det.npz`.
+- **Scoring.** `scripts/v5x_tok_contrast.py` uses `eval/v5_score.py`'s `Fold`: det-v1 matching, NMS radius per column on its validation rows, paired 10 s block bootstrap (2,000 resamples), scorings S0 to S3, labels `det-gt-v1-dev`.
+  - The table has the same layout as the interim table (`docs/results/v5-interim-fifth-s0.md`), for VRU near and for vehicle near.
+  - Per row it gives AP of C, C+R-GRT, C+R-tok, C+R-CFAR-1 and C+R-CFAR, then the paired differences with S0 95 % CI and the range of the S0 to S3 points:
+    - C+R-tok − C+R-GRT (the comparison this addendum is for);
+    - C+R-tok − C+R-CFAR and C+R-tok − C+R-CFAR-1;
+    - C+R-tok − C.
+  - C+R-CFAR enters only if its fifth seed 0 detections exist when the score runs; otherwise the report says so.
+- **Words.** No PASS, KILL, "GRT needed" or "good enough". The report states each difference with its CI, labels it "interim: one fold, one seed, descriptive", and states the skill floor (prior + 0.05).
+
+## 5. Cost (ESTIMATE until measured)
+
+| Step | GPU-h |
+|---|---|
+| Smoke-row tokens (4 × 2,725 frames at about 37 frames/s) | 0.1 |
+| Smoke run of the trainer and the forward (crash test and speed) | ≤ 0.2 |
+| Training, 25,000 steps at 0.55 to 0.6 steps/s (C+R-GRT measured 0.58 on a Blackwell) | 11.6 to 12.6 |
+| Forwards: 39 shards × 2,725 frames plus validation (C+R-CFAR-1 took 0.57 h for 106,353 frames) | 0.6 |
+| **Total** | **about 12.5 to 13.5** (budget 15, stop 20) |
+
+Every GPU step is booked on `v5x`, which is a separate ledger line (`sbev/budget.py` `OWN_LINES`). The driver checks the line against the stop of 20 before each GPU step and stops if the measured rate projects past 20.
+
+## 5a. Measured before training (2026-11-15, recorded before any C+R-tok score)
+
+- **Token check (`bash scripts/run_v5x_tok.sh check`).** 91,118 token reads over 17 radar variants were checked.
+  - Every row exists.
+  - `sigmoid(Wt + b)` matches the stored GRT map to within 1.02 of 255 levels on 2 rows of every (variant, trace): 38 clean traces, and fifth's rain, snow, mud and smoke S1–S4.
+  - The smoke tokens therefore carry the same degradation as the stored smoke maps.
+- **Smoke tokens.** 4 × 2,725 rows in 60 to 84 s each on GPU 1.
+- **Smoke run (GPU 2).** 3 training steps, then the val (2 × 8 frames) and test (39 shards × 8 frames) forwards. Everything ran.
+  - 42.7 M parameters; 6 tensors re-initialised (the three log-variances, `bev_compressor.0.weight`, and the last segmentation conv's weight and bias). These are C+R-CFAR's, with the adapter outside `net`.
+  - 99.97 % of the training frames carry VoxelNeXt targets.
+  - The run records `nc_derived: true`, plus the v5 weight hashes and the four v5x files.
+- **Loader.** 36.5 frames/s with 10 workers on a cold cache (C+R-GRT's map loader: 87.8). The recipe needs about 23 frames/s at 0.58 steps/s.
+- **Ledger.** `v5x` at 0.16 GPU-h after the tokens and the smoke run.
+
+## 6. Not decided here
+
+- Other folds and seed 1.
+- R-tok-style radar-only heads on fusion rows.
+- Unfreezing GRT.
+- Token-level weather augmentation.
+- Any use of C+R-tok in Table 5 or in the paper's claims.

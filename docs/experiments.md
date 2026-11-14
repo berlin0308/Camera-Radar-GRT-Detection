@@ -1546,3 +1546,18 @@ The first table above, extended to C+R-CFAR and C+R-CFAR-1 (radar-only heads R-C
   - Power, with fifth as the variance proxy: 95 % half-width of the paired C+R − C difference on near VRU, overall 0.037 (count-matched, optimistic) to 0.087 (block-matched, conservative); night 0.067 to 0.15; dusk 0.12 (count-matched only).
   - Batch B targets per condition: about 400 near VRU, at least 2 sessions; vehicles from outside the 15:49 lot and at dusk.
 - **Batch B curated (11/17, main; curation only, nothing labelled or scored).** 18 night clips of 11/15 (18:57–19:29), `docs/results/batch-B-curation.md`. 52 windows (7.42 min) → kept 12 (1.95 min), 9 not static (1.43 min, 10 blocks). Drops: tilted 36, short 3, empty 1. The rig was pitched down (median −5.8°, outside v4's [−5°, +8°]); a −10° envelope would keep 29 blocks (not applied, Po-Lin's call). Against the night targets: about 38 more minutes are needed. Batch B adds a second night session and a new route; no rain is visible. Faults (`realworld/sensor_faults.py`): radar zero fill 33 / 8,906 frames, none flagged by `radar/valid`; LiDAR missing 1.3 % (worst 19:10 at 7.9 %). Batch A's files and index rows are unchanged.
+### v5 extra 1: C+R-tok pre-registration (2026-11-15, Eng, branch `eng/v5x-crtok`; Po-Lin "我覺得值得試 幫我新增v5 extra 第一個就測這個" and "同意 15 GPU-h", via main). Written before any C+R-tok weight or score
+Design: `docs/designs/v5-extra-rtok.md`. It is exploratory and descriptive: no bar and no outcome word. D1 to D3, the v5 columns and `configs/v5_detection.yaml` (sha256 `ceca7e99…`) are unchanged. No registered v5 file is edited, so the running v5 columns' weight hashes do not move.
+- **The column.** C+R-tok is C+R-GRT with GRT's occ2d decoder tokens (same frame) in place of the probability map.
+  - Adapter: LayerNorm(512), then a 1 × 1 conv 512 → 16 × 4 × 16, then R-tok's depth-to-space to a 256 × 256 polar map, then C+R-GRT's bilinear warp to the Cartesian grid.
+  - Entry: Segnet's metaradar path (16 channels; C+R-CFAR's `bev_compressor` shape).
+  - Recipe: identical to C+R-GRT, because `sbev/train_v5x.py` runs `sbev/train_v5.main` itself.
+  - Scope: fold fifth, seed 0, trained on GPU 2.
+- **Inputs.**
+  - Training and validation: all 44,793 frames already had clean tokens (T2 `scale/clean` plus the dev traces' full caches), so no extraction.
+  - Rain, snow and mud test rows reuse eng-det-protocol's v5 weather tokens.
+  - Smoke radar is not clean (path attenuation; up to 204 of 255 levels on a smoke S4 map), so smoke S1–S4 tokens of the 2,725 test rows were extracted (`occ2d_small/v5x`).
+  - The token check passes on every source (≤ 1.02 of 255 levels).
+- **Report.** The interim table's 39 rows, VRU and vehicle near. Per row: C+R-tok − C+R-GRT, − C+R-CFAR, − C+R-CFAR-1 and − C, paired block bootstrap, S0 to S3.
+- **Budget.** Ledger line `v5x` (new in `sbev/budget.py` `OWN_LINES`): 15 GPU-h, stop 20, ESTIMATE about 12.5 to 13.5. 0.16 used by the tokens and the smoke run.
+
