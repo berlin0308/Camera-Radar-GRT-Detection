@@ -401,7 +401,31 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
   2. **Parked cars with no candidate: the other 5 misses.** All are in the 10/29 15:49 parking lot (batch A's only day vehicle scene): cars in a parked row, partly hidden by neighbours, which neither OpenBox nor VoxelNeXt boxed.
 - **Not frozen.** Main's instruction for this step: if the misses show something systematic, do not freeze; Po-Lin decides. Kind 1 is a rule of the frozen det-v1 pipeline (det-gt-v1-dev uses the same dedup), so changing it is his call. Kind 2 is a recall limit of the sources (det-v1 §3.5).
 
+**Frozen: `det-gt-rw-A-v1` (11/16; Po-Lin: "Freeze and disclose", answering how batch A should handle the dedup misses).** det-v1's dedup is unchanged.
+- Path: `data_s4/realworld_v4/labels/det_gt/det-gt-rw-A-v1/`, frozen from master `5cf35f82`. Output hashes in the manifest verify.
+  - `boxes.json`: sha256 `4341b77bb377aa2b4c344c2e823812fd8085b76431cfceb31a2df4ab9745fb1d`
+  - `MANIFEST.json`: sha256 `f48c228b42a6137abf30bbff55affe010078e95dc216bdf6e36673728a422481`
+  - `rows.json`: sha256 `233260ebd0463f7d2b94f883db0e7c98cd50089a6c431caed33604afd708faa7`
+- Records: 2,683 (routing: owner 1,889, accepted 774, geometry 19, unresolved 1, a pilot skip). 229 items in the dropped sculpture windows are left out.
+- Label rows: 1,219 (the 1,281 drawn minus the 62 in dropped windows); day/dusk 687, night 532. 328 rows have no box (labelled empty).
+- Truth under S0, after §2.3, dedup and Amendment 5 (49 long boxes: 21 refit, 28 ignore):
+  - counted pedestrian 1,010 (day/dusk 723, night 287);
+  - counted vehicle 878 (day/dusk 688, night 190);
+  - VRU ignore regions 345 (occluded 259, long box 44, unclear 23, in vehicle 19); vehicle ignore regions 8 (unclear).
+- The manifest records the pilot result, the box audit (`high_vru_day_dusk` failed, 2 errors in 30, so its items went to Po-Lin on page 7), the frame audit, the dropped items, the curate config hash and the hash of every exported row.
+
 ## 10. Not verified, and risks
+
+- **Dedup removes real neighbours (disclosed at the freeze, Po-Lin "Freeze and disclose").**
+  - The rule: det-v1's dedup (`detect/gt_build.dedup`, §3.1) drops a counted box whose centre lies within the match radius (1.0 m VRU, 2.5 m vehicle) of a kept box of the same class. It is the same rule as in `det-gt-v1-dev`.
+  - In the frame audit it caused 5 of the 10 misses: a second person beside another, or a second parked car behind another.
+  - Over the label set it removes 135 of 1,145 counted VRU boxes and 118 of 996 counted vehicle boxes in the region. Some are true duplicates; the audit cannot say how many are distinct objects.
+  - Consequence: a correct detection of a removed neighbour has no GT box. It scores as a false positive, unless an ignore region happens to cover it. This hurts methods that separate close objects.
+- **Source recall for parked cars in a row.** The other 5 frame-audit misses are parked cars in a row in the 10/29 15:49 lot, batch A's only day vehicle scene. Neither OpenBox nor VoxelNeXt boxed them, so they are missing from the GT, and a detection of one scores as a false positive.
+- **Frame-audit GT recall** (report-only, no bar; 30 frames; boxed / (boxed + missed), Wilson 95 %):
+  - pedestrian 0.90 [0.77, 0.96] (day/dusk 0.88 [0.70, 0.96], night 0.94 [0.72, 0.99]);
+  - vehicle 0.74 [0.54, 0.87] (day/dusk 0.72 [0.49, 0.88], night 0.80 [0.38, 0.96]).
+  - With 15 frames per condition the intervals are wide. The night vehicle number rests on 5 objects.
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
   - Why it matters: a person the camera cannot see but radar does then counts as a radar false positive. That biases a night comparison against radar.
