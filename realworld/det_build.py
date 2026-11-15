@@ -1,0 +1,330 @@
+"""Real capture batch A with one human rater, Po-Lin (docs/designs/realworld-det-labels.md, Amendment 2026-11-15: "Only unsure + audit").
+Constants: configs/det_protocol_rw.yaml `owner_review`, `audit`, `pilot`. CPU only. Run with IQ1M_DATA = the batch's data root.
+
+Routing of an item (`route`, pure):
+  geometry   an OpenBox VRU box inside an OpenBox vehicle: in_vehicle, never labelled (det-v1 §2.3)
+  owner      Po-Lin labelled it (on his owner pages or the pilot page): his label is final, whatever Claude said
+  accepted   Claude answered `high`, and neither the pilot rule (night) nor a failed audit stratum sends it to him
+  pending    everything else: it needs his label. At freeze an item still pending is unresolved (det-v1 §2.3: a teacher box becomes an
+             ignore region, a candidate adds nothing); `freeze` refuses unless --accept-pending, and records the count
+Pilot rule (det-v1 A2): 2 or more errors among Claude's night `high` answers on the pilot -> every night `high` item goes to him.
+Box audit: 3 strata x 30 accepted `high` items, mixed blind into his pages; an error is a change of det-v1 §2.3 state between Claude's
+label and his (detect/gt_audit.state_sig); more than `max_errors` in a stratum -> that stratum's `high` items go to him.
+
+  plan     -> labels/det_gt/work/owner/plan.json: the pilot items are left out (labelled on the pilot page); his items = every non-`high`
+           item + the audit draw; seeded shuffle; round(N / page_size) pages. Also draws the frame audit rows (15 day/dusk, 15 night).
+           Refuses to redraw once made.
+  page     one owner page -> a directory (realworld/det_second_page.html; blind; rows `polin__<id>` in `rw_owner_labels`)
+  status   the labels read back so far -> pilot result, audit result per stratum, items still pending, the extra items a failed
+           check sends to him (written to owner/extra.json for a further page)
+  freeze   -> labels/det_gt/<version>/{boxes.json, MANIFEST.json, prompts}: final labels, Amendment 5's long-box fix, input hashes
+
+Labels are read from ArtifactData exports (`out_dir` reads): one JSON file per document.
+  IQ1M_DATA=$CAPSTONE_ROOT/data_s4/realworld_v4 envs/grt/bin/python realworld/det_build.py plan
+  ... realworld/det_build.py page --page 1 --out <dir>
+  ... realworld/det_build.py status --owner <export dir> --pilot <export dir>
+  ... realworld/det_build.py freeze --version det-gt-rw-A-v1 --owner <dir> --pilot <dir> --long-vru-fix <work/long_vru_fix.json>
+"""
+import argparse
+import base64
+import json
+import math
+import subprocess
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+import numpy as np  # noqa: E402
+import yaml  # noqa: E402
+
+from iq1m_paths import DATA  # noqa: E402
+
+RW = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
+OR, AU = RW["owner_review"], RW["audit"]
+WORK = DATA / "labels/det_gt/work"
+OWN = WORK / "owner"
+BOX_NOTE = {"openbox": "Box height is the visible LiDAR extent, so it can be much shorter than the object.",
+            "voxelnext": "The box is a full-size detector box placed on the ground."}
+
+
+# ----- pure rules (tests/test_realworld_det.py) -----
+
+def is_geometry(b: dict) -> bool:
+    return b["source"] == "openbox" and b["group"] == "vru" and bool(b.get("in_vehicle"))
+
+
+def stratum(b: dict, ans: dict | None, cond: str) -> str | None:
+    """The audit stratum of an item Claude answered `high`, from Claude's label and the capture's condition; None if not audited."""
+    if not ans or ans.get("confidence") != "high" or is_geometry(b):
+        return None
+    if ans["label"] == "pedestrian":
+        return "high_vru_night" if cond == "night" else "high_vru_day_dusk"
+    if ans["label"] == "vehicle":
+        return "high_vehicle"
+    return None
+
+
+def route(b: dict, ans: dict | None, human: dict | None, cond: str, pilot_night_failed: bool, failed_strata: set) -> str:
+    if is_geometry(b):
+        return "geometry"
+    if human and human.get("label"):
+        return "owner"
+    if ans and ans.get("confidence") == "high":
+        if cond == "night" and pilot_night_failed:
+            return "pending"
+        if stratum(b, ans, cond) in failed_strata:
+            return "pending"
+        return "accepted"
+    return "pending"
+
+
+def final_label(b: dict, ans: dict | None, human: dict | None, routing: str) -> str | None:
+    if routing == "geometry":
+        return "in_vehicle"
+    if routing == "owner":
+        return human["label"]
+    if routing == "accepted":
+        return ans["label"]
+    return None                                           # pending at freeze = unresolved
+
+
+def is_error(b: dict, claude_label: str, po_label: str) -> bool:
+    from detect.gt_audit import state_sig
+    return state_sig(b, po_label) != state_sig(b, claude_label)
+
+
+def check(ids: list, key: dict, claude: dict, human: dict, max_errors: int) -> dict:
+    """Errors of Claude's labels against Po-Lin's on the items he labelled -> {n, skipped, errors, pass, items}."""
+    items = []
+    for i in ids:
+        po = (human.get(i) or {}).get("label")
+        items.append({"id": i, "claude": claude[i]["label"], "po_lin": po, "error": None if po is None else is_error(key[i], claude[i]["label"], po)})
+    n = sum(x["error"] is not None for x in items)
+    e = sum(bool(x["error"]) for x in items)
+    return {"n": n, "skipped": len(items) - n, "errors": e, "pass": e <= max_errors, "items": items}
+
+
+def split_pages(ids: list, page_size: int) -> list:
+    """Pure: ids in their (already shuffled) order -> round(N / page_size) pages (at least one) of near-equal size, i.e. pages of
+    about page_size."""
+    n = max(1, round(len(ids) / page_size))
+    bounds = [round(k * len(ids) / n) for k in range(n + 1)]
+    return [ids[bounds[k]:bounds[k + 1]] for k in range(n)]
+
+
+# ----- data -----
+
+def condition_of() -> dict:
+    """trace -> day_dusk | night (the curated set's window conditions of the kept windows)."""
+    from realworld.curate import load
+    rj = json.load(open(WORK / "rows.json"))
+    out = {}
+    for t in rj["traces"]:
+        conds = {w["condition"] for w in load(t.split("/")[1])["windows"] if w["keep"]}
+        out[t] = "night" if conds == {"night"} else "day_dusk"
+    return out
+
+
+def load() -> tuple:
+    key = json.load(open(WORK / "key.json"))["items"]
+    claude = json.load(open(WORK / "claude/claude.json"))
+    pilot = json.load(open(WORK / "second/pilot.json"))["ids"]
+    return key, claude, pilot, condition_of()
+
+
+def labels_from_dir(d: str | None, prefix: str = "") -> dict:
+    """An ArtifactData out_dir export (one <doc_id>.json per document, possibly under a collection folder) -> {item id: document}.
+    prefix: the rater part of owner doc ids (`polin__`); other raters' rows are ignored."""
+    if not d:
+        return {}
+    out = {}
+    for f in sorted(Path(d).rglob("*.json")):
+        doc = json.load(open(f))
+        doc = doc.get("data", doc)
+        stem = f.stem
+        if prefix:
+            if not stem.startswith(prefix):
+                continue
+            stem = stem[len(prefix):]
+        if doc.get("label"):
+            out[stem] = doc
+    return out
+
+
+def one_per_block(items: list, n: int, seed: int) -> list:
+    """Seeded order; at most one item per (trace, 10 s block) until n, then fill from the rest (a small pool)."""
+    from detect.gt_audit import blocks_for
+    block = blocks_for([(t, r) for _, t, r in items])
+    rng = np.random.default_rng(seed)
+    items = sorted(items)
+    order = [items[j] for j in rng.permutation(len(items))]
+    seen, out = set(), []
+    for i, t, r in order:
+        if block[(t, r)] not in seen:
+            seen.add(block[(t, r)])
+            out.append(i)
+        if len(out) == n:
+            return out
+    return out + [i for i, _, _ in order if i not in out][:n - len(out)]
+
+
+def cmd_plan(a) -> None:
+    if (OWN / "plan.json").exists() and not a.force:
+        sys.exit(f"{OWN / 'plan.json'} exists: the pages and the audit draw are fixed once made")
+    key, claude, pilot, cond = load()
+    pset = set(pilot)
+    missing = set(json.load(open(WORK / "render_missing.json")))
+    pool = {s: [] for s in AU["strata"]}
+    nonhigh = []
+    for i, b in key.items():
+        if i in pset or i in missing or is_geometry(b):
+            continue
+        ans = claude[i]
+        if ans["confidence"] != "high":
+            nonhigh.append(i)
+        else:
+            s = stratum(b, ans, cond[b["trace"]])
+            if s:
+                pool[s].append((i, b["trace"], b["row"]))
+    audit = {s: one_per_block(pool[s], AU["per_stratum"], AU["seed"] + k) for k, s in enumerate(AU["strata"])}
+    ids = sorted(nonhigh) + sorted(i for v in audit.values() for i in v)
+    rng = np.random.default_rng(OR["seed"])
+    ids = [ids[j] for j in rng.permutation(len(ids))]
+    pages = [{"page": k + 1, "ids": p} for k, p in enumerate(split_pages(ids, OR["page_size"]))]
+    frames = {}
+    rj = json.load(open(WORK / "rows.json"))
+    for k, (c, n) in enumerate(AU["frames"].items()):
+        rows = [(f"{t}:{r}", t, r) for t, rs in rj["traces"].items() if cond[t] == c for r in rs]
+        frames[c] = sorted(one_per_block(rows, n, AU["seed"] + 100 + k))
+    plan = {"version": RW["version"], "scope": OR["scope"], "seed": OR["seed"], "pilot_excluded": len(pset), "n_nonhigh": len(nonhigh),
+            "audit": audit, "audit_pool": {s: len(v) for s, v in pool.items()}, "pages": pages, "frames": frames}
+    OWN.mkdir(parents=True, exist_ok=True)
+    json.dump(plan, open(OWN / "plan.json", "w"), indent=0)
+    print(json.dumps({"non_high": len(nonhigh), "audit": {s: f"{len(v)} of {len(pool[s])}" for s, v in audit.items()},
+                      "pages": [len(p["ids"]) for p in pages], "frames": {c: len(v) for c, v in frames.items()}}))
+
+
+def cmd_page(a) -> None:
+    plan = json.load(open(OWN / "plan.json"))
+    key = json.load(open(WORK / "key.json"))["items"]
+    p = next(x for x in plan["pages"] if x["page"] == a.page)
+    out = Path(a.out)
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    items, shard, k = [], {}, 0
+    for i in p["ids"]:
+        imgs = {v: "data:image/jpeg;base64," + base64.b64encode((WORK / "images" / f"{i}_{v}.jpg").read_bytes()).decode() for v in ("close", "wide", "bev")}
+        if len(shard) == 4:
+            (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps(shard))
+            shard, k = {}, k + 1
+        shard[i] = imgs
+        items.append({"id": i, "shard": f"{k:03d}", "boxNote": BOX_NOTE[key[i]["source"]]})
+    if shard:
+        (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps(shard))
+    n_pages = len(plan["pages"])
+    cfg = {"title": f"Batch A Box Labels, Page {a.page} of {n_pages}", "batch": a.page, "label_set_batch": RW["batch"], "version": "rw-owner-v1",
+           "rater": OR["rater"], "autoRater": OR["rater"], "collection": OR["collection"], "shardPath": "data/shard_{k}.json",
+           "sub": f"{len(items)} boxes from your batch A captures, day and night (night images brightened). Blind: Claude's answer is not shown. "
+                  "Each answer saves to this page as you go."}
+    page = (REPO / "realworld/det_second_page.html").read_text()
+    for t in ("/*__TITLE__*/", "/*__CONFIG__*/{}", "/*__DATA__*/[]"):
+        assert page.count(t) == 1, t
+    page = page.replace("/*__TITLE__*/", cfg["title"]).replace("/*__CONFIG__*/{}", json.dumps(cfg)).replace("/*__DATA__*/[]", json.dumps(items, separators=(",", ":")))
+    (out / "index.html").write_text(page)
+    print(out / "index.html", len(items), "items,", k + 1, "shards,", f"{sum(f.stat().st_size for f in (out / 'data').glob('*.json')) / 2 ** 20:.1f} MB")
+
+
+def evaluate(a) -> dict:
+    key, claude, pilot, cond = load()
+    plan = json.load(open(OWN / "plan.json"))
+    owner = labels_from_dir(a.owner, OR["rater"] + "__")
+    pil = labels_from_dir(a.pilot)
+    human = {**owner, **{i: v for i, v in pil.items() if i in set(pilot)}}
+    night_high = [i for i in pilot if cond[key[i]["trace"]] == "night" and claude[i]["confidence"] == "high" and not is_geometry(key[i])]
+    pc = check(night_high, key, claude, human, RW["pilot"]["max_high_errors_night"])
+    pilot_done = sum(i in pil for i in pilot)
+    pilot_failed = pilot_done == len(pilot) and not pc["pass"]
+    audits = {s: check(v, key, claude, human, AU["max_errors"]) for s, v in plan["audit"].items()}
+    failed = {s for s, r in audits.items() if r["skipped"] == 0 and not r["pass"]}
+    routes = {i: route(b, claude.get(i), human.get(i), cond[b["trace"]], pilot_failed, failed) for i, b in key.items()}
+    on_pages = {i for p in plan["pages"] for i in p["ids"]} | set(pilot)
+    extra = sorted(i for i, r in routes.items() if r == "pending" and i not in on_pages)
+    return {"key": key, "claude": claude, "human": human, "routes": routes, "pilot": {"labelled": pilot_done, "of": len(pilot), "night_high": pc,
+            "failed": pilot_failed}, "audit": audits, "failed_strata": sorted(failed), "extra": extra}
+
+
+def cmd_status(a) -> None:
+    r = evaluate(a)
+    c = Counter(r["routes"].values())
+    print(json.dumps({"pilot": {k: v for k, v in r["pilot"].items() if k != "night_high"} | {"night_high_errors": r["pilot"]["night_high"]["errors"]},
+                      "audit": {s: {k: v[k] for k in ("n", "skipped", "errors", "pass")} for s, v in r["audit"].items()},
+                      "routes": dict(c), "extra_items_for_a_new_page": len(r["extra"])}, indent=1))
+    OWN.mkdir(parents=True, exist_ok=True)
+    json.dump({"extra": r["extra"], "failed_strata": r["failed_strata"], "pilot_failed": r["pilot"]["failed"]}, open(OWN / "extra.json", "w"))
+
+
+def sha(p: Path) -> str:
+    import hashlib
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def cmd_freeze(a) -> None:
+    from detect.gt_build import ROOT, load_work
+    from detect.gt_longbox import apply, load_plan
+    out = ROOT / a.version
+    if out.exists():
+        sys.exit(f"{out} exists: versions are never edited (make a new one)")
+    r = evaluate(a)
+    if r["pilot"]["labelled"] < r["pilot"]["of"]:
+        sys.exit(f"pilot not finished ({r['pilot']['labelled']} of {r['pilot']['of']})")
+    if any(v["skipped"] for v in r["audit"].values()):
+        sys.exit("box audit not finished: " + json.dumps({s: v["skipped"] for s, v in r["audit"].items()}))
+    pend = [i for i, x in r["routes"].items() if x == "pending"]
+    if pend and not a.accept_pending:
+        sys.exit(f"{len(pend)} items still need Po-Lin's label ({len(r['extra'])} on no page yet): pass --accept-pending to freeze them as unresolved")
+    recs, _ = load_work()
+    for b in recs:
+        i = b["id"]
+        b["claude"], b["human"], b["routing"] = r["claude"].get(i), r["human"].get(i), ("unresolved" if r["routes"][i] == "pending" else r["routes"][i])
+        b["final"] = final_label(b, b["claude"], b["human"], r["routes"][i])
+    n_fix = apply(recs, load_plan(a.long_vru_fix))
+    out.mkdir(parents=True)
+    (out / "boxes.json").write_text(json.dumps(recs))
+    for f in ("prompt_openbox.txt", "prompt_voxelnext.txt"):
+        (out / f).write_text((WORK / "claude" / f).read_text())
+    inputs = sorted({str(p) for p in WORK.glob("candidates__*.json")} | {str(WORK / f) for f in ("key.json", "claude/claude.json", "rows.json", "owner/plan.json", "second/pilot.json")}
+                    | {str(p) for d in (a.owner, a.pilot) if d for p in Path(d).rglob("*.json")} | {str(Path(a.long_vru_fix))})
+    commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    man = {"version": a.version, "protocol": "det-v1 + docs/designs/realworld-det-labels.md (owner review)", "batch": RW["batch"], "commit": commit,
+           "time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": "claude-opus-5-5 (Message Batches API)", "rater": "owner only (Po-Lin)",
+           "config_sha256": {f: sha(REPO / f) for f in ("configs/det_protocol.yaml", "configs/det_protocol_rw.yaml")},
+           "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
+           "pilot": {k: v for k, v in r["pilot"].items()}, "audit": r["audit"], "failed_strata": r["failed_strata"],
+           "long_vru_fix": {"rule": "det-v1 Amendment 5", "boxes": n_fix, "refit": sum(b.get("long_fix", {}).get("action") == "refit" for b in recs)},
+           "counts": dict(Counter(b["routing"] for b in recs))}
+    (out / "MANIFEST.json").write_text(json.dumps(man, indent=1))
+    print(json.dumps(man["counts"]), "->", out)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("cmd", choices=["plan", "page", "status", "freeze"])
+    p.add_argument("--page", type=int, default=1)
+    p.add_argument("--out")
+    p.add_argument("--owner", help="ArtifactData export of the owner pages' `rw_owner_labels`")
+    p.add_argument("--pilot", help="ArtifactData export of the pilot page's `labels`")
+    p.add_argument("--version", default=RW["version"])
+    p.add_argument("--long-vru-fix")
+    p.add_argument("--accept-pending", action="store_true")
+    p.add_argument("--force", action="store_true")
+    a = p.parse_args()
+    if a.cmd == "freeze" and not a.long_vru_fix:
+        sys.exit("Amendment 5: pass --long-vru-fix (detect/gt_longbox.py plan)")
+    {"plan": cmd_plan, "page": cmd_page, "status": cmd_status, "freeze": cmd_freeze}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

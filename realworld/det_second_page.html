@@ -340,6 +340,6 @@ $("rater").addEventListener("keydown", e => { if (e.key === "Enter") $("start").
   clearTimeout(timer);
   if (!db) notice("Answers can't be saved to this page in this view (open it in claude.ai, signed in). They stay in this browser: download the JSON when you stop.");
   let last = ""; try { last = localStorage.getItem("rw_second_rater") || ""; } catch (e) {}
-  if (last) setRater(last); else whoStatus();
+  if (last) setRater(last); else if (CONFIG.autoRater) setRater(CONFIG.autoRater); else whoStatus();
 })();
 </script>

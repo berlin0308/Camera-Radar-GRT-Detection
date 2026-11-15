@@ -14,7 +14,20 @@ brightness:                        # D4: one gamma per capture, display and Open
   lift_below_luma: 60              # median central-crop grey level of the capture's label rows below this -> lifted
   target_luma: 90
 bev_band_above_ground_m: [0.8, 1.7]  # §5: the label BEV shows this slice above the capture's own ground (I/Q-1M's GT band at 1.09 m)
-second_rater:                      # D1, D2
+owner_review:                      # Amendment 2026-11-15 (Po-Lin: "算了，我直接标好了，不用给yihao", then "Only unsure + audit"); replaces second_rater
+  scope: nonhigh                   # Claude `high` accepted; every other item goes to Po-Lin
+  blind: true                      # his pages never show Claude's answer (the pilot page still reveals it after he saves)
+  rater: polin
+  collection: rw_owner_labels      # page database rows: polin__<item id>
+  page_size: 400                   # about; the items are split into ceil(N / page_size) equal pages
+  seed: 71
+audit:                             # box audit of accepted `high` answers, mixed blind into his pages
+  strata: [high_vru_day_dusk, high_vru_night, high_vehicle]   # by Claude's label (pedestrian / vehicle) and the capture's condition
+  per_stratum: 30                  # one item per 10 s block where the pool allows
+  max_errors: 1                    # more than 1 error in 30 (a change of det-v1 §2.3 state) -> that stratum's high items go to Po-Lin
+  frames: {day_dusk: 15, night: 15}   # frame audit (GT completeness), one label row per 10 s block, drawn now, labelled after the pages
+  seed: 73
+second_rater:                      # SUPERSEDED 2026-11-15 by owner_review (no outside rater; Yihao page 1 stays unshared and idle). D1, D2
   rater: yihao
   scope: all_items                 # every item, not only det-v1's primary bucket
   batch_size: 450                  # items per page, gold included

@@ -1,6 +1,6 @@
 # Real-world 3D detection labels for the red-rover captures (real capture batch A, `det-gt-rw-A-v1`): design
 
-Status: **approved 2026-11-15 (Po-Lin, via main: "approve / 這個叫做real capture batch A好了 / 我今天有錄batch B 傳完再叫你整理 / 現在處理A"); D1–D9 as recommended (§9). Step 1 (this PR) spent nothing; step 2 builds batch A's label set.** Eng lane, branch `eng/realworld-labels`. Asked by Po-Lin: "our real-world captures — how should we organize them? Labels could go to Yihao early." Goal: turn the five captures into a labelled real-world detection test set (VRU and vehicle boxes in det-v1 format), with Yihao's batches ready to send. Counts below come from caches that already exist (`realworld/det_labels_census.py`; outputs `docs/results/realworld-det-labels-census.json` and `docs/results/realworld-det-labels-vxn-recall.json`). Every estimate is marked ESTIMATE or ASSUMED.
+Status: **approved 2026-11-15; amended the same day to one human rater (Po-Lin labels the non-high items plus an audit; §9 amendment). Approved by Po-Lin, via main: "approve / 這個叫做real capture batch A好了 / 我今天有錄batch B 傳完再叫你整理 / 現在處理A"); D1–D9 as recommended (§9). Step 1 (this PR) spent nothing; step 2 builds batch A's label set.** Eng lane, branch `eng/realworld-labels`. Asked by Po-Lin: "our real-world captures — how should we organize them? Labels could go to Yihao early." Goal: turn the five captures into a labelled real-world detection test set (VRU and vehicle boxes in det-v1 format), with Yihao's batches ready to send. Counts below come from caches that already exist (`realworld/det_labels_census.py`; outputs `docs/results/realworld-det-labels-census.json` and `docs/results/realworld-det-labels-vxn-recall.json`). Every estimate is marked ESTIMATE or ASSUMED.
 
 **Update 2026-11-15 (Po-Lin via main):** "但很多沒用吧？因為沒有人或車 你先幫我確認哪些要留？整理在一個要的地方 我之後還有有多的capture". Many windows have no person or vehicle, so §1a adds a keep / drop pass per 10 s window, one curated folder for the kept data (`data/iq1m/realworld_curated/`), and a script, `realworld/curate.py`, that Po-Lin runs on every later capture. Label rows and estimates (§2, §7) are now computed on kept windows only. Census of the kept rows: `docs/results/realworld-det-labels-keep.json`.
 
@@ -269,6 +269,27 @@ Choices made while implementing:
 | D7 | Tilt limits for KEEP: v4's (pitch -5 … 8°, roll -6.9 … 6.8°), or widened by 3° (+54 windows, +9 min, mostly 15-49-40) | **v4's**; the widened windows can be an appended row set later |
 | D8 | Label the 29 kept static windows (+372 rows, about +1,300 items, mostly the same parked cars) | **no**; they stay in the curated set, flagged |
 | D9 | The keep list itself: look at the three contact sheets (§1a) and say which windows to flip | your eyes; a flip goes into `configs/realworld_curate.yaml` as an override with a reason |
+
+### Amendment 2026-11-15: one human rater, "Only unsure + audit" (before any of Po-Lin's labels is read)
+
+Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only unsure + audit". Batch A goes to no outside rater; he labels it himself. This replaces D1 and D2 (§6): there is no second rater and no gold gate, because his labels are the reference, as in det-v1's queue and audits. Yihao page 1 stays unshared and idle. Constants: `configs/det_protocol_rw.yaml` `owner_review: {scope: nonhigh, blind: true}` and `audit`. Code: `realworld/det_build.py`.
+
+- **Routing.**
+  - Claude `high` is accepted.
+  - Every non-high item goes to Po-Lin, and his label is final. A label he gives to any item, `high` ones included, replaces Claude's.
+  - In-vehicle teacher VRU boxes stay geometry (det-v1 §2.3).
+  - An item still without his label at freeze is unresolved (det-v1 §2.3). `freeze` refuses that unless told to accept it, and records the count.
+- **Pilot first** (det-v1 A2 rule, the 40 items of §4.5 on the pilot page, which still reveals Claude's answer after he saves). If Claude's night `high` answers among them hold 2 or more errors, every night `high` item goes to him on an extra page.
+- **Box audit.** 3 strata × 30 accepted `high` items (by Claude's label and the capture's condition), one per 10 s block, mixed blind into his pages:
+  - VRU day/dusk: 30 of 495;
+  - VRU night: 30 of 88;
+  - vehicles: 30 of 704.
+
+  An error is a change of det-v1 §2.3 state between Claude's label and his (as det-v1's A5). If a stratum has more than 1 error in 30, that stratum's `high` items go to him on an extra page. The 76 `high` answers that are neither pedestrian nor vehicle are accepted without an audit stratum: depiction 32, other 22, unclear 22. They become removals or ignore regions, as in det-v1.
+- **Frame audit.** 30 label rows, 15 day/dusk and 15 night, one per 10 s block. Drawn now (`owner/plan.json`) and labelled after his pages, on the final GT. Night GT recall is reported on its own.
+- **His pages.** The 1,490 non-high items (the 25 non-high pilot items excluded) plus the 90 audit items, shuffled together: **4 pages of 395**. Blind: no Claude answer, no source, no audit mark. Rows are `polin__<id>` in `rw_owner_labels`; the rater name is preset.
+- **Freeze** as `det-gt-rw-A-v1`, with det-v1 §2.3 states and the Amendment 5 long-box fix. The manifest records `rater: owner only`, the pilot and audit results, any failed strata, and a hash of every exported row.
+- **His time.** 40 + 1,580 = 1,620 items, about 3.3 h at 7.3 s/item, plus the frame audit (about 15 min). If the pilot fails at night, add about 190 items (about 25 min).
 
 ## 10. Not verified, and risks
 
