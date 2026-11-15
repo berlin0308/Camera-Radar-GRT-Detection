@@ -1,16 +1,18 @@
 """Census for the real-world detection label set (docs/designs/realworld-det-labels.md). CPU only, descriptive, no label or score.
 
-Two counts, both from caches that already exist (no detector, model or API call):
+Three counts, all from caches that already exist (no detector, model or API call):
   captures  per capture: windows, primary / outdoor windows (realworld/segments.py labels, frozen in docs/designs/v4-realworld.md §11),
             test rows (sbev.data.test_rows: every 4th GT row at IQ1M_STRIDE=4) inside primary windows, and the VoxelNeXt boxes of the
             det-qual cache (voxelnext_rw_detqual, every primary test row) after det-v1's candidate rule (configs/det_protocol.yaml:
             classes and thresholds, 1 ms frame tolerance, region, class-blind NMS per group), per range band and per primary window.
+  keep      the same on the KEEP windows of realworld/curate.py (the label rows of the design).
   vxn_recall on the frozen det-gt-v1-dev labels (development folds only): of the OpenBox boxes whose final label is pedestrian
             (not in a vehicle, e >= 0.5 m) or vehicle, the share that a VoxelNeXt box of the same group matches under det-v1's
             matcher; and the det-v1 ratio of Claude items to VoxelNeXt boxes per group. Says how much a VoxelNeXt-only candidate
             set would miss on the captures, and how many items OpenBox would add.
 
   IQ1M_DATA=$CAPSTONE_ROOT/data_s4/realworld_v4 IQ1M_STRIDE=4 python realworld/det_labels_census.py captures --out <json>
+  IQ1M_DATA=$CAPSTONE_ROOT/data_s4/realworld_v4 IQ1M_STRIDE=4 python realworld/det_labels_census.py keep --out <json>   (after realworld/curate.py)
   IQ1M_DATA=$CAPSTONE_ROOT/data_s4 IQ1M_STRIDE=4 python realworld/det_labels_census.py vxn_recall --out <json>
 """
 import argparse
@@ -101,6 +103,39 @@ def cmd_captures(a) -> dict:
     return out
 
 
+def cmd_keep(a) -> dict:
+    """Label rows on the KEEP windows of realworld/curate.py (Po-Lin 11/15): test rows inside kept windows whose LiDAR scan is within 1 ms
+    (minus det-qual's too-sparse scans), the VoxelNeXt boxes on the rows the det-qual cache covers (det-v1 rule), and the kept rows it
+    does not cover (static windows were not in v4's primary set, so VoxelNeXt never ran on them)."""
+    from detect.gt_candidates import group_nms
+    from realworld.curate import RAW, kept_windows, keep_mask
+    from sbev.data import test_rows
+    caps = yaml.safe_load(open(REPO / "configs/realworld_v4.yaml"))["captures"]
+    out = {}
+    for cap in caps:
+        t = f"realworld/{cap}"
+        rows = test_rows(t)
+        ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rows]
+        lt = np.load(DATA / "cache/lidar_bev/clean" / t / "lidar_ts.npy")[rows]
+        scans = np.fromfile(RAW / cap / "lidar/ts", "f8")
+        i = np.searchsorted(scans, lt).clip(1, len(scans) - 1)
+        i = np.where(np.abs(scans[i] - lt) < np.abs(scans[i - 1] - lt), i, i - 1)
+        meta = json.load(open(DATA / "cache/det" / TEACHER / t / "meta.json"))
+        sparse = set(meta.get("sparse_frames_no_boxes", []))
+        ok = (np.abs(scans[i] - lt) < 1e-3) & ~np.isin(i, list(sparse))
+        keep = keep_mask(cap, ts)
+        label_rows = set(int(r) for r in rows[keep & ok])
+        per, ran = vxn_rows(t, DATA / "cache/det" / TEACHER / t / "det.npz")
+        counts = Counter()
+        for r in label_rows & ran:
+            for b in group_nms(per.get(r, [])):
+                counts[f"{b['group']}_{band(b['x'], b['y'])}"] += 1
+        out[cap] = {"kept_windows": len(kept_windows(cap)), "label_rows": len(label_rows), "rows_with_vxn": len(label_rows & ran),
+                    "rows_without_vxn": len(label_rows - ran), "dropped_no_scan_or_sparse": int((keep & ~ok).sum()),
+                    "vxn_boxes": {k: counts.get(k, 0) for k in ("vru_near", "vru_far", "vehicle_near", "vehicle_far")}}
+    return out
+
+
 def cmd_vxn_recall(a) -> dict:
     from detect import gt_candidates as G
     from eval import det_score as S
@@ -133,11 +168,11 @@ def cmd_vxn_recall(a) -> dict:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("mode", choices=["captures", "vxn_recall"])
+    p.add_argument("mode", choices=["captures", "keep", "vxn_recall"])
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
     os.nice(19)
-    res = cmd_captures(a) if a.mode == "captures" else cmd_vxn_recall(a)
+    res = {"captures": cmd_captures, "keep": cmd_keep, "vxn_recall": cmd_vxn_recall}[a.mode](a)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     json.dump(res, open(a.out, "w"), indent=1)
     print(f"wrote {a.out}")

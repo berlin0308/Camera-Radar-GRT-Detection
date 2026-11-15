@@ -2,17 +2,20 @@
 
 Status: **proposal, step 1 (2026-11-15). Nothing labelled, built or published; no API credit or GPU spent.** Eng lane, branch `eng/realworld-labels`. Asked by Po-Lin: "our real-world captures — how should we organize them? Labels could go to Yihao early." Goal: turn the five captures into a labelled real-world detection test set (VRU and vehicle boxes in det-v1 format), with Yihao's batches ready to send. Counts below come from caches that already exist (`realworld/det_labels_census.py`; outputs `docs/results/realworld-det-labels-census.json` and `docs/results/realworld-det-labels-vxn-recall.json`). Every estimate is marked ESTIMATE or ASSUMED.
 
+**Update 2026-11-15 (Po-Lin via main):** "但很多沒用吧？因為沒有人或車 你先幫我確認哪些要留？整理在一個要的地方 我之後還有有多的capture". Many windows have no person or vehicle, so §1a adds a keep / drop pass per 10 s window, one curated folder for the kept data (`data/iq1m/realworld_curated/`), and a script, `realworld/curate.py`, that Po-Lin runs on every later capture. Label rows and estimates (§2, §7) are now computed on kept windows only. Census of the kept rows: `docs/results/realworld-det-labels-keep.json`.
+
 ## 0. Summary
 
 | Question | Proposal | § |
 |---|---|---|
-| Which frames | The v4 test rows (every 4th GT row at stride 4, 0.8 s apart) inside the **primary windows** frozen in `docs/designs/v4-realworld.md` §11: **1,509 rows** (day 781, dusk 148, night 580) | 1, 2 |
+| Keep / drop | Per 10 s window: **KEEP** = outdoor, level (v4 tilt limits), synced, and at least one person or vehicle within 25 m (CPU camera detector ranged by LiDAR; at night VoxelNeXt counts too). **63.0 min → 22.1 min kept** (132 of 381 windows). Curated in `data/iq1m/realworld_curated/`; raw data untouched | 1a |
+| Which frames | The test rows (every 4th GT row at stride 4, 0.8 s apart) in **KEEP windows where the rig is moving** (not static): **1,271 rows** (day 619, dusk 123, night 529). Kept static windows (another 372 rows) are flagged and not labelled by default (D8) | 1a, 2 |
 | Conditions | Day: three 10/29 captures. Dusk: 11/03 (twilight, descriptive only). Night: 11/05 (real low light). No real weather segment | 3 |
 | Candidates | det-v1's two sources: **OpenBox** (Grounding DINO + SAM2 lifted onto LiDAR), ported to the capture camera layout, plus **VoxelNeXt-only** boxes (already cached on every row). VoxelNeXt alone would miss 16 % of confirmed near pedestrians and 44 % of far ones on the dev folds | 4.1 |
 | Labelling | det-v1's frozen prompt, views, parser and routing, on the Batches API. Night and dusk views are brightness-lifted for display | 4 |
-| Yihao | **Recommended: he rates every item** (about 3,000, about 7 pages of 450), not only the near-VRU bucket. Pages need no Claude answer, so they can go out about one day after approval | 6 |
+| Yihao | **Recommended: he rates every item** (about 2,900, about 7 pages of 450), not only the near-VRU bucket. Pages need no Claude answer, so they can go out about one day after approval | 6 |
 | Gold gate | 10 gold per page, at least 9 correct (det-v1 uses 5 of 5, which voided 3 of his last 5 pages) | 6 |
-| Cost (ESTIMATE) | About 0.5 GPU-h (OpenBox, GPUs 0–1), about USD 11 Claude (cap 25), Yihao about 1.75 h, Po-Lin about 1 h, CPU about 2 h | 7 |
+| Cost (ESTIMATE) | About 0.4 GPU-h (OpenBox, GPUs 0–1), about USD 10 Claude (cap 25), Yihao about 1.6 h, Po-Lin about 1 h, CPU about 2 h | 7 |
 | Label set | `det-gt-rw-v1` under the capture data root (`data_s4/realworld_v4/labels/det_gt/`), with its own manifest and its own config `configs/det_protocol_rw.yaml`. Hash-pinned det-v1 / v5 files are not edited | 4.6 |
 
 ## 1. The captures (per-capture manifest)
@@ -35,11 +38,78 @@ Reading:
 - **VRUs are spread out.** 16-12-38 is dense (466 boxes on 227 rows: people around the rig and at a crossing). The night capture has 329 boxes on 585 rows, in 41 of its 47 primary windows.
 - Per-window counts are in the census JSON (`vxn_per_primary_window`). The busiest windows hold 47–56 boxes.
 
+## 1a. Keep / drop per window, and the curated set (Po-Lin, 2026-11-15)
+
+**Rule** (`configs/realworld_curate.yaml`; `realworld/curate.py`). Each 10 s window is **KEPT** when it is all of the following:
+- **outdoor:** not in the capture's indoor ranges (the visual audit Po-Lin confirmed for v4);
+- **level:** window-mean IMU pitch in -5 … 8° and roll in -6.9 … 6.8° (v4's limits);
+- **synced:** at most 25 % of its radar frames lack a LiDAR or camera frame within 50 ms;
+- **long enough:** at least 5 s of radar time;
+- **not empty:** at least one person or vehicle within 25 m inside the FOV.
+
+Otherwise it is **DROPPED**, with the first failing reason (`indoor`, `tilted`, `sync`, `short`, `empty`).
+
+The object evidence for "not empty":
+- A CPU COCO detector (torchvision Faster R-CNN MobileNet-v3, score ≥ 0.6, classes person / car / bus / truck) runs on 3 camera frames per window. Dark frames are gamma-lifted first.
+- Each 2D box is ranged with the LiDAR points of the nearest scan that project into the box's core, using the I/Q-1M calibration.
+- In windows darker than grey level 40 (night), VoxelNeXt boxes of the det-qual cache also count, because the camera misses people there.
+- No Claude call is made.
+
+`static` (rig set down; KISS-ICP pose speed < 0.2 m/s) is recorded as a flag and does not drop a window. CPU only: about 10 min for all five captures.
+
+| capture | condition | minutes total → kept | windows kept / all | dropped: indoor / tilted / sync / short / empty | kept windows that are static | persons / vehicles (sum over kept windows of the per-window max) |
+|---|---|---|---|---|---:|---|
+| 2026-10-29 15:49:40 | day | 20.5 → **8.2** | 49 / 124 | 23 / 39 / 0 / 1 / 12 | 21 | 53 / 305 |
+| 2026-10-29 16:12:38 | day | 9.9 → **3.8** | 23 / 60 | 0 / 34 / 0 / 1 / 2 | 7 | 84 / 16 |
+| 2026-10-29 16:27:55 | day | 4.3 → **1.2** | 7 / 26 | 0 / 18 / 0 / 0 / 1 | 1 | 25 / 2 |
+| 2026-11-03 17:11:37 | dusk | 6.8 → **1.7** | 10 / 41 | 21 / 8 / 0 / 0 / 2 | 0 | 17 / 1 |
+| 2026-11-05 19:11:08 | night | 21.5 → **7.2** | 43 / 130 | 38 / 45 / 0 / 0 / 4 | 0 | 80 / 55 |
+| **total** | | **63.0 → 22.1** | **132 / 381** | 82 / 144 / 0 / 2 / 21 | 29 | 259 / 379 |
+
+Reading:
+- **Tilt is the main loss, not emptiness.** Only 21 windows are dropped as empty. 144 are dropped for tilt, and 109 of those contain a person or vehicle.
+  - Widening the tilt limits by 3° would bring back 54 of them (36 on 15-49-40, which sits just outside the roll limit); by 6°, 73.
+  - The models were trained on I/Q-1M's attitudes, and the GT band is fixed in the LiDAR frame, which is why v4 set the limits. Widening them is decision D7.
+- **No window fails sync.** The worst is the dusk capture's 4.4 % LiDAR loss, spread thinly.
+- **At night, 7 kept windows rest on VoxelNeXt alone** (the camera detector found nothing ranged). In the day, 6 windows dropped as empty have ≥ 2 VoxelNeXt VRU boxes: 15-49-40 windows 28, 29, 115 and 120, 16-12-38 window 9, 16-27-55 window 17. They are likely hedges or poles; see the sheets.
+- Person / vehicle numbers sum each kept window's maximum over its 3 frames. They show where objects are, not how many labels there will be (§7).
+
+**Contact sheets for eyeballing** (one tile per window, the middle frame, green = KEEP, red = DROP with its reason; thick boxes = ranged detections; `p` / `v` = counts):
+- `data/iq1m/realworld_curated/2026-10-29.15-49-40/keep_drop.jpg` (day: indoor start, parking lot)
+- `data/iq1m/realworld_curated/2026-11-05.19-11-08/keep_drop.jpg` (night)
+- `data/iq1m/realworld_curated/2026-10-29.16-27-55/keep_drop.jpg` (day, held tilted)
+
+**Curated set: one place, no copies, nothing deleted.** Per capture, `data/iq1m/realworld_curated/<capture>/` holds:
+- `keep.csv`: capture, window, t0, t1 (unix s), n_person, n_vehicle, condition, keep, reason, plus static, camera and VoxelNeXt counts, luma, pitch, roll and unsynced share;
+- `keep.json`: the same, plus a summary. Code reads it through `realworld.curate.kept_windows(capture)` and `keep_mask(capture, ts)`;
+- `detections.json`: camera boxes, reused on a rerun;
+- `keep_drop.jpg`;
+- relative symlinks `camera`, `lidar`, `radar`, `imu`, `config.yaml` to the raw capture, so the folder reads as a trace.
+
+`data/iq1m/realworld_curated/index.csv` is all captures' rows together, rebuilt on every run. The raw captures in `data/iq1m/realworld/` stay read-only.
+
+**A new capture** (repeatable):
+1. Copy the capture to `data/iq1m/realworld/<capture>`.
+2. Run:
+   ```
+   envs/grt/bin/python realworld/curate.py data/iq1m/realworld/<capture>
+   ```
+   Every window is marked `indoor_unreviewed` (never kept) until step 3 is done.
+3. Look at `keep_drop.jpg` and add the capture's indoor window ranges to `configs/realworld_curate.yaml` `indoor_windows` (`[]` if outdoor throughout).
+4. Run step 2 again. Detections are reused, so the rerun takes seconds.
+
+A window Po-Lin wants flipped after looking at a sheet goes into `overrides:` in the same yaml (`<capture>: {<window>: {keep: true|false, why: ...}}`). The row then shows `reason` = `override: <why>`, and the automatic reason stays in `auto_reason`.
+
+Optional inputs: `--pose` (a KISS-ICP `pose.npz` from `realworld/kiss_pose.py`, about 1 min of CPU per minute of capture; without it `static` is `unknown`) and `--vxn` (a VoxelNeXt `det.npz`, GPU 0 or 1, about 1 min; without it the night evidence is camera-only). A capture appended this way enters the label set only through a new appended row set and a new version (`det-gt-rw-v2`); the frozen version is never edited (det-v1 §3.8).
+
 ## 2. Frame sampling
 
-- **Label rows = the primary test rows that have a LiDAR frame within 1 ms (1,514), minus the 5 night frames too sparse for VoxelNeXt (2081–2113): 1,509.** These are the rows v4 scored (occupancy) and the rows det-qual's VoxelNeXt cache already covers, so VoxelNeXt costs no GPU. The spacing (0.8 s) equals det-v1's label rows. The 10 s block bootstrap has 64 day, 12 dusk and 47 night blocks. Dropped: 13 rows with no LiDAR frame within 1 ms (lost LiDAR frames) and the 5 sparse frames.
+- **Label rows = the test rows in KEEP windows that are not static, with a LiDAR scan within 1 ms, minus the 5 night scans too sparse for VoxelNeXt (2081–2113): 1,271 rows** (day 619, dusk 123, night 529; `realworld-det-labels-keep.json`).
+  - These are v4's primary rows minus the 20 windows found empty, so VoxelNeXt already covers every one of them and costs no GPU. On those rows: 1,167 VRU and 650 vehicle boxes, against 1,225 and 650 on all primary rows. Dropping the empty windows removes 238 rows and only 58 boxes.
+  - The spacing (0.8 s) equals det-v1's label rows. The 10 s block bootstrap has 50 day, 10 dusk and 43 night blocks.
+- **Kept static windows** (29 windows, 372 rows, almost all day: the rig set down in the parking lot or on the plaza) are in the curated set but not in the default label rows (D8). They repeat one scene for minutes: 15-49-40's 21 static windows would add about 560 boxes (extrapolated from its moving windows' rate), mostly the same parked cars. VoxelNeXt never ran on them (about 1 GPU-min). v4 excluded them as well.
 - **Not proposed: denser rows** (every 2nd GT row, 2.5 Hz). That doubles every cost for little extra information under a 10 s block bootstrap, and consecutive rows show the same people.
-- **Not proposed: the sensitivity windows** (all outdoor windows, 3,706 rows). Tilted windows break the ground model, VoxelNeXt's z shift and every model's input distribution. Static windows repeat one scene for minutes. Labelling them would cost about 2.4× for rows the scorer would read only as a sensitivity. They can be added later as an appended row set with the same frozen pipeline, as det-v1 did for its validation rows.
+- **Not proposed: tilted windows** (D7). Tilt breaks the ground model, VoxelNeXt's z shift and every model's input distribution. They can be added later as an appended row set with the same frozen pipeline, as det-v1 did for its validation rows.
 
 ## 3. What each capture can stand for
 
@@ -112,8 +182,8 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 ## 6. Yihao's batches
 
 - **Scope (D1).**
-  - **Recommended: every item** (about 3,000, ESTIMATE). Night is where Claude is least often `high`, and the real-world set is small enough that coverage matters. It also gives a κ for the whole set.
-  - **Alternative: det-v1's primary bucket only** (about 750 items, ESTIMATE).
+  - **Recommended: every item** (about 2,900, ESTIMATE). Night is where Claude is least often `high`, and the real-world set is small enough that coverage matters. It also gives a κ for the whole set.
+  - **Alternative: det-v1's primary bucket only** (about 700 items, ESTIMATE).
   - Items are shuffled across captures and sources under opaque ids, as det-v1.
 - **Pages.** The det-v1 second-rater page (`detect/gt_second_page.html`), unchanged: the three views, the box note, the seven labels, confidence and the rider flag, blind to Claude, the source and the bucket. 450 items per page, private Artifact with ArtifactData readback as batches 1–6, tested as `test-eng` and the test rows deleted.
 - **Gold (D2).**
@@ -133,17 +203,18 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 
 | item | estimate | basis |
 |---|---|---|
-| **Items** | **about 3,000** (range 1,900–3,400) | Measured: VoxelNeXt 1,225 VRU and 650 vehicle boxes. det-v1's ratio of items to VoxelNeXt boxes is 1.62 (VRU) and 1.79 (vehicle) (measured, dev folds) → about 3,150 if OpenBox yields as on I/Q-1M. Night OpenBox yield ASSUMED half of that (dark camera) → about 3,000. Floor: VoxelNeXt only, 1,875. In-vehicle teacher VRU boxes are not sent (det-v1) |
-| primary bucket | about 750 | det-v1 share 0.39 of VRU items (2,644 / 6,749, measured) |
-| **Yihao** | **all items: about 1.75 h** (7 pages); primary only: about 0.5 h (2 pages) | 1.5 s/item (his det-v1 rate) for day items and ASSUMED 3 s for about 550 night items, plus gold and reading the note |
-| **Claude API** | **about USD 11**; cap USD 25 | det-v1 realised USD 0.0325 per 10-item Batches call (USD 22.76 / 701) → 300 calls about USD 10, plus about 10 % for re-asks and the 40 pilot items. Remaining credit on the key not checked |
-| **GPU** | **about 0.5 GPU-h**; book 1.0 | OpenBox only, measured 1.15 s/frame on fifth (10,907 frames, 12,528 s) → 1,509 rows about 0.48 h, on GPU 0 or 1 (A6000; central and west ran on GPUs 3 and 0 at 1.08–1.10 s/frame). VoxelNeXt: 0, already cached. No OpenPCDet op runs. Booked on a new ledger line `rwdet` with a 1 GPU-h stop, because the `realworld` line (0.71 of 2) is reserved for v5's real-world forwards (v5 §9) |
-| **Po-Lin** | **about 1 h** | pilot 40 items about 5 min; queue about 150–200 items (det-v1 queue share 0.18 of the primary bucket, ASSUMED up to 0.3 at night) about 20–25 min at his 7.3 s/item; box audit 90 items about 11 min; frame audit 30 frames about 15 min |
-| CPU | about 2 h, nice 19, ≤ 8 threads | staging 1,509 rows, candidates, about 9,000 renders, merge. May run on server5 (rule 15) |
+| **Items** | **about 2,900** (range 1,800–3,050) on the 1,271 label rows | Measured: VoxelNeXt 1,167 VRU and 650 vehicle boxes on these rows. det-v1's ratio of items to VoxelNeXt boxes is 1.62 (VRU) and 1.79 (vehicle) (measured, dev folds) → about 3,050 if OpenBox yields as on I/Q-1M. Night OpenBox yield ASSUMED half of that (dark camera) → about 2,900. Floor: VoxelNeXt only, 1,817. In-vehicle teacher VRU boxes are not sent (det-v1). With the static windows (D8): about 4,200 |
+| primary bucket | about 700 | det-v1 share 0.39 of VRU items (2,644 / 6,749, measured) |
+| **Yihao** | **all items: about 1.6 h** (7 pages); primary only: about 0.5 h (2 pages); with static windows about 2.2 h (10 pages) | 1.5 s/item (his det-v1 rate) for day items and ASSUMED 3 s for about 550 night items, plus gold and reading the note |
+| **Claude API** | **about USD 10** (with static windows about 15); cap USD 25 | det-v1 realised USD 0.0325 per 10-item Batches call (USD 22.76 / 701) → 290 calls about USD 9.5, plus about 10 % for re-asks and the 40 pilot items. Remaining credit on the key not checked |
+| **GPU** | **about 0.4 GPU-h** (with static windows 0.53); book 1.0 | OpenBox only, measured 1.15 s/frame on fifth (10,907 frames, 12,528 s) → 1,271 rows about 0.41 h, on GPU 0 or 1 (A6000; central and west ran on GPUs 3 and 0 at 1.08–1.10 s/frame). VoxelNeXt: 0, already cached (static windows: about 1 GPU-min more, the only OpenPCDet run, on GPU 0 or 1). Booked on a new ledger line `rwdet` with a 1 GPU-h stop, because the `realworld` line (0.71 of 2) is reserved for v5's real-world forwards (v5 §9) |
+| **Po-Lin** | **about 1 h** (plus a look at the three contact sheets, about 5 min) | pilot 40 items about 5 min; queue about 125–210 items (det-v1 queue share 0.18 of the primary bucket, ASSUMED up to 0.3 at night) about 20–25 min at his 7.3 s/item; box audit 90 items about 11 min; frame audit 30 frames about 15 min |
+| CPU | about 2 h, nice 19, ≤ 8 threads (the keep / drop pass itself took about 10 min) | staging 1,271 rows, candidates, about 9,000 renders, merge. May run on server5 (rule 15) |
 | downloads | about 0.9 GB | `IDEA-Research/grounding-dino-base` from Hugging Face: it is not in the current HF cache, lost with the old home directory. SAM2 and OpenBox checkpoints are on the NAS |
 
 ## 8. Order (step 2, after approval)
 
+0. **Done in this PR:** the keep / drop pass and the curated set (§1a). The label rows are read from `keep.json`, not recomputed.
 1. **Code** on this branch, new files only, with tests:
    - `realworld/det_stage.py`: stager with the brightness rule;
    - `realworld/det_candidates.py`: imports `detect/gt_candidates.py`'s pure helpers (`group_nms`, `matches_openbox`, `extent`, `rows_of_frames`);
@@ -164,12 +235,15 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 
 | # | decision | recommendation |
 |---|---|---|
-| D1 | Yihao's scope: every item (about 1.75 h) or det-v1's primary bucket only (about 0.5 h) | **every item** (§6) |
+| D1 | Yihao's scope: every item (about 1.6 h) or det-v1's primary bucket only (about 0.5 h) | **every item** (§6) |
 | D2 | Gold gate: 10 gold, ≥ 9 correct per page, or det-v1's 5 of 5 | **10 / ≥ 9** |
-| D3 | Port OpenBox (about 0.5 GPU-h, GPUs 0–1) or go VoxelNeXt-only (0 GPU-h, misses about 16 % near and 44 % far people) | **port OpenBox** |
+| D3 | Port OpenBox (about 0.4 GPU-h, GPUs 0–1) or go VoxelNeXt-only (0 GPU-h, misses about 16 % near and 44 % far people) | **port OpenBox** |
 | D4 | Brightness-lift night and dusk views and OpenBox input (display only, one gamma per capture, fixed before labels) | **yes** |
 | D5 | Bystander images to the Anthropic API and to private pages for Yihao | your call; det-v1 did the same with I/Q-1M |
 | D6 | Budget: USD 25 API cap, 1 GPU-h on a new `rwdet` ledger line, about 1 h of your time | approve as stated |
+| D7 | Tilt limits for KEEP: v4's (pitch -5 … 8°, roll -6.9 … 6.8°), or widened by 3° (+54 windows, +9 min, mostly 15-49-40) | **v4's**; the widened windows can be an appended row set later |
+| D8 | Label the 29 kept static windows (+372 rows, about +1,300 items, mostly the same parked cars) | **no**; they stay in the curated set, flagged |
+| D9 | The keep list itself: look at the three contact sheets (§1a) and say which windows to flip | your eyes; a flip goes into `configs/realworld_curate.yaml` as an override with a reason |
 
 ## 10. Not verified, and risks
 
@@ -182,3 +256,5 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 - The remaining Anthropic credit was not checked.
 - Day vehicles are one parking-lot scene, and dusk has none.
 - `grounding-dino-base` must be re-downloaded (about 0.9 GB). The download has not been tried.
+- **The keep / drop evidence is a COCO detector on 3 frames per window.** A window whose people appear only between those frames, or only beyond the camera detector's reach at night, is dropped as `empty`. 21 windows were dropped that way. The sheets show each one, and 6 of them have VoxelNeXt boxes (§1a).
+- Ranging uses the I/Q-1M camera–LiDAR calibration, as all real-world work here does. A person at the image edge with no LiDAR points in the box core is not counted.
