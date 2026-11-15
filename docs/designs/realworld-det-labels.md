@@ -204,13 +204,13 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 
 | item | estimate | basis |
 |---|---|---|
-| **Items** | **about 2,900** (range 1,800–3,050) on the 1,271 label rows | Measured: VoxelNeXt 1,167 VRU and 650 vehicle boxes on these rows. det-v1's ratio of items to VoxelNeXt boxes is 1.62 (VRU) and 1.79 (vehicle) (measured, dev folds) → about 3,050 if OpenBox yields as on I/Q-1M. Night OpenBox yield ASSUMED half of that (dark camera) → about 2,900. Floor: VoxelNeXt only, 1,817. In-vehicle teacher VRU boxes are not sent (det-v1). With the static windows (D8): about 4,200 |
+| **Items** | **about 2,900** (range 1,800–3,050) on the 1,281 label rows | Measured: VoxelNeXt 1,167 VRU and 650 vehicle boxes on these rows. det-v1's ratio of items to VoxelNeXt boxes is 1.62 (VRU) and 1.79 (vehicle) (measured, dev folds) → about 3,050 if OpenBox yields as on I/Q-1M. Night OpenBox yield ASSUMED half of that (dark camera) → about 2,900. Floor: VoxelNeXt only, 1,817. In-vehicle teacher VRU boxes are not sent (det-v1). With the static windows (D8): about 4,200 |
 | primary bucket | about 700 | det-v1 share 0.39 of VRU items (2,644 / 6,749, measured) |
 | **Yihao** | **all items: about 1.6 h** (7 pages); primary only: about 0.5 h (2 pages); with static windows about 2.2 h (10 pages) | 1.5 s/item (his det-v1 rate) for day items and ASSUMED 3 s for about 550 night items, plus gold and reading the note |
 | **Claude API** | **about USD 10** (with static windows about 15); cap USD 25 | det-v1 realised USD 0.0325 per 10-item Batches call (USD 22.76 / 701) → 290 calls about USD 9.5, plus about 10 % for re-asks and the 40 pilot items. Remaining credit on the key not checked |
 | **GPU** | **about 0.4 GPU-h** (with static windows 0.53); book 1.0 | OpenBox only, measured 1.15 s/frame on fifth (10,907 frames, 12,528 s) → 1,271 rows about 0.41 h, on GPU 0 or 1 (A6000; central and west ran on GPUs 3 and 0 at 1.08–1.10 s/frame). VoxelNeXt: 0, already cached (static windows: about 1 GPU-min more, the only OpenPCDet run, on GPU 0 or 1). Booked on a new ledger line `rwdet` with a 1 GPU-h stop, because the `realworld` line (0.71 of 2) is reserved for v5's real-world forwards (v5 §9) |
 | **Po-Lin** | **about 1 h** (plus a look at the three contact sheets, about 5 min) | pilot 40 items about 5 min; queue about 125–210 items (det-v1 queue share 0.18 of the primary bucket, ASSUMED up to 0.3 at night) about 20–25 min at his 7.3 s/item; box audit 90 items about 11 min; frame audit 30 frames about 15 min |
-| CPU | about 2 h, nice 19, ≤ 8 threads (the keep / drop pass itself took about 10 min) | staging 1,271 rows, candidates, about 9,000 renders, merge. May run on server5 (rule 15) |
+| CPU | about 2 h, nice 19, ≤ 8 threads (the keep / drop pass itself took about 10 min) | staging 1,281 rows, candidates, about 9,000 renders, merge. May run on server5 (rule 15) |
 | downloads | about 0.9 GB | `IDEA-Research/grounding-dino-base` from Hugging Face: it is not in the current HF cache, lost with the old home directory. SAM2 and OpenBox checkpoints are on the NAS |
 
 ## 8. Order (step 2, after approval)
@@ -231,6 +231,28 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 4. Pages 2–7 with real-world gold, once the pilot is labelled.
 5. Merge → Po-Lin's queue → audits → freeze `det-gt-rw-A-v1`.
 6. **Scoring is not part of this design.** It needs its own pre-registration (v5 §9), written before any head output on the captures is matched against these labels.
+
+### 8a. Implementation record (step 2, 2026-11-15, before any label exists)
+
+Code, all new files (no det-v1, v5 or v4 file edited):
+- `configs/det_protocol_rw.yaml`: batch A's constants. The approved D1–D8 values are checked by `tests/test_realworld_det.py`.
+- `realworld/det_stage.py`:
+  - `rows`: the label rows, with one display gamma per capture;
+  - `stage`: openbox_pilot's staging layout from the capture camera, plus the ground-relative BEV points;
+  - `openbox`: `detect/openbox_pilot.py run`, unchanged, on a compute-8.6 GPU, booked on ledger line `rwdet` with a 1 GPU-h stop.
+- `realworld/det_candidates.py`: det-v1 §3.1 with `gt_candidates`' own helpers; only the loaders differ.
+- `realworld/det_views.py`:
+  - `items` = `gt_views items`, unchanged;
+  - `render` uses gt_views' drawing on the staged frame and the ground-relative BEV band.
+- `realworld/det_claude.py`: `gt_claude` and `gt_claude_api`, unchanged, with this batch's USD 25 cap.
+- `realworld/det_second.py` and `realworld/det_second_page.html`:
+  - Yihao's pages: det-v1's second-rater page, plus a rater name and database rows `<rater>__<id>` in the collection `rw_box_labels`; download / copy stays as the fallback;
+  - the gold draw: page 1 from det-v1's unused pool (57 left after det-v1's 35); later pages from Po-Lin's clear pilot labels first;
+  - the stratified 40-item pilot on det-v1's blind review page (`gt_review_page.shard_page`).
+
+Choices made while implementing:
+- **Label rows: 1,281**, not 1,271. A row also needs its LiDAR scan to be in the det-qual VoxelNeXt cache, so every row has both candidate sources; all 1,281 have it. The census's 1,271 used a frame-to-row mapping that drops a row when two rows share a scan.
+- **Display gamma.** Only the night capture is lifted: median grey level 15.4, gamma 0.371. The dusk capture's kept windows read 71 and are not lifted.
 
 ## 9. Decisions for Po-Lin
 
