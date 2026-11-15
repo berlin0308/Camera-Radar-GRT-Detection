@@ -344,6 +344,20 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
   - page 7: 428 → 413.
 - Labels already given on pages 1–3, 5 and 6 to dropped items are kept in the exports, but do not enter the label set.
 
+**Page 4 read; the box audit is complete (11/16; `rw_owner_labels` export of page 4, 359 of 359 labelled; matches the export Po-Lin gave main, 359 answered).**
+- Time: 12.0 min, 2.0 s/item.
+- His labels: pedestrian 248, vehicle 74, other 18, unclear 15, depiction 4; rider 4 (`72a67c`, `72d39e`, `cf49a7`, `eedf55`).
+- Non-high items (327): same label as Claude 257 (day/dusk 176 of 216, night 81 of 111).
+  - Claude `medium`: 197 of 227 agree. Claude `low`: 60 of 100.
+  - Most disagreements are Claude `unclear` or `other` where he named the object: unclear → pedestrian 28, other → pedestrian 13, unclear → vehicle 10.
+- The 4 depictions are not on the sculpture lawn: `421557` and `05062b` (11/05 19:11, night), `b0b055` (10/29 15:49), `b3aa46` (10/29 16:12, in a kept window: prune left no dropped non-audit item on page 4). Claude had other `medium` (`421557`, `b3aa46`), unclear `low` and pedestrian `low`; none was a Claude `high`.
+- Audit items on page 4 (32): 0 errors (VRU day/dusk 0 in 12, VRU night 0 in 12, vehicles 0 in 8).
+- **Box audit, all 90 labelled:**
+  - `high_vru_day_dusk`: 2 errors in 30, **fails** (both are the sculpture: `903831`, `aafe50`). Its accepted items go to Po-Lin on page 7.
+  - `high_vru_night`: 0 errors in 30, passes.
+  - `high_vehicle`: 0 errors in 30, passes.
+- Routes now: owner 1,476, accepted 774, dropped 229, pending 413 (all on page 7), skipped 1 (a pilot skip). No item is on no page.
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
