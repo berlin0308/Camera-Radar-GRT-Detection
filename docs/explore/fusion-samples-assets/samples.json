@@ -1,0 +1,120 @@
+{
+ "label": "fifth fold, seed 0, interim",
+ "thr": {
+  "c": 0.16082510352134705,
+  "cr_grt": 0.12805481255054474,
+  "cr_cfar": 0.11219201236963272
+ },
+ "panels": {
+  "a": {
+   "title": "GRT fusion helps under heavy camera degradation",
+   "counts": [
+    "night_s4: C+R-GRT finds, C and C+R-CFAR miss for 40 of 184 near VRU truths (37 frames, 22 of 40 10 s blocks); reverse (C or C+R-CFAR finds, C+R-GRT misses): 13.",
+    "smoke_s3: C+R-GRT finds, C and C+R-CFAR miss for 10 of 184 near VRU truths (10 frames, 6 of 40 10 s blocks); reverse (C or C+R-CFAR finds, C+R-GRT misses): 16."
+   ],
+   "frames": [
+    {
+     "row": "night_s4",
+     "outcome": "C+R-GRT finds, C and C+R-CFAR miss",
+     "pick": "median",
+     "trace": "outdoor/fifth",
+     "frame": 10568,
+     "range_m": 5.09,
+     "c_score": 0.0,
+     "cr_grt_score": 0.834,
+     "cr_cfar_score": 0.045,
+     "c_hit": false,
+     "cr_grt_hit": true,
+     "cr_cfar_hit": false
+    },
+    {
+     "row": "smoke_s3",
+     "outcome": "C+R-GRT finds, C and C+R-CFAR miss",
+     "pick": "median",
+     "trace": "outdoor/fifth",
+     "frame": 5292,
+     "range_m": 2.39,
+     "c_score": 0.004,
+     "cr_grt_score": 0.339,
+     "cr_cfar_score": 0.017,
+     "c_hit": false,
+     "cr_grt_hit": true,
+     "cr_cfar_hit": false
+    }
+   ]
+  },
+  "b": {
+   "title": "GRT fusion hurts",
+   "counts": [
+    "mud_s3: C finds, C+R-GRT misses for 39 of 184 near VRU truths (39 frames, 19 of 40 10 s blocks); reverse (C+R-GRT finds, C misses): 3.",
+    "radar_absent: C finds, C+R-GRT misses for 129 of 184 near VRU truths (119 frames, 33 of 40 10 s blocks); reverse (C+R-GRT finds, C misses): 0."
+   ],
+   "frames": [
+    {
+     "row": "mud_s3",
+     "outcome": "C finds, C+R-GRT misses",
+     "pick": "median",
+     "trace": "outdoor/fifth",
+     "frame": 10408,
+     "range_m": 5.29,
+     "c_score": 0.321,
+     "cr_grt_score": 0.0,
+     "cr_cfar_score": 0.637,
+     "c_hit": true,
+     "cr_grt_hit": false,
+     "cr_cfar_hit": true
+    },
+    {
+     "row": "radar_absent",
+     "outcome": "C finds, C+R-GRT misses",
+     "pick": "median",
+     "trace": "outdoor/fifth",
+     "frame": 3672,
+     "range_m": 5.15,
+     "c_score": 0.626,
+     "cr_grt_score": 0.0,
+     "cr_cfar_score": 0.525,
+     "c_hit": true,
+     "cr_grt_hit": false,
+     "cr_cfar_hit": true
+    }
+   ]
+  },
+  "c": {
+   "title": "CFAR fusion wins in heavy rain",
+   "counts": [
+    "rain_s4: C+R-CFAR finds, C+R-GRT misses for 44 of 184 near VRU truths (44 frames, 26 of 40 10 s blocks); reverse (C+R-GRT finds, C+R-CFAR misses): 9."
+   ],
+   "frames": [
+    {
+     "row": "rain_s4",
+     "outcome": "C+R-CFAR finds, C+R-GRT misses",
+     "pick": "median",
+     "trace": "outdoor/fifth",
+     "frame": 5288,
+     "range_m": 3.05,
+     "c_score": 0.571,
+     "cr_grt_score": 0.013,
+     "cr_cfar_score": 0.811,
+     "c_hit": true,
+     "cr_grt_hit": false,
+     "cr_cfar_hit": true
+    },
+    {
+     "row": "rain_s4",
+     "outcome": "C+R-CFAR finds, C+R-GRT misses",
+     "pick": "random",
+     "trace": "outdoor/fifth",
+     "frame": 2244,
+     "range_m": 7.67,
+     "c_score": 0.159,
+     "cr_grt_score": 0.003,
+     "cr_cfar_score": 0.543,
+     "c_hit": false,
+     "cr_grt_hit": false,
+     "cr_cfar_hit": true
+    }
+   ]
+  }
+ }
+}
