@@ -112,6 +112,13 @@ Every GPU step is booked on `v5x`, which is a separate ledger line (`sbev/budget
 - **Training started.** C+R-tok trains on GPU 2 from 07:33 Taipei on 2026-11-15.
   - GPU 2 shows about 15 GB held by a process outside this container.
   - If the guard stops the run below 0.55 steps/s over 30 min, it restarts on GPU 3 after C+R-CFAR s0 has finished (`V5X_GPUS=3`).
+- **Guard stop and resume (dated line, 2026-11-15, main).**
+  - **The stop.** At 11:38 Taipei the guard stopped the run at step 8,700: 0.543 steps/s over the last 1,842 s (cumulative 0.598).
+  - **The cause.** About 20.7 GB on GPU 2 is held by another tenant's process, invisible from this container. It was about 15 GB at 07:33. It is not a fault of this run.
+  - **The resume.** Main chose to resume on GPU 2 rather than wait for GPU 3, which would cost about 5 h against Po-Lin's priority. At 11:57 the run resumed from `last.pt` (step 8,500), on GPU 2, with **the rate guard lowered to 0.45 steps/s for this run only** (`V5X_MIN_RATE=0.45`).
+  - **What is unchanged.** The recipe, the weights path and the seed are unchanged. The 200 steps between the checkpoint and the stop are re-run from the checkpoint.
+  - **Below 0.45.** The guard stops the run, and main decides; nothing is re-routed automatically.
+  - **Effect on extra 2.** C+L, started on GPU 2 at 11:42, was stopped at about step 500 (0.23 GPU-h, booked) and set aside. It restarts from scratch on GPU 3 after C+R-CFAR s0. C+L+R follows C+R-tok on GPU 2.
 
 ## 6. Not decided here
 
