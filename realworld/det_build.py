@@ -4,6 +4,7 @@ Constants: configs/det_protocol_rw.yaml `owner_review`, `audit`, `pilot`. CPU on
 Routing of an item (`route`, pure):
   geometry   an OpenBox VRU box inside an OpenBox vehicle: in_vehicle, never labelled (det-v1 §2.3)
   owner      Po-Lin labelled it (on his owner pages or the pilot page): his label is final, whatever Claude said
+  skipped    he skipped it (the pilot page's Skip): unresolved, as a skipped det-v1 queue item, unless Claude's `high` stands
   accepted   Claude answered `high`, and neither the pilot rule (night) nor a failed audit stratum sends it to him
   pending    everything else: it needs his label. At freeze an item still pending is unresolved (det-v1 §2.3: a teacher box becomes an
              ignore region, a candidate adds nothing); `freeze` refuses unless --accept-pending, and records the count
@@ -69,17 +70,15 @@ def stratum(b: dict, ans: dict | None, cond: str) -> str | None:
 
 
 def route(b: dict, ans: dict | None, human: dict | None, cond: str, pilot_night_failed: bool, failed_strata: set) -> str:
+    """human: his row for the item ({"label": ...}, or {"skipped": true} for an explicit skip), or None."""
     if is_geometry(b):
         return "geometry"
     if human and human.get("label"):
         return "owner"
-    if ans and ans.get("confidence") == "high":
-        if cond == "night" and pilot_night_failed:
-            return "pending"
-        if stratum(b, ans, cond) in failed_strata:
-            return "pending"
+    send = not (ans and ans.get("confidence") == "high") or (cond == "night" and pilot_night_failed) or stratum(b, ans, cond) in failed_strata
+    if not send:
         return "accepted"
-    return "pending"
+    return "skipped" if human and human.get("skipped") else "pending"
 
 
 def final_label(b: dict, ans: dict | None, human: dict | None, routing: str) -> str | None:
@@ -89,7 +88,7 @@ def final_label(b: dict, ans: dict | None, human: dict | None, routing: str) -> 
         return human["label"]
     if routing == "accepted":
         return ans["label"]
-    return None                                           # pending at freeze = unresolved
+    return None                                           # skipped, or pending at freeze: unresolved
 
 
 def is_error(b: dict, claude_label: str, po_label: str) -> bool:
@@ -136,9 +135,10 @@ def load() -> tuple:
     return key, claude, pilot, condition_of()
 
 
-def labels_from_dir(d: str | None, prefix: str = "") -> dict:
+def labels_from_dir(d: str | None, prefix: str = "", keep_skips: bool = False) -> dict:
     """An ArtifactData out_dir export (one <doc_id>.json per document, possibly under a collection folder) -> {item id: document}.
-    prefix: the rater part of owner doc ids (`polin__`); other raters' rows are ignored."""
+    prefix: the rater part of owner doc ids (`polin__`); other raters' rows are ignored. keep_skips: also return explicit skips
+    ({"skipped": true}, the review page's Skip); otherwise only labelled rows."""
     if not d:
         return {}
     out = {}
@@ -150,7 +150,7 @@ def labels_from_dir(d: str | None, prefix: str = "") -> dict:
             if not stem.startswith(prefix):
                 continue
             stem = stem[len(prefix):]
-        if doc.get("label"):
+        if doc.get("label") or (keep_skips and doc.get("skipped")):
             out[stem] = doc
     return out
 
@@ -241,18 +241,19 @@ def evaluate(a) -> dict:
     key, claude, pilot, cond = load()
     plan = json.load(open(OWN / "plan.json"))
     owner = labels_from_dir(a.owner, OR["rater"] + "__")
-    pil = labels_from_dir(a.pilot)
+    pil = labels_from_dir(a.pilot, keep_skips=True)
     human = {**owner, **{i: v for i, v in pil.items() if i in set(pilot)}}
     night_high = [i for i in pilot if cond[key[i]["trace"]] == "night" and claude[i]["confidence"] == "high" and not is_geometry(key[i])]
     pc = check(night_high, key, claude, human, RW["pilot"]["max_high_errors_night"])
-    pilot_done = sum(i in pil for i in pilot)
+    pilot_done = sum(i in pil for i in pilot)                 # labelled or explicitly skipped
     pilot_failed = pilot_done == len(pilot) and not pc["pass"]
     audits = {s: check(v, key, claude, human, AU["max_errors"]) for s, v in plan["audit"].items()}
     failed = {s for s, r in audits.items() if r["skipped"] == 0 and not r["pass"]}
     routes = {i: route(b, claude.get(i), human.get(i), cond[b["trace"]], pilot_failed, failed) for i, b in key.items()}
     on_pages = {i for p in plan["pages"] for i in p["ids"]} | set(pilot)
     extra = sorted(i for i, r in routes.items() if r == "pending" and i not in on_pages)
-    return {"key": key, "claude": claude, "human": human, "routes": routes, "pilot": {"labelled": pilot_done, "of": len(pilot), "night_high": pc,
+    return {"key": key, "claude": claude, "human": human, "routes": routes, "pilot": {"done": pilot_done, "labelled": sum(bool(pil.get(i, {}).get("label")) for i in pilot),
+            "skipped": sum(bool(pil.get(i, {}).get("skipped")) and not pil[i].get("label") for i in pilot), "of": len(pilot), "night_high": pc,
             "failed": pilot_failed}, "audit": audits, "failed_strata": sorted(failed), "extra": extra}
 
 
@@ -278,8 +279,8 @@ def cmd_freeze(a) -> None:
     if out.exists():
         sys.exit(f"{out} exists: versions are never edited (make a new one)")
     r = evaluate(a)
-    if r["pilot"]["labelled"] < r["pilot"]["of"]:
-        sys.exit(f"pilot not finished ({r['pilot']['labelled']} of {r['pilot']['of']})")
+    if r["pilot"]["done"] < r["pilot"]["of"]:
+        sys.exit(f"pilot not finished ({r['pilot']['done']} of {r['pilot']['of']} labelled or skipped)")
     if any(v["skipped"] for v in r["audit"].values()):
         sys.exit("box audit not finished: " + json.dumps({s: v["skipped"] for s, v in r["audit"].items()}))
     pend = [i for i, x in r["routes"].items() if x == "pending"]
@@ -288,7 +289,7 @@ def cmd_freeze(a) -> None:
     recs, _ = load_work()
     for b in recs:
         i = b["id"]
-        b["claude"], b["human"], b["routing"] = r["claude"].get(i), r["human"].get(i), ("unresolved" if r["routes"][i] == "pending" else r["routes"][i])
+        b["claude"], b["human"], b["routing"] = r["claude"].get(i), r["human"].get(i), ("unresolved" if r["routes"][i] in ("pending", "skipped") else r["routes"][i])
         b["final"] = final_label(b, b["claude"], b["human"], r["routes"][i])
     n_fix = apply(recs, load_plan(a.long_vru_fix))
     out.mkdir(parents=True)
