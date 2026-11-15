@@ -87,8 +87,9 @@ def camera_view(img: np.ndarray, cam, pairs: list, lh: float) -> np.ndarray:
     return out
 
 
-def bev_view(trace: str, row: int, pairs: list) -> np.ndarray:
-    """The scored region from above, sensor at the bottom centre, forward = up, left = left."""
+def bev_view(trace: str, row: int, pairs: list, pts_xy: np.ndarray | None = None) -> np.ndarray:
+    """The scored region from above, sensor at the bottom centre, forward = up, left = left. The background is the GT BEV grid of the
+    frame, or pts_xy (LiDAR-frame x, y points) when given: real-world captures draw their own staged height band (realworld/det_views.py)."""
     import cv2
     from eval.figures import N_AZ, RES
     from scoreboard.defs import gt_frame
@@ -103,10 +104,13 @@ def bev_view(trace: str, row: int, pairs: list) -> np.ndarray:
     for r in range(5, int(rmax) + 1, 5):
         cv2.ellipse(out, tuple(px(0, 0).astype(int)), (int(r * f), int(r * f)), 0, 180, 360, (55, 55, 55), 1, cv2.LINE_AA)
         cv2.putText(out, f"{r} m", tuple((px(r, 0) + [4, 12]).astype(int)), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (120, 120, 120), 1, cv2.LINE_AA)
-    ia, ir = np.nonzero(gt_frame(trace, row))
-    az = np.radians(-np.linspace(-90, 90, N_AZ)[ia])
-    rr = (ir + 0.5) * RES
-    p = px(rr * np.cos(az), rr * np.sin(az)).astype(int)
+    if pts_xy is None:
+        ia, ir = np.nonzero(gt_frame(trace, row))
+        az = np.radians(-np.linspace(-90, 90, N_AZ)[ia])
+        rr = (ir + 0.5) * RES
+        p = px(rr * np.cos(az), rr * np.sin(az)).astype(int)
+    else:
+        p = px(pts_xy[:, 0].astype(float), pts_xy[:, 1].astype(float)).astype(int)
     m = (p[:, 0] >= 0) & (p[:, 0] < W) & (p[:, 1] >= 0) & (p[:, 1] < H)
     out[p[m, 1], p[m, 0]] = (225, 225, 225)
     for a in (rg["az_min_deg"], rg["az_max_deg"]):

@@ -230,6 +230,57 @@ class Prune(unittest.TestCase):
         self.assertEqual(prune_ids(["a"], set(), set()), ["a"])
 
 
+class FrameAudit(unittest.TestCase):
+    ITEMS = [(f"t:{r}", "t", r) for r in range(12)]
+    BLOCK = {("t", r): r // 2 for r in range(12)}           # 6 blocks of 2 rows
+
+    def draw(self, n, keep=None):
+        from unittest import mock
+        from realworld.det_build import one_per_block
+        with mock.patch("detect.gt_audit.blocks_for", lambda keys: self.BLOCK):
+            return one_per_block(self.ITEMS, n, 5, keep)
+
+    def test_keep_continues_the_registered_order(self):
+        orig = self.draw(4)
+        self.assertEqual(len({self.BLOCK[("t", int(i.split(":")[1]))] for i in orig}), 4)
+        self.assertEqual(self.draw(4, {i for i, _, _ in self.ITEMS}), orig)       # everything kept: the same draw
+        gone = orig[1]
+        new = self.draw(4, {i for i, _, _ in self.ITEMS} - {gone})
+        self.assertNotIn(gone, new)
+        self.assertTrue(set(orig) - {gone} <= set(new))                         # the kept frames stay
+        self.assertEqual(len(new), 4)
+
+    def test_rec_route(self):
+        from realworld.det_build import rec_route
+        geo = {"id": None, "source": "openbox", "group": "vru", "in_vehicle": True}
+        self.assertEqual(rec_route(geo, {}, False), "geometry")
+        self.assertEqual(rec_route(geo, {}, True), "dropped")
+        self.assertEqual(rec_route({"id": "a"}, {"a": "owner"}, True), "owner")   # an item's own route already says dropped
+        with self.assertRaises(AssertionError):
+            rec_route({"id": None, "source": "voxelnext", "group": "vru", "in_vehicle": False}, {}, False)
+
+    def test_frame_recall_per_condition(self):
+        from realworld.det_build import frame_recall
+        z = {"vru": 0, "vehicle": 0}
+        per = {"a": {"boxed": {"vru": 3, "vehicle": 1}, "covered": {"vru": 4, "vehicle": 1}, "missed": {"vru": 1, "vehicle": 0}},
+               "b": {"boxed": {"vru": 2, "vehicle": 0}, "covered": {"vru": 2, "vehicle": 0}, "missed": z}}
+        r = frame_recall(per, {"a": "day_dusk", "b": "night"})
+        self.assertEqual(set(r), {"day_dusk", "night", "all"})
+        self.assertAlmostEqual(r["day_dusk"]["recall"]["vru"]["recall"], 0.75)
+        self.assertAlmostEqual(r["night"]["recall"]["vru"]["recall"], 1.0)
+        self.assertAlmostEqual(r["all"]["recall"]["vru"]["recall"], 5 / 6)
+        self.assertAlmostEqual(r["all"]["recall_with_ignore_regions"]["vru"]["recall"], 6 / 7)
+        self.assertIsNone(r["night"]["recall"]["vehicle"]["recall"])
+        self.assertEqual(r["all"]["missed_per_frame"]["vru"], 0.5)
+
+    def test_frame_keys_seeded_and_complete(self):
+        from realworld.det_build import frame_keys
+        plan = {"frames": {"day_dusk": ["x/a:1", "x/a:2"], "night": ["x/b:3"]}}
+        k = frame_keys(plan)
+        self.assertEqual(sorted(k), [("day_dusk", "x/a", 1), ("day_dusk", "x/a", 2), ("night", "x/b", 3)])
+        self.assertEqual(k, frame_keys(plan))
+
+
 class BevView(unittest.TestCase):
     def test_bev_points_draws(self):
         from realworld.det_views import bev_points

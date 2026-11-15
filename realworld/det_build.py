@@ -29,12 +29,23 @@ label and his (detect/gt_audit.state_sig); more than `max_errors` in a stratum -
   page     one owner page -> a directory (realworld/det_second_page.html; blind; rows `polin__<id>` in `rw_owner_labels`)
   status   the labels read back so far -> pilot result, audit result per stratum, items still pending, the extra items a failed
            check sends to him (written to owner/extra.json for a further page)
+  frames   before the frame page: frame-audit rows in windows dropped since the draw are replaced by continuing the registered draw
+           (same pool, seed and seeded order, one row per 10 s block; a dropped row is passed over). Refuses once the page is built.
+  longbox  det-v1 Amendment 5 (detect/gt_longbox.py decide, unchanged thresholds) on the label set's long OpenBox VRU boxes
+           -> work/long_vru_fix.json, with counts under the final labels
+  frame-page   the frame audit (GT completeness): the 30 frames with every final GT box and ignore region drawn
+           (detect/gt_frame_audit.py views and page; the BEV draws the staged height band) -> a directory; key -> owner/frame_page_key.json
+  frame-score  his answers (an ArtifactData `frames` export) -> GT recall per class, per condition and overall -> owner/frame_result.json.
+           No bar (det-v1 §3.6.2): a disclosed limit, reported per condition
   freeze   -> labels/det_gt/<version>/{boxes.json, MANIFEST.json, prompts}: final labels, Amendment 5's long-box fix, input hashes
 
 Labels are read from ArtifactData exports (`out_dir` reads): one JSON file per document.
   IQ1M_DATA=$CAPSTONE_ROOT/data_s4/realworld_v4 envs/grt/bin/python realworld/det_build.py plan
   ... realworld/det_build.py page --page 1 --out <dir>
   ... realworld/det_build.py status --owner <export dir> --pilot <export dir>
+  ... realworld/det_build.py longbox --owner <dir> --pilot <dir>
+  ... realworld/det_build.py frame-page --owner <dir> --pilot <dir> --out <dir>
+  ... realworld/det_build.py frame-score --owner <dir> --pilot <dir> --labels <export>/frames
   ... realworld/det_build.py freeze --version det-gt-rw-A-v1 --owner <dir> --pilot <dir> --long-vru-fix <work/long_vru_fix.json>
 """
 import argparse
@@ -166,8 +177,9 @@ def labels_from_dir(d: str | None, prefix: str = "", keep_skips: bool = False) -
     return out
 
 
-def one_per_block(items: list, n: int, seed: int) -> list:
-    """Seeded order; at most one item per (trace, 10 s block) until n, then fill from the rest (a small pool)."""
+def one_per_block(items: list, n: int, seed: int, keep: set | None = None) -> list:
+    """Seeded order; at most one item per (trace, 10 s block) until n, then fill from the rest (a small pool). keep: only these ids may
+    be drawn; an item outside it is passed over in the same order without using its block (blocks and order are those of all items)."""
     from detect.gt_audit import blocks_for
     block = blocks_for([(t, r) for _, t, r in items])
     rng = np.random.default_rng(seed)
@@ -175,12 +187,14 @@ def one_per_block(items: list, n: int, seed: int) -> list:
     order = [items[j] for j in rng.permutation(len(items))]
     seen, out = set(), []
     for i, t, r in order:
+        if keep is not None and i not in keep:
+            continue
         if block[(t, r)] not in seen:
             seen.add(block[(t, r)])
             out.append(i)
         if len(out) == n:
             return out
-    return out + [i for i, _, _ in order if i not in out][:n - len(out)]
+    return out + [i for i, _, _ in order if i not in out and (keep is None or i in keep)][:n - len(out)]
 
 
 def cmd_plan(a) -> None:
@@ -383,8 +397,214 @@ def sha(p: Path) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+def rec_route(b: dict, routes: dict, dropped_row: bool) -> str:
+    """Pure: a working record's routing. Records without an item id are OpenBox VRU boxes in a vehicle (never labelled): geometry."""
+    if b["id"] is None:
+        assert is_geometry(b), b
+        return "dropped" if dropped_row else "geometry"
+    return routes[b["id"]]
+
+
+def final_records(r: dict) -> tuple:
+    """The working records of the label set with their final labels, as freeze writes them (before Amendment 5) -> (records, dropped)."""
+    from detect.gt_build import load_work
+    recs, _ = load_work()
+    drop = set()
+    for t in {b["trace"] for b in recs}:
+        rows = sorted({b["row"] for b in recs if b["trace"] == t})
+        drop |= {(t, x) for x, k in zip(rows, kept_rows_mask(t, rows)) if not k}
+    out, n_drop = [], 0
+    for b in recs:
+        x = rec_route(b, r["routes"], (b["trace"], b["row"]) in drop)
+        if x == "dropped":
+            n_drop += 1
+            continue
+        i = b["id"]
+        b["claude"], b["human"] = r["claude"].get(i), r["human"].get(i)
+        b["routing"] = "unresolved" if x in ("pending", "skipped") else x
+        b["final"] = final_label(b, b["claude"], b["human"], x)
+        out.append(b)
+    return out, n_drop
+
+
+def export_sha(dirs: list) -> str:
+    """One hash over every exported row file (path relative to its export dir, and content)."""
+    import hashlib
+    h = hashlib.sha256()
+    for d in dirs:
+        for f in sorted(Path(d).rglob("*.json")):
+            h.update(str(f.relative_to(d)).encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
+
+
+# ----- after his pages: frame draw repair, Amendment 5, frame audit -----
+
+def cmd_frames(a) -> None:
+    if (OWN / "frame_page_key.json").exists():
+        sys.exit("the frame page is built: the frame draw is fixed")
+    key, claude, pilot, cond = load()
+    plan = json.load(open(OWN / "plan.json"))
+    rj = json.load(open(WORK / "rows.json"))
+    for k, (c, n) in enumerate(AU["frames"].items()):
+        rows = [(f"{t}:{r}", t, r) for t, rs in rj["traces"].items() if cond[t] == c for r in rs]
+        orig = plan.get("frames_redrawn", {}).get(c, {}).get("drawn", plan["frames"][c])
+        assert sorted(one_per_block(rows, n, AU["seed"] + 100 + k)) == sorted(orig), f"{c}: not the registered draw"
+        keep = set()
+        for t, rs in rj["traces"].items():
+            if cond[t] == c:
+                keep |= {f"{t}:{r}" for r, m in zip(rs, kept_rows_mask(t, rs)) if m}
+        new = sorted(one_per_block(rows, n, AU["seed"] + 100 + k, keep))
+        assert set(orig) & keep <= set(new), "a kept frame of the registered draw was replaced"
+        if set(new) != set(orig):
+            plan.setdefault("frames_redrawn", {})[c] = {"drawn": sorted(orig), "removed": sorted(set(orig) - set(new)), "added": sorted(set(new) - set(orig)),
+                                                       "why": "rows in windows dropped from the curated set after the draw (sculpture, 11/15)"}
+        plan["frames"][c] = new
+        print(c, len(new), "frames;", plan.get("frames_redrawn", {}).get(c, "unchanged"))
+    json.dump(plan, open(OWN / "plan.json", "w"), indent=0)
+
+
+def cmd_longbox(a) -> None:
+    from detect import gt_longbox as L
+    from eval import det_score as S
+    recs, _ = final_records(evaluate(a))
+    plan, tally, cache = {}, Counter(), {}
+    for b in sorted((b for b in recs if b["id"] and L.is_long(b)), key=lambda b: (b["trace"], b["row"])):
+        k = (b["trace"], b["row"])
+        if k not in cache:
+            cache = {k: np.load(L.STAGE / b["trace"] / f"{b['row']:05d}.npz")["pts"]}
+        d = L.decide(b, cache[k])
+        plan[b["id"]] = d
+        counted = b["final"] == "pedestrian" and b["e"] >= L.GB.CFG["occluded_extent_m"] and S.in_region(b["x"], b["y"])
+        tally[("counted pedestrian" if counted else "other", d["action"])] += 1
+    out = WORK / "long_vru_fix.json"
+    json.dump({"rule": L.rule(), "amendment": "5", "scope": "long OpenBox VRU boxes of the label set (dropped windows left out)", "items": plan},
+              open(out, "w"), indent=1)
+    print(len(plan), "long OpenBox VRU boxes ->", out)
+    for k, v in sorted(tally.items()):
+        print(" ", k, v)
+    print("  ignore reasons:", Counter(d.get("why") for d in plan.values() if d["action"] == "ignore"))
+
+
+def frame_keys(plan: dict) -> list:
+    """Pure: the frame-audit rows [(condition, trace, row)] in a seeded page order."""
+    keys = [(c, *x.rsplit(":", 1)) for c in sorted(plan["frames"]) for x in plan["frames"][c]]
+    keys = [(c, t, int(r)) for c, t, r in keys]
+    return [keys[j] for j in np.random.default_rng(AU["seed"] + 2000).permutation(len(keys))]
+
+
+def frame_inputs(a) -> tuple:
+    """Final records with Amendment 5 applied, as freeze builds them, and the hashes the page and the score must share."""
+    from detect.gt_longbox import apply, load_plan
+    recs, _ = final_records(evaluate(a))
+    lf = WORK / "long_vru_fix.json"
+    n_fix = apply(recs, load_plan(lf))
+    h = {"labels_sha256": export_sha([d for d in (a.owner, a.pilot) if d]), "long_vru_fix_sha256": sha(lf), "plan_sha256": sha(OWN / "plan.json")}
+    return recs, n_fix, h
+
+
+def cmd_frame_page(a) -> None:
+    import cv2
+    from collections import defaultdict
+    from detect import gt_frame_audit as F
+    from detect.camera_labels import LabelCamera
+    from eval import det_score as S
+    plan = json.load(open(OWN / "plan.json"))
+    recs, n_fix, h = frame_inputs(a)
+    keys = frame_keys(plan)
+    for c, t, r in keys:
+        assert kept_rows_mask(t, [r])[0], f"{t}:{r} is not in the label set: run `frames` first"
+    rows = {}
+    for _, t, r in keys:
+        rows.setdefault(t, []).append(r)
+    pairs = F.frame_truths(recs, rows)
+    out = Path(a.out)
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    cam = LabelCamera()
+    stage = F.STAGE
+    lh = {t: json.load(open(stage / t / "rows.json"))["lidar_height_m"] for t in rows}
+    enc = lambda im, q: "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, q])[1].tobytes()).decode()
+    items, key_out = [], {}
+    for k, (c, t, r) in enumerate(keys):
+        img = cv2.imread(str(stage / t / f"{r:05d}.jpg"))          # gamma-lifted at night (det_stage.py), as on his pages
+        assert img is not None, (t, r)
+        P = pairs[(t, r)]
+        xy = np.load(stage / t / f"{r:05d}.npz")["bev_xy"]
+        fid = F.frame_id(t, r)
+        (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps({fid: {"cam": enc(F.camera_view(img, cam, P, lh[t]), 80),
+                                                                            "bev": enc(F.bev_view(t, r, P, pts_xy=xy), 88)}}))
+        n = defaultdict(int)
+        for tr, _ in P:
+            if S.in_region(tr.x, tr.y):
+                n[(tr.group, tr.kind)] += 1
+        items.append({"id": fid, "shard": f"{k:03d}", "trace": t, "row": r,
+                      "n": {"vru": n[("vru", "counted")], "vehicle": n[("vehicle", "counted")], "ignore": n[("vru", "ignore")] + n[("vehicle", "ignore")]}})
+        key_out[fid] = {"trace": t, "row": r, "condition": c}
+    page = (REPO / "detect/gt_frame_audit_page.html").read_text()
+    cfg = {"title": "Batch A Frame Audit", "collection": "frames", "shardPath": "data/shard_{k}.json",
+           "sub": f"{len(items)} frames from your batch A captures, day/dusk and night (night images brightened). Count the people and "
+                  "vehicles inside the green region that have no box and no magenta region."}
+    for k_ in ("/*__TITLE__*/", "/*__CONFIG__*/{}", "/*__DATA__*/[]"):
+        assert page.count(k_) == 1, k_
+    page = page.replace("/*__TITLE__*/", cfg["title"]).replace("/*__CONFIG__*/{}", json.dumps(cfg)).replace("/*__DATA__*/[]", json.dumps(items, separators=(",", ":")))
+    (out / "index.html").write_text(page)
+    json.dump({"frames": key_out, **h, "long_boxes_fixed": n_fix}, open(OWN / "frame_page_key.json", "w"), indent=1)
+    print(out / "index.html", len(items), "frames;", sum(i["n"]["vru"] for i in items), "pedestrian boxes,",
+          sum(i["n"]["vehicle"] for i in items), "vehicle boxes,", sum(i["n"]["ignore"] for i in items), "ignore regions in the region")
+
+
+def frame_recall(per: dict, cond_of: dict) -> dict:
+    """Pure: per = {frame id: {"boxed": {g: n}, "covered": {g: n}, "missed": {g: n}}} -> recall per condition and overall
+    (detect/gt_frame_audit.recall: boxed / (boxed + missed), Wilson 95 %), also with ignore regions counted as covered."""
+    from detect.gt_frame_audit import recall
+    out = {}
+    for c in sorted(set(cond_of.values())) + ["all"]:
+        fs = [f for f in per if c == "all" or cond_of[f] == c]
+        tot = {k: {g: sum(per[f][k][g] for f in fs) for g in ("vru", "vehicle")} for k in ("boxed", "covered", "missed")}
+        out[c] = {"frames": len(fs), "missed_per_frame": {g: tot["missed"][g] / len(fs) for g in ("vru", "vehicle")} if fs else None,
+                  "recall": recall(tot["boxed"], tot["missed"]), "recall_with_ignore_regions": recall(tot["covered"], tot["missed"])}
+    return out
+
+
+def cmd_frame_score(a) -> None:
+    from detect import gt_frame_audit as F
+    from detect.gt_audit import labels_from_dir as rows_of
+    from eval import det_score as S
+    key = json.load(open(OWN / "frame_page_key.json"))
+    ans = rows_of(Path(a.labels))
+    assert set(ans) <= set(key["frames"]), sorted(set(ans) - set(key["frames"]))[:5]
+    recs, _, h = frame_inputs(a)
+    for k, v in h.items():
+        assert key[k] == v, f"{k}: the page was built from other labels, another long-box plan or another plan"
+    snap = OWN / "frame_labels.json"
+    json.dump(ans, open(snap, "w"), indent=1)
+    rows = {}
+    for k in key["frames"].values():
+        rows.setdefault(k["trace"], []).append(k["row"])
+    pairs = F.frame_truths(recs, rows)
+    per, cond_of = {}, {}
+    for fid, k in key["frames"].items():
+        x = ans.get(fid, {})
+        x = x.get("data", x)
+        if "missed_vru" not in x:
+            continue
+        P = [tr for tr, _ in pairs[(k["trace"], k["row"])] if S.in_region(tr.x, tr.y)]
+        boxed = {g: sum(tr.group == g and tr.kind == "counted" for tr in P) for g in ("vru", "vehicle")}
+        per[fid] = {"boxed": boxed, "covered": {g: boxed[g] + sum(tr.group == g and tr.kind == "ignore" for tr in P) for g in ("vru", "vehicle")},
+                    "missed": {"vru": int(x["missed_vru"]), "vehicle": int(x["missed_vehicle"])}, "note": x.get("note", "")}
+        cond_of[fid] = k["condition"]
+    res = {"frames": len(per), "skipped": len(key["frames"]) - len(per), "by_condition": frame_recall(per, cond_of),
+           "labels_sha256": sha(snap), "per_frame": per}
+    json.dump(res, open(OWN / "frame_result.json", "w"), indent=1)
+    print(f"{res['frames']} frames ({res['skipped']} skipped)")
+    for c, v in res["by_condition"].items():
+        for g in ("vru", "vehicle"):
+            r, ri = v["recall"][g], v["recall_with_ignore_regions"][g]
+            print(f"  {c:8s} {g:8s} boxed {r['boxed']:3d} missed {r['missed']:3d} recall {r['recall']} {r['wilson95']}; with ignore {ri['recall']}")
+    print("  notes:", {f: v["note"] for f, v in per.items() if v["note"]})
+
+
 def cmd_freeze(a) -> None:
-    from detect.gt_build import ROOT, load_work
+    from detect.gt_build import ROOT
     from detect.gt_longbox import apply, load_plan
     out = ROOT / a.version
     if out.exists():
@@ -397,13 +617,14 @@ def cmd_freeze(a) -> None:
     pend = [i for i, x in r["routes"].items() if x == "pending"]
     if pend and not a.accept_pending:
         sys.exit(f"{len(pend)} items still need Po-Lin's label ({len(r['extra'])} on no page yet): pass --accept-pending to freeze them as unresolved")
-    recs, _ = load_work()
-    n_drop = sum(r["routes"][b["id"]] == "dropped" for b in recs)
-    recs = [b for b in recs if r["routes"][b["id"]] != "dropped"]
-    for b in recs:
-        i = b["id"]
-        b["claude"], b["human"], b["routing"] = r["claude"].get(i), r["human"].get(i), ("unresolved" if r["routes"][i] in ("pending", "skipped") else r["routes"][i])
-        b["final"] = final_label(b, b["claude"], b["human"], r["routes"][i])
+    fr = OWN / "frame_result.json"
+    if not fr.exists():
+        sys.exit("frame audit not scored (frame-page, his answers, frame-score): the manifest records it")
+    fkey = json.load(open(OWN / "frame_page_key.json"))
+    recs, n_drop = final_records(r)
+    if Path(a.long_vru_fix).resolve() != (WORK / "long_vru_fix.json").resolve() or fkey["long_vru_fix_sha256"] != sha(WORK / "long_vru_fix.json") \
+            or fkey["labels_sha256"] != export_sha([d for d in (a.owner, a.pilot) if d]):
+        sys.exit("the frame audit was drawn on other final boxes (labels or long-box plan changed since frame-page)")
     n_fix = apply(recs, load_plan(a.long_vru_fix))
     out.mkdir(parents=True)
     (out / "boxes.json").write_text(json.dumps(recs))
@@ -421,6 +642,7 @@ def cmd_freeze(a) -> None:
            "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "rows.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
            "dropped_items": n_drop, "curate_config_sha256": sha(REPO / "configs/realworld_curate.yaml"),
            "pilot": {k: v for k, v in r["pilot"].items()}, "audit": r["audit"], "failed_strata": r["failed_strata"],
+           "frame_audit": {k: v for k, v in json.load(open(fr)).items() if k != "per_frame"} | {"result_sha256": sha(fr)},
            "long_vru_fix": {"rule": "det-v1 Amendment 5", "boxes": n_fix, "refit": sum(b.get("long_fix", {}).get("action") == "refit" for b in recs)},
            "counts": dict(Counter(b["routing"] for b in recs))}
     (out / "MANIFEST.json").write_text(json.dumps(man, indent=1))
@@ -429,13 +651,14 @@ def cmd_freeze(a) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("cmd", choices=["plan", "extra", "prune", "page", "status", "freeze"])
+    p.add_argument("cmd", choices=["plan", "extra", "prune", "page", "status", "frames", "longbox", "frame-page", "frame-score", "freeze"])
     p.add_argument("--confirm-empty", action="store_true")
     p.add_argument("--rule", default="sculpture", help="extra: sculpture, or manual-<name> with --ids and --why")
     p.add_argument("--ids", nargs="*")
     p.add_argument("--why")
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--out")
+    p.add_argument("--labels", help="frame-score: ArtifactData export of the frame page's `frames`")
     p.add_argument("--owner", help="ArtifactData export of the owner pages' `rw_owner_labels`")
     p.add_argument("--pilot", help="ArtifactData export of the pilot page's `labels`")
     p.add_argument("--version", default=RW["version"])
@@ -445,7 +668,8 @@ def main() -> None:
     a = p.parse_args()
     if a.cmd == "freeze" and not a.long_vru_fix:
         sys.exit("Amendment 5: pass --long-vru-fix (detect/gt_longbox.py plan)")
-    {"plan": cmd_plan, "extra": cmd_extra, "prune": cmd_prune, "page": cmd_page, "status": cmd_status, "freeze": cmd_freeze}[a.cmd](a)
+    {"plan": cmd_plan, "extra": cmd_extra, "prune": cmd_prune, "page": cmd_page, "status": cmd_status, "frames": cmd_frames,
+     "longbox": cmd_longbox, "frame-page": cmd_frame_page, "frame-score": cmd_frame_score, "freeze": cmd_freeze}[a.cmd](a)
 
 
 if __name__ == "__main__":
