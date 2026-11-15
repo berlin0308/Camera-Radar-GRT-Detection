@@ -268,7 +268,7 @@ def cmd_power(a) -> None:
         st = json.load(open(card))["by_condition"]
         full = out["k"][str(max(a.ks))]
         out["count_matched"] = {c: {"near_vru": st[c]["near_vru"], "blocks": st[c]["blocks"],
-                                    **{m: count_matched(full[m], near, st[c]["near_vru"]) for m in full if m != "near_vru" and full[m] is not None}}
+                                    **{m: count_matched(full[m], full["near_vru"], st[c]["near_vru"]) for m in full if m != "near_vru" and full[m] is not None}}
                                 for c in st}
     (OUT / f"{VERSION}-power.json").write_text(json.dumps(out, indent=1, default=float))
     print("->", OUT / f"{VERSION}-power.json")
