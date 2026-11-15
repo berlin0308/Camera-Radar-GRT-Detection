@@ -6,6 +6,9 @@ Routing of an item (`route`, pure):
   owner      Po-Lin labelled it (on his owner pages or the pilot page): his label is final, whatever Claude said
   skipped    he skipped it (the pilot page's Skip): unresolved, as a skipped det-v1 queue item, unless Claude's `high` stands
   accepted   Claude answered `high`, and neither the pilot rule (night) nor a failed audit stratum sends it to him
+  dropped    its row's window was dropped from the curated set after the pages were built (realworld/curate.py overrides; the
+             sculpture windows, Po-Lin 11/15): not in the label set. Audit statistics still use every audit item, dropped or not,
+             so a drop never changes an audit result already read.
   pending    everything else: it needs his label. At freeze an item still pending is unresolved (det-v1 §2.3: a teacher box becomes an
              ignore region, a candidate adds nothing); `freeze` refuses unless --accept-pending, and records the count
 Pilot rule (det-v1 A2): 2 or more errors among Claude's night `high` answers on the pilot -> every night `high` item goes to him.
@@ -22,6 +25,7 @@ label and his (detect/gt_audit.state_sig); more than `max_errors` in a stratum -
            `--rule manual-<name> --ids ... --why ...`: named items he asked to see (each must be on no page yet), with his reason.
            `--rule failed-strata --owner <dir> --pilot <dir>`: the registered audit consequence, every item a failed stratum (or the
            pilot rule) sends to him that is on no page yet.
+  prune    a page nobody has labelled yet, rebuilt without the items of dropped windows (audit items stay); --confirm-empty
   page     one owner page -> a directory (realworld/det_second_page.html; blind; rows `polin__<id>` in `rw_owner_labels`)
   status   the labels read back so far -> pilot result, audit result per stratum, items still pending, the extra items a failed
            check sends to him (written to owner/extra.json for a further page)
@@ -317,11 +321,51 @@ def evaluate(a) -> dict:
     audits = {s: check(v, key, claude, human, AU["max_errors"]) for s, v in plan["audit"].items()}
     failed = {s for s, r in audits.items() if not r["pass"]}       # more than max_errors already: fails whatever the unlabelled rest says
     routes = {i: route(b, claude.get(i), human.get(i), cond[b["trace"]], pilot_failed, failed) for i, b in key.items()}
+    for i in dropped_items(key):
+        routes[i] = "dropped"
     on_pages = {i for p in plan["pages"] for i in p["ids"]} | set(pilot)
     extra = sorted(i for i, r in routes.items() if r == "pending" and i not in on_pages)
     return {"key": key, "claude": claude, "human": human, "routes": routes, "pilot": {"done": pilot_done, "labelled": sum(bool(pil.get(i, {}).get("label")) for i in pilot),
             "skipped": sum(bool(pil.get(i, {}).get("skipped")) and not pil[i].get("label") for i in pilot), "of": len(pilot), "night_high": pc,
             "failed": pilot_failed}, "audit": audits, "failed_strata": sorted(failed), "extra": extra}
+
+
+def dropped_items(key: dict) -> set:
+    """Items whose row lies in a window the curated set no longer keeps (realworld/curate.py keep_mask on the row's radar time)."""
+    out = set()
+    for t in {b["trace"] for b in key.values()}:
+        ids = [i for i, b in key.items() if b["trace"] == t]
+        keep = kept_rows_mask(t, [key[i]["row"] for i in ids])
+        out |= {i for i, k in zip(ids, keep) if not k}
+    return out
+
+
+def kept_rows_mask(trace: str, rows: list) -> np.ndarray:
+    from realworld.curate import keep_mask
+    ts = np.load(DATA / "cache/lidar_bev/clean" / trace / "ts.npy")
+    return keep_mask(trace.split("/")[1], ts[np.asarray(rows, int)])
+
+
+def prune_ids(ids: list, dropped: set, audit: set) -> list:
+    """Pure: a page's ids without its dropped items, keeping every audit item (the registered draw stays complete), order kept."""
+    return [i for i in ids if i not in dropped or i in audit]
+
+
+def cmd_prune(a) -> None:
+    """Rebuild the plan entry of a page nobody has labelled yet without its dropped items. --confirm-empty: the caller checked the page's
+    `rw_owner_labels` collection is empty (this script cannot read the page database)."""
+    if not a.confirm_empty:
+        sys.exit("pass --confirm-empty after checking that the page's rw_owner_labels collection is empty")
+    key, claude, pilot, cond = load()
+    plan = json.load(open(OWN / "plan.json"))
+    p = next(x for x in plan["pages"] if x["page"] == a.page)
+    audit = {i for v in plan["audit"].values() for i in v}
+    new = prune_ids(p["ids"], dropped_items(key), audit)
+    p.setdefault("pruned", []).append({"removed": [i for i in p["ids"] if i not in set(new)], "why": "rows in windows dropped from the curated set"})
+    p["ids"] = new
+    p.pop("order", None)
+    json.dump(plan, open(OWN / "plan.json", "w"), indent=0)
+    print(json.dumps({"page": a.page, "items": len(new), "removed": len(p["pruned"][-1]["removed"])}))
 
 
 def cmd_status(a) -> None:
@@ -354,6 +398,8 @@ def cmd_freeze(a) -> None:
     if pend and not a.accept_pending:
         sys.exit(f"{len(pend)} items still need Po-Lin's label ({len(r['extra'])} on no page yet): pass --accept-pending to freeze them as unresolved")
     recs, _ = load_work()
+    n_drop = sum(r["routes"][b["id"]] == "dropped" for b in recs)
+    recs = [b for b in recs if r["routes"][b["id"]] != "dropped"]
     for b in recs:
         i = b["id"]
         b["claude"], b["human"], b["routing"] = r["claude"].get(i), r["human"].get(i), ("unresolved" if r["routes"][i] in ("pending", "skipped") else r["routes"][i])
@@ -361,6 +407,9 @@ def cmd_freeze(a) -> None:
     n_fix = apply(recs, load_plan(a.long_vru_fix))
     out.mkdir(parents=True)
     (out / "boxes.json").write_text(json.dumps(recs))
+    rj = json.load(open(WORK / "rows.json"))
+    kept = {t: [int(x) for x, k in zip(rows, kept_rows_mask(t, rows)) if k] for t, rows in rj["traces"].items()}
+    (out / "rows.json").write_text(json.dumps({"version": a.version, "traces": kept}))
     for f in ("prompt_openbox.txt", "prompt_voxelnext.txt"):
         (out / f).write_text((WORK / "claude" / f).read_text())
     inputs = sorted({str(p) for p in WORK.glob("candidates__*.json")} | {str(WORK / f) for f in ("key.json", "claude/claude.json", "rows.json", "owner/plan.json", "second/pilot.json")}
@@ -369,7 +418,8 @@ def cmd_freeze(a) -> None:
     man = {"version": a.version, "protocol": "det-v1 + docs/designs/realworld-det-labels.md (owner review)", "batch": RW["batch"], "commit": commit,
            "time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": "claude-opus-5-5 (Message Batches API)", "rater": "owner only (Po-Lin)",
            "config_sha256": {f: sha(REPO / f) for f in ("configs/det_protocol.yaml", "configs/det_protocol_rw.yaml")},
-           "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
+           "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "rows.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
+           "dropped_items": n_drop, "curate_config_sha256": sha(REPO / "configs/realworld_curate.yaml"),
            "pilot": {k: v for k, v in r["pilot"].items()}, "audit": r["audit"], "failed_strata": r["failed_strata"],
            "long_vru_fix": {"rule": "det-v1 Amendment 5", "boxes": n_fix, "refit": sum(b.get("long_fix", {}).get("action") == "refit" for b in recs)},
            "counts": dict(Counter(b["routing"] for b in recs))}
@@ -379,7 +429,8 @@ def cmd_freeze(a) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("cmd", choices=["plan", "extra", "page", "status", "freeze"])
+    p.add_argument("cmd", choices=["plan", "extra", "prune", "page", "status", "freeze"])
+    p.add_argument("--confirm-empty", action="store_true")
     p.add_argument("--rule", default="sculpture", help="extra: sculpture, or manual-<name> with --ids and --why")
     p.add_argument("--ids", nargs="*")
     p.add_argument("--why")
@@ -394,7 +445,7 @@ def main() -> None:
     a = p.parse_args()
     if a.cmd == "freeze" and not a.long_vru_fix:
         sys.exit("Amendment 5: pass --long-vru-fix (detect/gt_longbox.py plan)")
-    {"plan": cmd_plan, "extra": cmd_extra, "page": cmd_page, "status": cmd_status, "freeze": cmd_freeze}[a.cmd](a)
+    {"plan": cmd_plan, "extra": cmd_extra, "prune": cmd_prune, "page": cmd_page, "status": cmd_status, "freeze": cmd_freeze}[a.cmd](a)
 
 
 if __name__ == "__main__":

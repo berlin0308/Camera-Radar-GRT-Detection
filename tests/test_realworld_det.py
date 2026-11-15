@@ -223,6 +223,13 @@ class SculptureCheck(unittest.TestCase):
         self.assertEqual(sculpture_windows(key, claude, win, min_depictions=4), set())
 
 
+class Prune(unittest.TestCase):
+    def test_prune_keeps_audit_and_order(self):
+        from realworld.det_build import prune_ids
+        self.assertEqual(prune_ids(["a", "b", "c", "d"], {"b", "c"}, {"c"}), ["a", "c", "d"])
+        self.assertEqual(prune_ids(["a"], set(), set()), ["a"])
+
+
 class BevView(unittest.TestCase):
     def test_bev_points_draws(self):
         from realworld.det_views import bev_points

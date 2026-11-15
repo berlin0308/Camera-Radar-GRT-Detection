@@ -335,6 +335,15 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
 - **Page 7** (`det_build.py extra --rule failed-strata`): every Claude-high day/dusk pedestrian not yet on a page, **428 items**. https://claude.ai/artifact/V7x9u99ZcdVC3Byu29kBon
 - Other strata so far: VRU night 0 errors in 18; vehicles 0 in 22.
 
+**Amendment 2026-11-15: the sculpture windows leave the label set** (Po-Lin: "可以把雕塑的都帮我删掉吗？", then, of the options shown, "整段窗口移出标注集").
+- Windows 23 and 50–53 of 10/29 16:12 are dropped from the curated set. They are `overrides` in `configs/realworld_curate.yaml` with reason "sculpture"; `keep.csv` and `index.csv` are regenerated.
+- 229 items and 62 of 1,281 label rows go. `det_build` routes their items `dropped`, and `freeze` leaves them out of `boxes.json` and writes the kept rows (`rows.json`).
+- **The audit result is kept.** Audit statistics use every audit item of the registered draw, including the 3 in dropped windows (`903831`, `aafe50`, `5df630`). So `high_vru_day_dusk` still fails (2 errors in 18), and page 7 stays. Dropping the windows that held the errors does not undo a failure that was already read.
+- Pages 4 and 7 had no labels yet (both collections read empty) and were rebuilt at the same URLs without their dropped non-audit items (`det_build.py prune`):
+  - page 4: 395 → 359;
+  - page 7: 428 → 413.
+- Labels already given on pages 1–3, 5 and 6 to dropped items are kept in the exports, but do not enter the label set.
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
