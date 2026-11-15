@@ -154,6 +154,11 @@ class OwnerRouting(unittest.TestCase):
         self.assertEqual(route(_box(), hi, None, "day_dusk", True, set()), "accepted")         # pilot rule is night only
         self.assertEqual(route(_box(), hi, None, "day_dusk", False, {"high_vru_day_dusk"}), "pending")   # failed stratum
         self.assertEqual(route(_box(), hi, None, "day_dusk", False, {"high_vehicle"}), "accepted")
+        skip = {"skipped": True}
+        self.assertEqual(route(_box(), med, skip, "day_dusk", False, set()), "skipped")         # a skipped non-high item: unresolved
+        self.assertEqual(route(_box(), hi, skip, "day_dusk", False, set()), "accepted")         # a skipped high item keeps Claude's
+        self.assertEqual(route(_box(), hi, skip, "night", True, set()), "skipped")
+        self.assertIsNone(final_label(_box(), med, skip, "skipped"))
         b = _box()
         self.assertEqual(final_label(b, hi, po, "owner"), "other")
         self.assertEqual(final_label(b, hi, None, "accepted"), "pedestrian")
@@ -194,6 +199,9 @@ class OwnerRouting(unittest.TestCase):
             (d / "polin__def456.json").write_text(json.dumps({"label": ""}))
             self.assertEqual(labels_from_dir(t, "polin__"), {"abc123": {"label": "vehicle"}})
             self.assertEqual(set(labels_from_dir(t)), {"polin__abc123", "test-eng__abc123"})
+            (d / "polin__0aa0aa.json").write_text(json.dumps({"skipped": True, "note": ""}))
+            self.assertNotIn("0aa0aa", labels_from_dir(t, "polin__"))
+            self.assertEqual(labels_from_dir(t, "polin__", keep_skips=True)["0aa0aa"], {"skipped": True, "note": ""})
 
 
 class BevView(unittest.TestCase):

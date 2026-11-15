@@ -291,6 +291,18 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
 - **Freeze** as `det-gt-rw-A-v1`, with det-v1 §2.3 states and the Amendment 5 long-box fix. The manifest records `rater: owner only`, the pilot and audit results, any failed strata, and a hash of every exported row.
 - **His time.** 40 + 1,580 = 1,620 items, about 3.3 h at 7.3 s/item, plus the frame audit (about 15 min). If the pilot fails at night, add about 190 items (about 25 min).
 
+**Pilot result (11/15, `det_build.py status` on the `labels` export of 11:36 Taipei, after Po-Lin's correction).**
+- 40 items: 38 labelled and 2 skipped.
+  - `5c450b`: day, Claude `high` vehicle. Claude's label stands.
+  - `28e5e2`: day, Claude `medium` other. Unresolved, as a skipped det-v1 queue item.
+- Agreement with Claude: 36 of 38 (day/dusk 17 of 18, night 19 of 20).
+- Claude's `high` answers: right 7 of 7 in day/dusk and 7 of 7 at night. **Night `high` errors: 0**, so the A2 rule keeps the night `high` items accepted and the scope stays at the 4 pages of 395.
+- The two disagreements are both Claude `low` answers:
+  - `977444`, day: Po-Lin unclear, Claude pedestrian;
+  - `49aedd`, night: Po-Lin other, Claude unclear.
+- **Correction:** `ab88d1` (day, a painted statue figure) was first labelled pedestrian, against Claude's `medium` depiction. Po-Lin, shown the disagreement by main: "这我记错了，你是对的". The row now reads depiction, with `corrected_from: pedestrian` and a note (version 2). Before the correction: 35 of 38 agree. The A2 result does not change either way: the item is not a night `high` one.
+- Code change made with this result: a skip on the pilot page is a decision, not a missing label. A skipped item counts as done for the pilot; it is unresolved unless Claude's `high` stands.
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
