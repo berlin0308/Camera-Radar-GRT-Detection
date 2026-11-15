@@ -24,6 +24,13 @@ import yaml  # noqa: E402
 RW = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
 
 
+def ensure_dirs(cl: Path) -> None:
+    """The work folders gt_claude_api writes into: claude/raw (verbatim replies) and claude/api (submitted, usage, via). det-v1's agent
+    path created raw/ before the API path existed; a fresh batch starts without it (11/15: collect failed on the first reply)."""
+    for d in (cl / "raw", cl / "api"):
+        d.mkdir(parents=True, exist_ok=True)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("cmd", choices=["batches", "submit", "collect", "reask", "cost", "parse"])
@@ -40,7 +47,7 @@ def main() -> None:
         return GC.cmd_parse(argparse.Namespace())
     from detect import gt_claude_api as API
     API.CAP_USD = float(RW["claude"]["cap_usd"])
-    API.API.mkdir(parents=True, exist_ok=True)
+    ensure_dirs(API.CL)
     os.umask(0o077)
     ns = argparse.Namespace(usd_per_request=a.usd_per_request, dry=a.dry, wait=a.wait)
     {"submit": API.cmd_submit, "collect": API.cmd_collect, "reask": API.cmd_reask, "cost": API.cmd_cost}[a.cmd](ns)

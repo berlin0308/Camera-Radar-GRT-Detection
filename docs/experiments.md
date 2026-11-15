@@ -1472,3 +1472,21 @@ These are the first v5 fusion APs. Section 17.2's contrast is computed on the co
   - C+R-GRT is ahead on night S4 (+0.096) and smoke S3 (+0.163, both variants).
   - Elsewhere the CI includes 0.
 - **Provenance.** Config sha256 `ceca7e99…`, v5 fingerprint `384d484897ee`. Track A fingerprint unchanged. No GPU; final folds were not read.
+
+## 2026-11-15 — Real capture batch A labels: candidates, Claude pass, Yihao page 1 and Po-Lin's pilot (`docs/designs/realworld-det-labels.md`)
+
+- **Curation (PR #60).** 5 captures, 63.0 min → 22.1 min kept (132 of 381 windows). Label rows: 1,281 (KEEP windows, not static).
+- **OpenBox** (`realworld/det_stage.py openbox`, GPU 1, A6000, tmux `rwA_openbox`). 10:33–10:57 Taipei, EXIT 0. 2,374 boxes (night 577 on the gamma-lifted frames, gamma 0.371). Ledger `rwdet`: 0.40 of 1 GPU-h.
+- **Candidates.** OpenBox 2,358 and VoxelNeXt-only 554 → **2,893 items**, all with views (`realworld/det_candidates.py`, `det_views.py`).
+- **Claude**:
+  - Batches API, `claude-opus-5-5`, 290 requests submitted 11:00 Taipei. All 290 succeeded, 0 errored, 0 missing or malformed answers, no re-ask.
+  - **Cost USD 9.37** (estimate 10.15, cap 25).
+  - The first collect stopped on a missing `claude/raw` folder. It crashed before writing any reply; usage is logged only after a reply is written. Fixed in `realworld/det_claude.py` (`ensure_dirs`), collect re-run, nothing resubmitted.
+  - `high` answers: day and dusk 1,155 of 2,172 (0.53), night 223 of 721 (0.31); det-v1 0.67.
+- **Pages** (private; Po-Lin shares them):
+  - Yihao page 1, 450 items including 10 det-v1 gold: https://claude.ai/artifact/GHmXL7to7aTTsuVQase2jC (collection `rw_box_labels`).
+  - Po-Lin's pilot, 40 items, 5 per condition × source × range band: https://claude.ai/artifact/2rHJvEcpdpcpuH4exTkySH (collection `labels`).
+  - Both checked with one probe row each (Yihao's written at `interact` level), read back and deleted.
+- **Still to come:**
+  - Yihao pages 2–7: gold from Po-Lin's clear pilot labels, via `det_second.py gold`;
+  - merge → queue → audits → freeze `det-gt-rw-A-v1`.
