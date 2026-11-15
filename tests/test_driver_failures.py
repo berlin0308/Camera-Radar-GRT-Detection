@@ -54,6 +54,7 @@ DRIVERS = {
     "run_v5_s5": (["tail", "cfar", "fifth", "ptbreeze"], "V5 S5 tail cfar DONE", "cfar_to_bev.py .*--degrade rain_s1 .*--traces outdoor/fifth"),
     "run_v5_phase1": (["phase", "1a", "2"], "V5 phase 1a DONE", "sbev.forward_v5 --column cr_grt --fold fifth --seed 0 --split test"),
     "run_v5x_tok": (["all", "2"], "V5X all DONE", "sbev.forward_v5x --column cr_tok --fold fifth --seed 0 --split test"),
+    "run_v5x_lidar": (["cl", "2"], "V5X cl DONE", "sbev.forward_v5xl --column c_l --fold fifth --seed 0 --split test"),
 }
 
 
@@ -119,6 +120,8 @@ class DriverCase(unittest.TestCase):
         (self.s4 / "scoreboard_v5/phase1_go").touch()
         (self.s4 / "scoreboard_v5/v5x/runs/cr_tok_fifth_s0").mkdir(parents=True)   # run_v5x_tok.sh all: the training stage was run before
         (self.s4 / "scoreboard_v5/v5x/runs/cr_tok_fifth_s0/trained.ok").touch()
+        (self.s4 / "scoreboard_v5/v5x/runs/c_l_fifth_s0").mkdir(parents=True)        # run_v5x_lidar.sh cl: likewise
+        (self.s4 / "scoreboard_v5/v5x/runs/c_l_fifth_s0/trained.ok").touch()
         self.memstat = self.tmp / "memory.stat"   # run_cosmos_q3.sh waits on real memory use otherwise
         self.memstat.write_text("anon 0\n")
 
