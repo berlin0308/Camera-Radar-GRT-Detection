@@ -12,12 +12,13 @@ Every other window is DROPPED with its first failing reason: indoor_unreviewed, 
 `overrides` (after looking at the sheet) wins; the rule's reason stays in `auto_reason`. `static` (rig set down,
 from the KISS-ICP pose when one exists) is recorded as a flag and does not drop a window.
 
+Every capture belongs to a real capture batch (`batches` in the yaml; A = the five captures of 10/29-11/05); each batch gets its own label set.
 Raw captures are only read. Output, one folder per capture, next to the raw ones:
   data/iq1m/realworld_curated/<capture>/  keep.csv, keep.json (what label / scoring code reads: `kept_windows`, `keep_mask`),
                                           detections.json (camera boxes, reused on a rerun), keep_drop.jpg (contact sheet),
                                           camera, lidar, radar, imu, config.yaml -> relative symlinks to the raw capture
   data/iq1m/realworld_curated/index.csv   every curated capture's keep.csv, rebuilt on every run
-A new capture: copy it to data/iq1m/realworld/<capture>, run this, look at keep_drop.jpg, add its indoor ranges to
+A new capture: copy it to data/iq1m/realworld/<capture>, add `<capture>: <batch>` under `batches`, run this, look at keep_drop.jpg, add its indoor ranges to
 configs/realworld_curate.yaml (`[]` if outdoor throughout), run again (detections are reused). CPU only, nice 19, <= 8 threads.
 
   envs/grt/bin/python realworld/curate.py data/iq1m/realworld/<capture> [--vxn <det.npz>] [--pose <pose.npz>] [--redetect]
@@ -45,7 +46,7 @@ from iq1m_paths import FULL_DATA, SWEEP_DATA, THIRD_PARTY  # noqa: E402
 RAW = FULL_DATA / "iq1m/realworld"
 CURATED = FULL_DATA / "iq1m/realworld_curated"
 LINKS = ("camera", "lidar", "radar", "imu", "config.yaml")
-COLUMNS = ["capture", "window", "t0", "t1", "n_person", "n_vehicle", "condition", "keep", "reason", "static", "n_person_cam", "n_vehicle_cam",
+COLUMNS = ["batch", "capture", "window", "t0", "t1", "n_person", "n_vehicle", "condition", "keep", "reason", "static", "n_person_cam", "n_vehicle_cam",
            "n_vru_vxn", "n_vehicle_vxn", "luma", "pitch", "roll", "unsynced_share", "auto_reason"]
 REASONS = ("indoor_unreviewed", "indoor", "tilted", "sync", "short", "empty")
 # Defaults for the five captures of protocol v4 (caches that already exist; a new capture has neither until they are made)
@@ -138,6 +139,11 @@ def lift(img: np.ndarray, c: dict) -> tuple:
 
 def load(capture: str) -> dict:
     return json.load(open(CURATED / capture / "keep.json"))
+
+
+def captures_of(batch: str) -> list:
+    """Curated captures of one real capture batch, in name order."""
+    return sorted(cap for cap, b in (cfg().get("batches") or {}).items() if b == batch and (CURATED / cap / "keep.json").exists())
 
 
 def kept_windows(capture: str) -> list:
@@ -289,6 +295,7 @@ def write_index() -> Path:
     rows = []
     for f in sorted(CURATED.glob("*/keep.csv")):
         rows += list(csv.DictReader(open(f)))
+    rows.sort(key=lambda r: (r.get("batch", ""), r["capture"], int(r["window"])))
     p = CURATED / "index.csv"
     with open(p, "w", newline="") as fh:
         w = csv.DictWriter(fh, COLUMNS)
@@ -303,6 +310,9 @@ def curate(capture_dir: Path, vxn: Path | None, pose: Path | None, redetect: boo
     capture = capture_dir.resolve().name
     if capture_dir.resolve() != (RAW / capture).resolve():
         raise SystemExit(f"{capture_dir}: a capture must live in {RAW} (raw, read only)")
+    batch = (c.get("batches") or {}).get(capture)
+    if batch is None:
+        raise SystemExit(f"{capture}: no batch. Add `{capture}: <batch>` under `batches:` in configs/realworld_curate.yaml first")
     trace = f"realworld/{capture}"
     rts = np.fromfile(RAW / capture / "radar/ts", "f8")
     t0 = float(rts[0])
@@ -346,7 +356,7 @@ def curate(capture_dir: Path, vxn: Path | None, pose: Path | None, redetect: boo
         auto = decide(w, c, ranges is not None)
         keep, reason = override(auto, (c.get("overrides") or {}).get(capture, {}).get(k))
         sp = speed[k]
-        rows.append({"capture": capture, "window": k, "t0": round(t0 + k * W, 3), "t1": round(t0 + (k + 1) * W, 3), "n_person": n[0], "n_vehicle": n[1],
+        rows.append({"batch": batch, "capture": capture, "window": k, "t0": round(t0 + k * W, 3), "t1": round(t0 + (k + 1) * W, 3), "n_person": n[0], "n_vehicle": n[1],
                      "condition": condition_of(sun_elevation(t0 + (k + 0.5) * W), c["condition"]), "keep": keep, "reason": reason,
                      "static": "unknown" if math.isnan(sp) else ("yes" if sp < c["static_speed_max"] else "no"), "n_person_cam": ncam[0],
                      "n_vehicle_cam": ncam[1], "n_vru_vxn": "" if k not in nv else nv[k][0], "n_vehicle_vxn": "" if k not in nv else nv[k][1],
@@ -355,11 +365,11 @@ def curate(capture_dir: Path, vxn: Path | None, pose: Path | None, redetect: boo
         wr = csv.DictWriter(fh, COLUMNS)
         wr.writeheader()
         wr.writerows(rows)
-    summ = {"capture": capture, "windows": nwin, "kept": sum(r["keep"] for r in rows), "minutes": round(float(rts[-1] - t0) / 60, 1),
+    summ = {"batch": batch, "capture": capture, "windows": nwin, "kept": sum(r["keep"] for r in rows), "minutes": round(float(rts[-1] - t0) / 60, 1),
             "minutes_kept": round(sum(min(W, rts[-1] - r["t0"]) for r in rows if r["keep"]) / 60, 1),
             "drop_reasons": {x: sum(r["reason"] == x for r in rows) for x in REASONS}, "overrides": sum(r["reason"].startswith("override") for r in rows),
             "persons_kept": sum(r["n_person"] for r in rows if r["keep"]), "vehicles_kept": sum(r["n_vehicle"] for r in rows if r["keep"])}
-    json.dump({"capture": capture, "trace": trace, "t0_unix": t0, "window_s": W, "config": "configs/realworld_curate.yaml", "vxn": str(vxn) if vxn else None,
+    json.dump({"batch": batch, "capture": capture, "trace": trace, "t0_unix": t0, "window_s": W, "config": "configs/realworld_curate.yaml", "vxn": str(vxn) if vxn else None,
                "pose": str(pose) if pose else None, "summary": summ, "windows": rows}, open(out / "keep.json", "w"), indent=1)
     sheet(out / "keep_drop.jpg", thumbs, rows)
     write_index()

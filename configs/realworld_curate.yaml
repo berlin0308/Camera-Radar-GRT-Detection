@@ -23,6 +23,14 @@ sync:
   max_gap_s: 0.05               # a radar frame whose nearest LiDAR or camera frame is further away than this is "unsynced"
   bad_share: 0.25               # a window with more unsynced radar frames than this is dropped ("sync")
 min_window_s: 5.0               # a last window shorter than this is dropped ("short")
+# Real capture batches (Po-Lin 2026-11-15): every capture belongs to one batch, and each batch gets its own label set (det-gt-rw-<batch>-v1),
+# so a later batch is appended without touching an earlier one. curate.py refuses a capture with no batch here: add it before the first run.
+batches:
+  2026-10-29.15-49-40: A
+  2026-10-29.16-12-38: A
+  2026-10-29.16-27-55: A
+  2026-11-03.17-11-37: A
+  2026-11-05.19-11-08: A
 # Indoor windows: visual audit of the contact sheet, inclusive [first, last] window ranges. A capture not listed here gets
 # `indoor_unreviewed` for every window (never kept) until Po-Lin adds its ranges ([] = outdoor throughout) and reruns curate.py.
 indoor_windows:

@@ -92,6 +92,7 @@ class ConfigMatchesV4(unittest.TestCase):
         self.assertEqual(c["static_speed_max"], v4["windows"]["static_speed_max"])
         for cap, ranges in v4["indoor_windows"].items():
             self.assertEqual(c["indoor_windows"][cap], ranges, cap)
+        self.assertEqual({cap: c["batches"][cap] for cap in v4["captures"]}, {cap: "A" for cap in v4["captures"]})   # real capture batch A
         det = yaml.safe_load(open(REPO / "configs/det_protocol.yaml"))
         self.assertEqual(c["objects"]["vxn_thresh"], det["candidates"]["vxn_thresh"])
 

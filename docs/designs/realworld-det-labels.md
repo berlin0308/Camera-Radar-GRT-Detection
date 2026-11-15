@@ -1,6 +1,6 @@
-# Real-world 3D detection labels for the red-rover captures (`det-gt-rw-v1`): design
+# Real-world 3D detection labels for the red-rover captures (real capture batch A, `det-gt-rw-A-v1`): design
 
-Status: **proposal, step 1 (2026-11-15). Nothing labelled, built or published; no API credit or GPU spent.** Eng lane, branch `eng/realworld-labels`. Asked by Po-Lin: "our real-world captures — how should we organize them? Labels could go to Yihao early." Goal: turn the five captures into a labelled real-world detection test set (VRU and vehicle boxes in det-v1 format), with Yihao's batches ready to send. Counts below come from caches that already exist (`realworld/det_labels_census.py`; outputs `docs/results/realworld-det-labels-census.json` and `docs/results/realworld-det-labels-vxn-recall.json`). Every estimate is marked ESTIMATE or ASSUMED.
+Status: **approved 2026-11-15 (Po-Lin, via main: "approve / 這個叫做real capture batch A好了 / 我今天有錄batch B 傳完再叫你整理 / 現在處理A"); D1–D9 as recommended (§9). Step 1 (this PR) spent nothing; step 2 builds batch A's label set.** Eng lane, branch `eng/realworld-labels`. Asked by Po-Lin: "our real-world captures — how should we organize them? Labels could go to Yihao early." Goal: turn the five captures into a labelled real-world detection test set (VRU and vehicle boxes in det-v1 format), with Yihao's batches ready to send. Counts below come from caches that already exist (`realworld/det_labels_census.py`; outputs `docs/results/realworld-det-labels-census.json` and `docs/results/realworld-det-labels-vxn-recall.json`). Every estimate is marked ESTIMATE or ASSUMED.
 
 **Update 2026-11-15 (Po-Lin via main):** "但很多沒用吧？因為沒有人或車 你先幫我確認哪些要留？整理在一個要的地方 我之後還有有多的capture". Many windows have no person or vehicle, so §1a adds a keep / drop pass per 10 s window, one curated folder for the kept data (`data/iq1m/realworld_curated/`), and a script, `realworld/curate.py`, that Po-Lin runs on every later capture. Label rows and estimates (§2, §7) are now computed on kept windows only. Census of the kept rows: `docs/results/realworld-det-labels-keep.json`.
 
@@ -16,7 +16,8 @@ Status: **proposal, step 1 (2026-11-15). Nothing labelled, built or published; n
 | Yihao | **Recommended: he rates every item** (about 2,900, about 7 pages of 450), not only the near-VRU bucket. Pages need no Claude answer, so they can go out about one day after approval | 6 |
 | Gold gate | 10 gold per page, at least 9 correct (det-v1 uses 5 of 5, which voided 3 of his last 5 pages) | 6 |
 | Cost (ESTIMATE) | About 0.4 GPU-h (OpenBox, GPUs 0–1), about USD 10 Claude (cap 25), Yihao about 1.6 h, Po-Lin about 1 h, CPU about 2 h | 7 |
-| Label set | `det-gt-rw-v1` under the capture data root (`data_s4/realworld_v4/labels/det_gt/`), with its own manifest and its own config `configs/det_protocol_rw.yaml`. Hash-pinned det-v1 / v5 files are not edited | 4.6 |
+| Batches | The five captures here are **real capture batch A** (`batches:` in `configs/realworld_curate.yaml`, a `batch` column in every `keep.csv` and `index.csv`). Batch B (recorded 11/15) is appended through `curate.py` and gets its own label set; batch A is never edited | 1a, 4.6 |
+| Label set | `det-gt-rw-A-v1` under batch A's data root (`data_s4/realworld_v4/labels/det_gt/`), with its own manifest and its own config `configs/det_protocol_rw.yaml`. Hash-pinned det-v1 / v5 files are not edited | 4.6 |
 
 ## 1. The captures (per-capture manifest)
 
@@ -100,7 +101,7 @@ Reading:
 
 A window Po-Lin wants flipped after looking at a sheet goes into `overrides:` in the same yaml (`<capture>: {<window>: {keep: true|false, why: ...}}`). The row then shows `reason` = `override: <why>`, and the automatic reason stays in `auto_reason`.
 
-Optional inputs: `--pose` (a KISS-ICP `pose.npz` from `realworld/kiss_pose.py`, about 1 min of CPU per minute of capture; without it `static` is `unknown`) and `--vxn` (a VoxelNeXt `det.npz`, GPU 0 or 1, about 1 min; without it the night evidence is camera-only). A capture appended this way enters the label set only through a new appended row set and a new version (`det-gt-rw-v2`); the frozen version is never edited (det-v1 §3.8).
+Optional inputs: `--pose` (a KISS-ICP `pose.npz` from `realworld/kiss_pose.py`, about 1 min of CPU per minute of capture; without it `static` is `unknown`) and `--vxn` (a VoxelNeXt `det.npz`, GPU 0 or 1, about 1 min; without it the night evidence is camera-only). **Batches.** Every capture belongs to one real capture batch (`batches:` in the yaml; `curate.py` refuses a capture without one). Batch A = these five captures. A later batch (B, recorded 11/15) is curated the same way, is added to the same `index.csv` with its own `batch` value, and gets its own data root (`data_s4/realworld_<batch>`) and label set (`det-gt-rw-<batch>-v1`). An earlier batch's label set is never edited (det-v1 §3.8). Code reads a batch through `realworld.curate.captures_of(batch)`.
 
 ## 2. Frame sampling
 
@@ -162,7 +163,7 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
 ### 4.6 Merge, Amendment 5 and freeze
 
 - `gt_second` merge, then the long-box fix of Amendment 5, unchanged.
-- Freeze as `det-gt-rw-v1` under `data_s4/realworld_v4/labels/det_gt/`. The manifest records every input hash, the stager commit, the brightness rule and the routing extension.
+- Freeze as `det-gt-rw-A-v1` under batch A's data root `data_s4/realworld_v4/labels/det_gt/` (the v4 capture root, which already holds batch A's GT and VoxelNeXt caches). The manifest records every input hash, the stager commit, the brightness rule and the routing extension.
 - Constants go in a **new** `configs/det_protocol_rw.yaml`. It holds only the real-world overrides; everything else is read from det-v1's config. Reason: `configs/det_protocol.yaml` is hash-pinned by v5 (`tests/test_v5.py`) and by det-gt-v1-dev's manifest.
 - The capture traces never mix with dev label sets. The real-world code reads no I/Q-1M trace except through the det-v1 gold pool, which is images Po-Lin labelled on the claude-label-check set (fifth, central, ptbreeze), never edgewood or shadyside.west.
 
@@ -228,10 +229,12 @@ An item on a voided page falls back to det-v1 routing. The cap of 800 and the se
    - the Claude Batches job;
    - Po-Lin's 40-item pilot page.
 4. Pages 2–7 with real-world gold, once the pilot is labelled.
-5. Merge → Po-Lin's queue → audits → freeze `det-gt-rw-v1`.
+5. Merge → Po-Lin's queue → audits → freeze `det-gt-rw-A-v1`.
 6. **Scoring is not part of this design.** It needs its own pre-registration (v5 §9), written before any head output on the captures is matched against these labels.
 
 ## 9. Decisions for Po-Lin
+
+**All approved as recommended on 2026-11-15** (Po-Lin: "approve", via main). D5: bystander images may go to the API and to Yihao's private pages. D6 includes the about 0.9 GB Grounding DINO download; GPU 0 or 1 only, never 2–3. D9: no flips for now.
 
 | # | decision | recommendation |
 |---|---|---|
