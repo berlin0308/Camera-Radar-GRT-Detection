@@ -127,6 +127,75 @@ class ClaudeDirs(unittest.TestCase):
             (cl / "raw" / "batch_0067.txt").write_text("ok")    # the write that failed on 11/15
 
 
+def _box(group="vru", source="openbox", in_vehicle=False, e=1.5, x=5.0):
+    return {"group": group, "source": source, "in_vehicle": in_vehicle, "e": e, "x": x, "y": 0.0, "l": 0.6, "w": 0.6, "yaw": 0.0, "score": 0.9}
+
+
+class OwnerRouting(unittest.TestCase):
+    def test_stratum(self):
+        from realworld.det_build import stratum
+        hi = lambda lab: {"label": lab, "confidence": "high"}
+        self.assertEqual(stratum(_box(), hi("pedestrian"), "day_dusk"), "high_vru_day_dusk")
+        self.assertEqual(stratum(_box(), hi("pedestrian"), "night"), "high_vru_night")
+        self.assertEqual(stratum(_box("vehicle"), hi("vehicle"), "night"), "high_vehicle")
+        self.assertIsNone(stratum(_box(), hi("other"), "night"))
+        self.assertIsNone(stratum(_box(), {"label": "pedestrian", "confidence": "medium"}, "night"))
+        self.assertIsNone(stratum(_box(in_vehicle=True), hi("pedestrian"), "night"))
+
+    def test_route(self):
+        from realworld.det_build import final_label, route
+        hi, med = {"label": "pedestrian", "confidence": "high"}, {"label": "pedestrian", "confidence": "medium"}
+        po = {"label": "other"}
+        self.assertEqual(route(_box(in_vehicle=True), hi, po, "day_dusk", False, set()), "geometry")
+        self.assertEqual(route(_box(), hi, po, "day_dusk", False, set()), "owner")              # his label wins
+        self.assertEqual(route(_box(), hi, None, "day_dusk", False, set()), "accepted")
+        self.assertEqual(route(_box(), med, None, "day_dusk", False, set()), "pending")
+        self.assertEqual(route(_box(), hi, None, "night", True, set()), "pending")             # pilot rule
+        self.assertEqual(route(_box(), hi, None, "day_dusk", True, set()), "accepted")         # pilot rule is night only
+        self.assertEqual(route(_box(), hi, None, "day_dusk", False, {"high_vru_day_dusk"}), "pending")   # failed stratum
+        self.assertEqual(route(_box(), hi, None, "day_dusk", False, {"high_vehicle"}), "accepted")
+        b = _box()
+        self.assertEqual(final_label(b, hi, po, "owner"), "other")
+        self.assertEqual(final_label(b, hi, None, "accepted"), "pedestrian")
+        self.assertIsNone(final_label(b, med, None, "pending"))
+        self.assertEqual(final_label(_box(in_vehicle=True), hi, None, "geometry"), "in_vehicle")
+
+    def test_check_counts_state_changes(self):
+        from realworld.det_build import check
+        key = {"a": _box(), "b": _box(), "c": _box(), "d": _box(e=0.3)}
+        claude = {i: {"label": "pedestrian", "confidence": "high"} for i in key}
+        # d is occluded (e < 0.5 m): pedestrian and unclear are both ignore regions, so no state change (det-v1's audit error rule)
+        human = {"a": {"label": "pedestrian"}, "b": {"label": "other"}, "d": {"label": "unclear"}}
+        r = check(list(key), key, claude, human, 1)
+        self.assertEqual((r["n"], r["skipped"], r["errors"], r["pass"]), (3, 1, 1, True))
+        human["c"] = {"label": "vehicle"}
+        r = check(list(key), key, claude, human, 1)
+        self.assertEqual((r["errors"], r["pass"]), (2, False))
+
+    def test_split_pages(self):
+        from realworld.det_build import split_pages
+        ids = [str(i) for i in range(1605)]
+        pages = split_pages(ids, 400)
+        self.assertEqual([len(p) for p in pages], [401, 401, 402, 401])
+        self.assertEqual(len(split_pages(ids[:1580], 400)), 4)
+        self.assertEqual(len(split_pages([str(i) for i in range(1900)], 400)), 5)
+        self.assertEqual(sum(pages, []), ids)
+        self.assertEqual(split_pages([], 400), [[]])
+
+    def test_labels_from_dir(self):
+        import json
+        import tempfile
+        from realworld.det_build import labels_from_dir
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t) / "rw_owner_labels"
+            d.mkdir()
+            (d / "polin__abc123.json").write_text(json.dumps({"id": "polin__abc123", "data": {"label": "vehicle"}, "version": 1}))
+            (d / "test-eng__abc123.json").write_text(json.dumps({"label": "other"}))
+            (d / "polin__def456.json").write_text(json.dumps({"label": ""}))
+            self.assertEqual(labels_from_dir(t, "polin__"), {"abc123": {"label": "vehicle"}})
+            self.assertEqual(set(labels_from_dir(t)), {"polin__abc123", "test-eng__abc123"})
+
+
 class BevView(unittest.TestCase):
     def test_bev_points_draws(self):
         from realworld.det_views import bev_points
