@@ -20,6 +20,8 @@ label and his (detect/gt_audit.state_sig); more than `max_errors` in a stratum -
            page of his (Po-Lin, 11/15: "加页，我来看"). His labels there override Claude as on any page; these items stay out of the
            audit statistics, which use only the random audit draw.
            `--rule manual-<name> --ids ... --why ...`: named items he asked to see (each must be on no page yet), with his reason.
+           `--rule failed-strata --owner <dir> --pilot <dir>`: the registered audit consequence, every item a failed stratum (or the
+           pilot rule) sends to him that is on no page yet.
   page     one owner page -> a directory (realworld/det_second_page.html; blind; rows `polin__<id>` in `rw_owner_labels`)
   status   the labels read back so far -> pilot result, audit result per stratum, items still pending, the extra items a failed
            check sends to him (written to owner/extra.json for a further page)
@@ -250,6 +252,13 @@ def cmd_extra(a) -> None:
         ids = sculpture_items(key, claude, window_of, seen)
         ws = sorted(f"{t.split('/')[1]}:{w}" for t, w in sculpture_windows(key, claude, window_of))
         title, why = "Batch A Box Labels, Sculpture Check", "Po-Lin 11/15, after page 1's audit error 903831 (a sculpture called a child, Claude high): \"加页，我来看\""
+    elif a.rule == "failed-strata":
+        r = evaluate(a)
+        if not r["failed_strata"]:
+            sys.exit("no audit stratum has failed")
+        ids = sorted(r["extra"])
+        ws = []
+        title, why = "Batch A Box Labels, Audit Follow-up", f"registered rule: audit stratum {', '.join(r['failed_strata'])} failed (more than {AU['max_errors']} error in {AU['per_stratum']}); its Claude-high items not yet on a page"
     elif a.rule.startswith("manual"):
         if not (a.ids and a.why):
             sys.exit("a manual page needs --ids and --why")
@@ -306,7 +315,7 @@ def evaluate(a) -> dict:
     pilot_done = sum(i in pil for i in pilot)                 # labelled or explicitly skipped
     pilot_failed = pilot_done == len(pilot) and not pc["pass"]
     audits = {s: check(v, key, claude, human, AU["max_errors"]) for s, v in plan["audit"].items()}
-    failed = {s for s, r in audits.items() if r["skipped"] == 0 and not r["pass"]}
+    failed = {s for s, r in audits.items() if not r["pass"]}       # more than max_errors already: fails whatever the unlabelled rest says
     routes = {i: route(b, claude.get(i), human.get(i), cond[b["trace"]], pilot_failed, failed) for i, b in key.items()}
     on_pages = {i for p in plan["pages"] for i in p["ids"]} | set(pilot)
     extra = sorted(i for i, r in routes.items() if r == "pending" and i not in on_pages)
