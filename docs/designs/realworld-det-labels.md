@@ -303,6 +303,24 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
 - **Correction:** `ab88d1` (day, a painted statue figure) was first labelled pedestrian, against Claude's `medium` depiction. Po-Lin, shown the disagreement by main: "这我记错了，你是对的". The row now reads depiction, with `corrected_from: pedestrian` and a note (version 2). Before the correction: 35 of 38 agree. The A2 result does not change either way: the item is not a night `high` one.
 - Code change made with this result: a skip on the pilot page is a decision, not a missing label. A skipped item counts as done for the pilot; it is unresolved unless Claude's `high` stands.
 
+**Page 1 read (11/15 11:50 Taipei; `rw_owner_labels` export of page 1, 395 of 395 labelled; matches the JSON Po-Lin pasted, 395 answers).**
+- Time: 25.8 min, 3.9 s/item.
+- His labels: pedestrian 237, vehicle 73, other 33, unclear 32, depiction 20; rider 7.
+- Non-high items (378): same label as Claude 279 (day/dusk 175 of 236, night 104 of 142).
+  - Claude `medium`: 226 of 269 agree. Claude `low`: 53 of 109.
+- Audit items on page 1 (17):
+  - VRU night 0 errors in 3; vehicles 0 in 7.
+  - **VRU day/dusk 1 error in 7**: `903831`, Claude `high` "a child in a red shirt", Po-Lin depiction. It is a figure of the CMU walking-figures sculpture on the lawn (10/29 16:12, window 50). The stratum fails at a second error.
+
+**Amendment 2026-11-15: a sculpture check page (Po-Lin: "加页，我来看", after the page-1 read).** This goes beyond the registered audit, which is unchanged and still decides its strata on the random draw alone.
+- **The risk.** Claude's `high` pedestrian answers on the sculpture lawn are accepted without his check, and some describe the sculpture's figures (for example "a man in a yellow shirt holding a child's hand").
+- **Rule, fixed before the page was built** (`det_build.py extra --rule sculpture`):
+  - every (capture, window) where Claude itself answered `depiction` with a statue, sculpture or figure reason at least 3 times;
+  - in those windows, every Claude `high` pedestrian item not yet on a page of his.
+
+  Windows 50–53 of 10/29 16:12; **36 items**, page 5. Window 23 has 2 such depictions and is not included.
+- His labels there override Claude, as on any page. The items stay out of the audit statistics.
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.

@@ -1499,3 +1499,7 @@ These are the first v5 fusion APs. Section 17.2's contrast is computed on the co
 
   Each page has 395 items. Probe row on page 1 written, read back and deleted. Yihao page 1 (https://claude.ai/artifact/GHmXL7to7aTTsuVQase2jC) stays unshared and idle.
 - **Pilot done (11/15).** 38 labelled and 2 skipped. 36 of 38 agree with Claude. Claude's `high` answers: 7/7 right in day/dusk, 7/7 at night, 0 night errors, so the A2 rule passes and the scope is unchanged. `ab88d1` was corrected by Po-Lin from pedestrian to depiction ("这我记错了，你是对的"); 35 of 38 agree before the correction. `det_build.py`: pilot skips count as done and are unresolved unless Claude's `high` stands. Export: `labels/det_gt/work/human/pilot_export_2026-11-15/`.
+- **Owner page 1 read; sculpture check page added (11/15).**
+  - Page 1: 395 of 395 labelled in 25.8 min (3.9 s/item). Non-high items: 279 of 378 agree with Claude.
+  - Audit on page 1: 1 error in 17. `903831`, a figure of the walking-figures sculpture that Claude called a child (high), is the first error of the VRU day/dusk stratum; a second error fails that stratum.
+  - Po-Lin: "加页，我来看". Page 5 (https://claude.ai/artifact/NV9dkzgMp7ZcC5nM4YXvRD, 36 items): Claude `high` pedestrian items in the windows where Claude described 3 or more statue / sculpture / figure depictions (10/29 16:12, windows 50–53) that were on no page yet. Rule in `det_build.py extra`, fixed before the page was built. Outside the audit statistics.
