@@ -1,0 +1,184 @@
+# Real-world 3D detection labels for the red-rover captures (`det-gt-rw-v1`): design
+
+Status: **proposal, step 1 (2026-11-15). Nothing labelled, built or published; no API credit or GPU spent.** Eng lane, branch `eng/realworld-labels`. Asked by Po-Lin: "our real-world captures — how should we organize them? Labels could go to Yihao early." Goal: turn the five captures into a labelled real-world detection test set (VRU and vehicle boxes in det-v1 format), with Yihao's batches ready to send. Counts below come from caches that already exist (`realworld/det_labels_census.py`; outputs `docs/results/realworld-det-labels-census.json` and `docs/results/realworld-det-labels-vxn-recall.json`). Every estimate is marked ESTIMATE or ASSUMED.
+
+## 0. Summary
+
+| Question | Proposal | § |
+|---|---|---|
+| Which frames | The v4 test rows (every 4th GT row at stride 4, 0.8 s apart) inside the **primary windows** frozen in `docs/designs/v4-realworld.md` §11: **1,509 rows** (day 781, dusk 148, night 580) | 1, 2 |
+| Conditions | Day: three 10/29 captures. Dusk: 11/03 (twilight, descriptive only). Night: 11/05 (real low light). No real weather segment | 3 |
+| Candidates | det-v1's two sources: **OpenBox** (Grounding DINO + SAM2 lifted onto LiDAR), ported to the capture camera layout, plus **VoxelNeXt-only** boxes (already cached on every row). VoxelNeXt alone would miss 16 % of confirmed near pedestrians and 44 % of far ones on the dev folds | 4.1 |
+| Labelling | det-v1's frozen prompt, views, parser and routing, on the Batches API. Night and dusk views are brightness-lifted for display | 4 |
+| Yihao | **Recommended: he rates every item** (about 3,000, about 7 pages of 450), not only the near-VRU bucket. Pages need no Claude answer, so they can go out about one day after approval | 6 |
+| Gold gate | 10 gold per page, at least 9 correct (det-v1 uses 5 of 5, which voided 3 of his last 5 pages) | 6 |
+| Cost (ESTIMATE) | About 0.5 GPU-h (OpenBox, GPUs 0–1), about USD 11 Claude (cap 25), Yihao about 1.75 h, Po-Lin about 1 h, CPU about 2 h | 7 |
+| Label set | `det-gt-rw-v1` under the capture data root (`data_s4/realworld_v4/labels/det_gt/`), with its own manifest and its own config `configs/det_protocol_rw.yaml`. Hash-pinned det-v1 / v5 files are not edited | 4.6 |
+
+## 1. The captures (per-capture manifest)
+
+All five come from the I/Q-1M rig (same Ouster serial, I/Q-1M radar config) on the CMU campus (`docs/realworld-v4-checks.md` §1–2). Windows are 10 s of radar time. **Primary** = not indoor, not tilted (window-mean IMU pitch outside -5 … 8° or roll outside -6.9 … 6.8°), not static (median KISS-ICP speed < 0.2 m/s), as frozen for v4. Test rows: every 4th GT row (1.25 Hz). VoxelNeXt boxes: the det-qual cache `voxelnext_rw_detqual` (every primary test row, GPU 1, no "Error!"), filtered by det-v1's candidate rule: `configs/det_protocol.yaml` thresholds, the 1 ms frame rule, the region (±56°, < 22.37 m) and class-blind NMS per group. These are raw detector boxes, not labels.
+
+| capture (local) | condition, sun elevation | length | windows: all / indoor / tilted / static / **primary** | test rows: all / outdoor / **primary** (with LiDAR frame) | LiDAR height (primary) | grey level (primary) | VoxelNeXt VRU 0–10 / 10–22.4 m | VoxelNeXt vehicles 0–10 / 10–22.4 m | primary windows with a box |
+|---|---|---:|---|---|---:|---:|---:|---:|---:|
+| 2026-10-29 15:49:40 | day, +23.6 … +20.8° | 1,232 s | 124 / 23 / 39 / 40 / **38** | 1,537 / 1,250 / **475** (468) | 1.21 m | 117 | 107 / 106 | 329 / 222 | 36 |
+| 2026-10-29 16:12:38 | day, +20.4 … +19.0° | 593 s | 60 / 0 / 34 / 15 / **19** | 739 / 739 / **227** (225) | 1.23 m | 84 | 297 / 169 | 2 / 11 | 18 |
+| 2026-10-29 16:27:55 | day, +18.1 … +17.5° | 256 s | 26 / 0 / 18 / 4 / **7** | 318 / 318 / **88** (88) | 1.37 m | 66 | 45 / 50 | 0 / 0 | 7 |
+| 2026-11-03 17:11:37 | dusk, -0.4 … -1.6° | 407 s | 41 / 21 / 13 / 0 / **12** | 507 / 249 / **149** (148) | 1.29 m | 63 | 52 / 70 | 0 / 0 | 11 |
+| 2026-11-05 19:11:08 | night, -23.0 … -27.1° | 1,292 s | 130 / 38 / 62 / 18 / **47** | 1,613 / 1,150 / **588** (585) | 1.05 m | 15 | 190 / 139 | 48 / 38 | 41 |
+| **total** | | 3,780 s | 381 / 82 / 166 / 77 / **123** | 4,714 / 3,706 / **1,527 (1,514)** | | | **691 / 534** | **379 / 271** | 113 |
+
+Windows can carry several labels, so the excluded counts overlap. I/Q-1M reference: LiDAR height 1.00 m on the handheld training traces and 1.09 m on the dev test traces; grey level of fifth's clean test images 99.
+
+Reading:
+- **Vehicles come almost all from one capture.** 15-49-40 (a parking lot) holds 551 of the 650 VoxelNeXt vehicle boxes, and the night capture 86. Day vehicle AP is effectively one scene, and dusk has no vehicles at all.
+- **VRUs are spread out.** 16-12-38 is dense (466 boxes on 227 rows: people around the rig and at a crossing). The night capture has 329 boxes on 585 rows, in 41 of its 47 primary windows.
+- Per-window counts are in the census JSON (`vxn_per_primary_window`). The busiest windows hold 47–56 boxes.
+
+## 2. Frame sampling
+
+- **Label rows = the primary test rows that have a LiDAR frame within 1 ms (1,514), minus the 5 night frames too sparse for VoxelNeXt (2081–2113): 1,509.** These are the rows v4 scored (occupancy) and the rows det-qual's VoxelNeXt cache already covers, so VoxelNeXt costs no GPU. The spacing (0.8 s) equals det-v1's label rows. The 10 s block bootstrap has 64 day, 12 dusk and 47 night blocks. Dropped: 13 rows with no LiDAR frame within 1 ms (lost LiDAR frames) and the 5 sparse frames.
+- **Not proposed: denser rows** (every 2nd GT row, 2.5 Hz). That doubles every cost for little extra information under a 10 s block bootstrap, and consecutive rows show the same people.
+- **Not proposed: the sensitivity windows** (all outdoor windows, 3,706 rows). Tilted windows break the ground model, VoxelNeXt's z shift and every model's input distribution. Static windows repeat one scene for minutes. Labelling them would cost about 2.4× for rows the scorer would read only as a sensitivity. They can be added later as an appended row set with the same frozen pipeline, as det-v1 did for its validation rows.
+
+## 3. What each capture can stand for
+
+| capture | stands for | caveats |
+|---|---|---|
+| 10/29 ×3 | **day** (sun +17.5 … +23.6°) | The radar sits about 3.5° off in azimuth relative to I/Q-1M on these three (`docs/realworld-v4-checks.md` §3). This does not affect labels, which live in the LiDAR frame; it matters for scoring, and v4's `yawfix` sensitivity carries over. 16-27-55 is held high (LiDAR 1.37 m) |
+| 11/03 | **dusk** (civil twilight) | 12 primary windows and no vehicles: means and CIs only, no contrast (as v4). LiDAR frame loss 4.4 %, the worst of the five |
+| 11/05 | **night**: the only real degraded condition (camera at about 0.15 of day brightness, lit by street lamps in places) | A different route from the day captures, so night vs day mixes scene and light (as v4). The camera is also the labelling source, so night GT may be less complete (§5, §8) |
+| none | real rain, snow, fog, mud, dropout | No real weather or occlusion segment exists in the captures. Real-world detection can only test day vs night |
+
+## 4. How the det-v1 pipeline applies
+
+The frozen det-v1 pipeline (`docs/designs/detection-protocol.md` and its Amendments 1–5) runs unchanged where it can. Each departure is listed in §5.
+
+### 4.1 Candidates (det-v1 §3.1)
+
+1. **OpenBox teacher, ported.** `detect/openbox_pilot.py run` is unchanged: public Grounding DINO base and SAM2 hiera-large, the same prompt and thresholds, the same visible-surface keep and `boxes_of`. Its staging input is new: a capture stager writes the same `cache/det3d/openbox_pilot_in/<trace>/<row>.npz|.jpg` layout from the capture's raw `camera/ts` and `camera/video.avi` (I/Q-1M's stager reads `_camera` and `SegLabels`, which a capture does not have). The segment labels are needed only for the frame index, not for the masks.
+2. **VoxelNeXt-only candidates.** From `voxelnext_rw_detqual`, with det-v1's NMS and "no OpenBox match under §4.1" rule.
+3. **Why OpenBox is needed** (`realworld-det-labels-vxn-recall.json`, det-gt-v1-dev). VoxelNeXt matches only part of the final det-v1 objects that OpenBox found: **near pedestrians 1,744 of 2,078 (0.84), far pedestrians 638 of 1,142 (0.56), near vehicles 0.72, far vehicles 0.50.** A VoxelNeXt-only set would therefore miss about one near person in six and nearly half the far ones, and it would score a radar head's correct detection of such a person as a false positive.
+4. Not a source, as in det-v1: a Claude full-frame scan.
+
+### 4.2 Claude pre-pass (det-v1 §3.2, Amendment 2)
+
+- Batches API, model `claude-opus-5-5`, 10 items per request, the frozen prompt files (`prompt_openbox.txt`, `prompt_voxelnext.txt`) and the parser `gt_claude.parse_text`.
+- Three views per item (close-up, context, 10 × 10 m BEV), rendered from the staged frame with `detect/gt_views.py`'s drawing functions, which are imported and not changed.
+- The key is read from `~/.config/anthropic/api_key` and never printed.
+
+### 4.3 Second rater and gold gate (Amendment 1, Amendment 4)
+
+Covered in §6.
+
+### 4.4 Routing (det-v1 §3.3, Amendment 1)
+
+| item | Yihao = Claude | Yihao ≠ Claude, or either says `unclear` |
+|---|---|---|
+| primary bucket (VRU < 10 m, not in a vehicle, `e` ≥ 0.5 m) | accepted | **Po-Lin's queue** (as det-v1) |
+| every other item (**new**: Yihao rates it too) | accepted | det-v1 routing: Claude `high` accepted, else unresolved |
+
+An item on a voided page falls back to det-v1 routing. The cap of 800 and the seeded draw stay.
+
+### 4.5 Po-Lin's queue and audits (det-v1 §3.4, §3.6)
+
+- **Pilot check, before routing is frozen (as A2).** 40 items, labelled blind by Po-Lin: 20 day or dusk and 20 night, stratified by source and range band. Two jobs:
+  - It measures Claude on real-world and night views. If Claude's night `high` answers hold 2 or more errors, night items outside the queue are accepted only when Yihao agrees.
+  - Its clear labels become real-world gold items.
+- **Queue:** the primary-bucket disagreements, on the existing private review page.
+- **Box audit:** 3 strata × 30 (accepted VRU day and dusk, accepted VRU night, accepted vehicles), at most 1 error in 30 as det-v1.
+- **Frame audit:** 30 frames (15 day and dusk, 15 night). GT recall is reported **per condition**: the night number is what limits a night claim (§8).
+
+### 4.6 Merge, Amendment 5 and freeze
+
+- `gt_second` merge, then the long-box fix of Amendment 5, unchanged.
+- Freeze as `det-gt-rw-v1` under `data_s4/realworld_v4/labels/det_gt/`. The manifest records every input hash, the stager commit, the brightness rule and the routing extension.
+- Constants go in a **new** `configs/det_protocol_rw.yaml`. It holds only the real-world overrides; everything else is read from det-v1's config. Reason: `configs/det_protocol.yaml` is hash-pinned by v5 (`tests/test_v5.py`) and by det-gt-v1-dev's manifest.
+- The capture traces never mix with dev label sets. The real-world code reads no I/Q-1M trace except through the det-v1 gold pool, which is images Po-Lin labelled on the claude-label-check set (fifth, central, ptbreeze), never edgewood or shadyside.west.
+
+## 5. What breaks on real-world data, and how it is handled
+
+| issue | evidence | handling |
+|---|---|---|
+| **Camera layout** | Captures have raw `camera/{ts,video.avi}` (1920 × 1080 mjpg, 30 Hz). The I/Q-1M code reads `_camera` and `SegLabels` | New stager, nearest camera frame to the row's LiDAR timestamp (radar→camera median 9 ms, p95 ≤ 17 ms; v4 checks). Rows whose camera frame is > 50 ms away are dropped and counted |
+| **Calibration** | I/Q-1M camera–LiDAR extrinsics hold on the captures: yaw to about 1°, pitch visually (v4 checks §3). CP calibration differs by 1.22° / 0.14 m | Use `configs/calibration/camera_lidar.yaml` and the official intrinsics, as det-v1 and v4. No refit. Projection errors show as box offsets in the close-up, which the labeller sees |
+| **Tilt** | 166 of 381 windows are tilted | Excluded (primary windows only). Inside primary windows, OpenBox's `above_ground` uses a local ground per 1 m × 5° cell, so the remaining few-degree pitch is absorbed |
+| **LiDAR height / z band** | 1.05–1.37 m against 1.09 m on the dev traces. VoxelNeXt's z shift already uses each capture's height (det-qual `meta.json`) | The extent rule and the occluded threshold are ground-relative, so labels do not change. The BEV view's fixed band (-0.3 … 0.6 m in the LiDAR frame) is shifted per capture by (h − 1.09 m), so labellers see the same slice above ground as on I/Q-1M (display only). The occupancy GT band is a scoring question, not a labelling one |
+| **Sync / LiDAR loss** | 1.5–4.4 % of LiDAR frames lost. A GT row's radar frame can be up to 0.25 s from its LiDAR frame (1.8–4.4 % of rows > 50 ms) | Labels sit on the LiDAR frame, so they are unaffected. All rows are labelled; whether rows with a radar–LiDAR gap > 50 ms are scored is left to the scoring pre-registration (recommended: drop them, about 3 %) |
+| **Night camera** | Grey level 15 (day 66–117). OpenBox, Claude and Yihao all read the camera | Night and dusk images are brightness-lifted for **display and for OpenBox's input**: one gamma per capture, set before any label from the median central-crop grey level (target ≈ 90, the day level), recorded in the manifest. Raw pixels are never shown to a model under test. The pilot check measures Claude on these views, and the night frame audit measures what is still missed |
+| **Sparse frames** | 5 night LiDAR frames had too few voxels for VoxelNeXt | Dropped from the label rows (§2; listed in the manifest) |
+| **Bystanders** | The captures show people on campus | Images go to the Anthropic API and to private Artifact pages shared with Yihao, as det-v1 did with I/Q-1M. **Po-Lin to confirm this is fine for his own recordings** (D5) |
+
+## 6. Yihao's batches
+
+- **Scope (D1).**
+  - **Recommended: every item** (about 3,000, ESTIMATE). Night is where Claude is least often `high`, and the real-world set is small enough that coverage matters. It also gives a κ for the whole set.
+  - **Alternative: det-v1's primary bucket only** (about 750 items, ESTIMATE).
+  - Items are shuffled across captures and sources under opaque ids, as det-v1.
+- **Pages.** The det-v1 second-rater page (`detect/gt_second_page.html`), unchanged: the three views, the box note, the seven labels, confidence and the rider flag, blind to Claude, the source and the bucket. 450 items per page, private Artifact with ArtifactData readback as batches 1–6, tested as `test-eng` and the test rows deleted.
+- **Gold (D2).**
+  - Recommended: **10 gold items per page, pass at ≥ 9 correct** (0.9 ≥ det-v1's 0.85 bar). det-v1's 5-of-5 rule voided three of his five later pages (b3, b5, b6: 4/5, 4/5, 3/5, mostly `unclear` where Po-Lin gave a label), and with 5 items one slip voids a page.
+  - Sources: the unused det-v1 gold pool (92 clear claude-label-check items, 35 already used) for page 1, so it can go out before Po-Lin's pilot. Then real-world gold from the pilot check (§4.5), which adds night items.
+  - Seven pages need 70 gold items: 57 left in the pool plus about 30 from the pilot.
+- **Convention note.** Before the first page, Outreach drafts a short note from the det-v1 gold misses:
+  - an occupant seen through a car window is `in_vehicle`;
+  - a person cut off at the image edge is still `pedestrian`;
+  - `unclear` is only for "cannot tell", not "hard";
+  - night views are brightened.
+
+  Po-Lin sends everything himself.
+- **When.** Pages need only renders and gold, not Claude's answers, so they can be built in parallel with the Batches job, about one working day after approval (§8). Yihao's motion audit is due about 11/18; Po-Lin decides whether the real-world pages go with it or after it.
+
+## 7. Estimates (ESTIMATES unless measured)
+
+| item | estimate | basis |
+|---|---|---|
+| **Items** | **about 3,000** (range 1,900–3,400) | Measured: VoxelNeXt 1,225 VRU and 650 vehicle boxes. det-v1's ratio of items to VoxelNeXt boxes is 1.62 (VRU) and 1.79 (vehicle) (measured, dev folds) → about 3,150 if OpenBox yields as on I/Q-1M. Night OpenBox yield ASSUMED half of that (dark camera) → about 3,000. Floor: VoxelNeXt only, 1,875. In-vehicle teacher VRU boxes are not sent (det-v1) |
+| primary bucket | about 750 | det-v1 share 0.39 of VRU items (2,644 / 6,749, measured) |
+| **Yihao** | **all items: about 1.75 h** (7 pages); primary only: about 0.5 h (2 pages) | 1.5 s/item (his det-v1 rate) for day items and ASSUMED 3 s for about 550 night items, plus gold and reading the note |
+| **Claude API** | **about USD 11**; cap USD 25 | det-v1 realised USD 0.0325 per 10-item Batches call (USD 22.76 / 701) → 300 calls about USD 10, plus about 10 % for re-asks and the 40 pilot items. Remaining credit on the key not checked |
+| **GPU** | **about 0.5 GPU-h**; book 1.0 | OpenBox only, measured 1.15 s/frame on fifth (10,907 frames, 12,528 s) → 1,509 rows about 0.48 h, on GPU 0 or 1 (A6000; central and west ran on GPUs 3 and 0 at 1.08–1.10 s/frame). VoxelNeXt: 0, already cached. No OpenPCDet op runs. Booked on a new ledger line `rwdet` with a 1 GPU-h stop, because the `realworld` line (0.71 of 2) is reserved for v5's real-world forwards (v5 §9) |
+| **Po-Lin** | **about 1 h** | pilot 40 items about 5 min; queue about 150–200 items (det-v1 queue share 0.18 of the primary bucket, ASSUMED up to 0.3 at night) about 20–25 min at his 7.3 s/item; box audit 90 items about 11 min; frame audit 30 frames about 15 min |
+| CPU | about 2 h, nice 19, ≤ 8 threads | staging 1,509 rows, candidates, about 9,000 renders, merge. May run on server5 (rule 15) |
+| downloads | about 0.9 GB | `IDEA-Research/grounding-dino-base` from Hugging Face: it is not in the current HF cache, lost with the old home directory. SAM2 and OpenBox checkpoints are on the NAS |
+
+## 8. Order (step 2, after approval)
+
+1. **Code** on this branch, new files only, with tests:
+   - `realworld/det_stage.py`: stager with the brightness rule;
+   - `realworld/det_candidates.py`: imports `detect/gt_candidates.py`'s pure helpers (`group_nms`, `matches_openbox`, `extent`, `rows_of_frames`);
+   - `realworld/det_views.py`: reuses `gt_views`' drawing on staged frames;
+   - `configs/det_protocol_rw.yaml`.
+
+   No det-v1 or v5 file is edited. The PR goes in before any label exists.
+2. **CPU and GPU:** staging → OpenBox on GPU 0 or 1 (tmux, log, ledger `rwdet`) → candidates → items and renders.
+3. **In parallel:**
+   - Yihao page 1 (det-v1 gold), tested as `test-eng` with the test rows deleted;
+   - the Claude Batches job;
+   - Po-Lin's 40-item pilot page.
+4. Pages 2–7 with real-world gold, once the pilot is labelled.
+5. Merge → Po-Lin's queue → audits → freeze `det-gt-rw-v1`.
+6. **Scoring is not part of this design.** It needs its own pre-registration (v5 §9), written before any head output on the captures is matched against these labels.
+
+## 9. Decisions for Po-Lin
+
+| # | decision | recommendation |
+|---|---|---|
+| D1 | Yihao's scope: every item (about 1.75 h) or det-v1's primary bucket only (about 0.5 h) | **every item** (§6) |
+| D2 | Gold gate: 10 gold, ≥ 9 correct per page, or det-v1's 5 of 5 | **10 / ≥ 9** |
+| D3 | Port OpenBox (about 0.5 GPU-h, GPUs 0–1) or go VoxelNeXt-only (0 GPU-h, misses about 16 % near and 44 % far people) | **port OpenBox** |
+| D4 | Brightness-lift night and dusk views and OpenBox input (display only, one gamma per capture, fixed before labels) | **yes** |
+| D5 | Bystander images to the Anthropic API and to private pages for Yihao | your call; det-v1 did the same with I/Q-1M |
+| D6 | Budget: USD 25 API cap, 1 GPU-h on a new `rwdet` ledger line, about 1 h of your time | approve as stated |
+
+## 10. Not verified, and risks
+
+- **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
+  - Why it matters: a person the camera cannot see but radar does then counts as a radar false positive. That biases a night comparison against radar.
+  - Handling: the night frame audit measures it, and the scoring pre-registration must state how it is used.
+- Claude's accuracy on brightened night views is unmeasured until the pilot check.
+- The item, queue and time figures extrapolate det-v1 rates to a different scene mix (campus, more people near the rig).
+- Yihao's 1.5 s/item comes from det-v1. Night items may be slower.
+- The remaining Anthropic credit was not checked.
+- Day vehicles are one parking-lot scene, and dusk has none.
+- `grounding-dino-base` must be re-downloaded (about 0.9 GB). The download has not been tried.
