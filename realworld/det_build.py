@@ -15,6 +15,11 @@ label and his (detect/gt_audit.state_sig); more than `max_errors` in a stratum -
   plan     -> labels/det_gt/work/owner/plan.json: the pilot items are left out (labelled on the pilot page); his items = every non-`high`
            item + the audit draw; seeded shuffle; round(N / page_size) pages. Also draws the frame audit rows (15 day/dusk, 15 night).
            Refuses to redraw once made.
+  extra    a targeted check page appended to the plan (never a redraw of pages 1-4), e.g. `--rule sculpture`: Claude `high`
+           pedestrian answers in windows where Claude itself described 3 or more statue / sculpture / figure depictions, not yet on a
+           page of his (Po-Lin, 11/15: "加页，我来看"). His labels there override Claude as on any page; these items stay out of the
+           audit statistics, which use only the random audit draw.
+           `--rule manual-<name> --ids ... --why ...`: named items he asked to see (each must be on no page yet), with his reason.
   page     one owner page -> a directory (realworld/det_second_page.html; blind; rows `polin__<id>` in `rw_owner_labels`)
   status   the labels read back so far -> pilot result, audit result per stratum, items still pending, the extra items a failed
            check sends to him (written to owner/extra.json for a further page)
@@ -208,6 +213,59 @@ def cmd_plan(a) -> None:
                       "pages": [len(p["ids"]) for p in pages], "frames": {c: len(v) for c, v in frames.items()}}))
 
 
+STATUE_WORDS = ("statue", "sculpture", "figure")
+
+
+def sculpture_windows(key: dict, claude: dict, window_of, min_depictions: int = 3) -> set:
+    """Pure: (trace, window) pairs where Claude answered `depiction` with a statue / sculpture / figure reason at least min_depictions times."""
+    from collections import Counter
+    c = Counter()
+    for i, b in key.items():
+        ans = claude.get(i) or {}
+        if ans.get("label") == "depiction" and any(w in ans.get("reason", "").lower() for w in STATUE_WORDS):
+            c[(b["trace"], window_of(b))] += 1
+    return {k for k, n in c.items() if n >= min_depictions}
+
+
+def sculpture_items(key: dict, claude: dict, window_of, seen: set, min_depictions: int = 3) -> list:
+    """Pure: Claude `high` pedestrian items in sculpture windows that are on no page of his yet, sorted."""
+    ws = sculpture_windows(key, claude, window_of, min_depictions)
+    return sorted(i for i, b in key.items() if i not in seen and (b["trace"], window_of(b)) in ws
+                  and (claude.get(i) or {}).get("label") == "pedestrian" and claude[i].get("confidence") == "high")
+
+
+def cmd_extra(a) -> None:
+    from realworld.curate import load as load_keep
+    key, claude, pilot, cond = load()
+    plan = json.load(open(OWN / "plan.json"))
+    if any(p.get("rule") == a.rule for p in plan["pages"]):
+        sys.exit(f"a page for rule {a.rule!r} exists already: pages are fixed once made")
+    seen = {i for p in plan["pages"] for i in p["ids"]} | set(pilot)
+    keep, ts = {}, {}
+    for t in {b["trace"] for b in key.values()}:
+        keep[t] = load_keep(t.split("/")[1])
+        ts[t] = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")
+    window_of = lambda b: int((ts[b["trace"]][b["row"]] - keep[b["trace"]]["t0_unix"]) // keep[b["trace"]]["window_s"])
+    if a.rule == "sculpture":
+        ids = sculpture_items(key, claude, window_of, seen)
+        ws = sorted(f"{t.split('/')[1]}:{w}" for t, w in sculpture_windows(key, claude, window_of))
+        title, why = "Batch A Box Labels, Sculpture Check", "Po-Lin 11/15, after page 1's audit error 903831 (a sculpture called a child, Claude high): \"加页，我来看\""
+    elif a.rule.startswith("manual"):
+        if not (a.ids and a.why):
+            sys.exit("a manual page needs --ids and --why")
+        bad = [i for i in a.ids if i not in key or i in seen]
+        if bad:
+            sys.exit(f"not items, or already on a page of his: {bad}")
+        ids, ws, title, why = sorted(a.ids), sorted({f"{key[i]['trace'].split('/')[1]}:{window_of(key[i])}" for i in a.ids}), "Batch A Box Labels, Extra Check", a.why
+    else:
+        sys.exit(f"unknown rule {a.rule!r}")
+    rng = np.random.default_rng(OR["seed"] + len(plan["pages"]))
+    ids = [ids[j] for j in rng.permutation(len(ids))]
+    plan["pages"].append({"page": len(plan["pages"]) + 1, "ids": ids, "rule": a.rule, "windows": ws, "title": title, "why": why})
+    json.dump(plan, open(OWN / "plan.json", "w"), indent=0)
+    print(json.dumps({"page": len(plan["pages"]), "items": len(ids), "windows": ws}))
+
+
 def cmd_page(a) -> None:
     plan = json.load(open(OWN / "plan.json"))
     key = json.load(open(WORK / "key.json"))["items"]
@@ -224,8 +282,8 @@ def cmd_page(a) -> None:
         items.append({"id": i, "shard": f"{k:03d}", "boxNote": BOX_NOTE[key[i]["source"]]})
     if shard:
         (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps(shard))
-    n_pages = len(plan["pages"])
-    cfg = {"title": f"Batch A Box Labels, Page {a.page} of {n_pages}", "batch": a.page, "label_set_batch": RW["batch"], "version": "rw-owner-v1",
+    n_main = sum(1 for x in plan["pages"] if not x.get("rule"))
+    cfg = {"title": p.get("title") or f"Batch A Box Labels, Page {a.page} of {n_main}", "batch": a.page, "label_set_batch": RW["batch"], "version": "rw-owner-v1",
            "rater": OR["rater"], "autoRater": OR["rater"], "collection": OR["collection"], "shardPath": "data/shard_{k}.json",
            "sub": f"{len(items)} boxes from your batch A captures, day and night (night images brightened). Blind: Claude's answer is not shown. "
                   "Each answer saves to this page as you go."}
@@ -312,7 +370,10 @@ def cmd_freeze(a) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("cmd", choices=["plan", "page", "status", "freeze"])
+    p.add_argument("cmd", choices=["plan", "extra", "page", "status", "freeze"])
+    p.add_argument("--rule", default="sculpture", help="extra: sculpture, or manual-<name> with --ids and --why")
+    p.add_argument("--ids", nargs="*")
+    p.add_argument("--why")
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--out")
     p.add_argument("--owner", help="ArtifactData export of the owner pages' `rw_owner_labels`")
@@ -324,7 +385,7 @@ def main() -> None:
     a = p.parse_args()
     if a.cmd == "freeze" and not a.long_vru_fix:
         sys.exit("Amendment 5: pass --long-vru-fix (detect/gt_longbox.py plan)")
-    {"plan": cmd_plan, "page": cmd_page, "status": cmd_status, "freeze": cmd_freeze}[a.cmd](a)
+    {"plan": cmd_plan, "extra": cmd_extra, "page": cmd_page, "status": cmd_status, "freeze": cmd_freeze}[a.cmd](a)
 
 
 if __name__ == "__main__":

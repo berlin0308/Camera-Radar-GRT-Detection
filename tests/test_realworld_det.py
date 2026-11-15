@@ -204,6 +204,22 @@ class OwnerRouting(unittest.TestCase):
             self.assertEqual(labels_from_dir(t, "polin__", keep_skips=True)["0aa0aa"], {"skipped": True, "note": ""})
 
 
+class SculptureCheck(unittest.TestCase):
+    def test_sculpture_items(self):
+        from realworld.det_build import sculpture_items, sculpture_windows
+        key = {f"d{k}": {"trace": "t", "row": 50} for k in range(3)} | {"d9": {"trace": "t", "row": 90}}
+        key |= {"p1": {"trace": "t", "row": 51}, "p2": {"trace": "t", "row": 52}, "p3": {"trace": "t", "row": 91}, "p4": {"trace": "t", "row": 53}}
+        claude = {f"d{k}": {"label": "depiction", "confidence": "high", "reason": "A bronze Statue of a walking man"} for k in range(3)}
+        claude["d9"] = {"label": "depiction", "confidence": "high", "reason": "a poster"}
+        claude |= {"p1": {"label": "pedestrian", "confidence": "high", "reason": ""}, "p2": {"label": "pedestrian", "confidence": "medium", "reason": ""},
+                   "p3": {"label": "pedestrian", "confidence": "high", "reason": ""}, "p4": {"label": "pedestrian", "confidence": "high", "reason": ""}}
+        win = lambda b: b["row"] // 10                       # rows 50-53 -> window 5, rows 90-91 -> window 9
+        self.assertEqual(sculpture_windows(key, claude, win), {("t", 5)})
+        self.assertEqual(sculpture_items(key, claude, win, set()), ["p1", "p4"])
+        self.assertEqual(sculpture_items(key, claude, win, {"p4"}), ["p1"])
+        self.assertEqual(sculpture_windows(key, claude, win, min_depictions=4), set())
+
+
 class BevView(unittest.TestCase):
     def test_bev_points_draws(self):
         from realworld.det_views import bev_points
