@@ -1473,6 +1473,26 @@ These are the first v5 fusion APs. Section 17.2's contrast is computed on the co
   - Elsewhere the CI includes 0.
 - **Provenance.** Config sha256 `ceca7e99…`, v5 fingerprint `384d484897ee`. Track A fingerprint unchanged. No GPU; final folds were not read.
 
+### Protocol v5 interim regime contrast with the CFAR columns, fifth seed 0 (2026-11-16, Eng, branch `eng/v5-interim-cfar`). Interim: one fold, one seed, descriptive
+The first table above, extended to C+R-CFAR and C+R-CFAR-1 (radar-only heads R-CFAR-5 and R-CFAR-1) and to vehicle near. Same cell definitions, labels, bootstrap and row mapping. The full table is in `docs/results/v5-interim-fifth-s0-cfar.md`; the script is `scripts/v5_interim_contrast_cfar.py` (CPU only, server5). Counts below are VRU near; "CI above / below 0" means under every scoring S0 to S3. **No outcome word is attached, and D1, D2 and D3 are not read from this:** they wait for the full Phase 1 set.
+- **Clean.**
+  - AP: C 0.792, C+R-GRT 0.854, C+R-GRT-5 0.872, C+R-CFAR 0.854, C+R-CFAR-1 0.878; R-CFAR-5 0.311, R-CFAR-1 0.193.
+  - C+R-CFAR − C = +0.062 [+0.002, +0.119]; C+R-GRT − C+R-CFAR = −0.000 [−0.054, +0.068].
+- **Camera degraded, radar clean (20 rows).**
+  - F − max(C, R_F) above 0 at the point: C+R-GRT 20, C+R-GRT-5 18, C+R-CFAR 15, C+R-CFAR-1 18. CI above 0: 12, 16, 12, 12.
+  - C+R-CFAR's CI is below 0 on snow S4, smoke S4 and mud S4 radar-clean: R-CFAR-5 alone (0.31) beats the fusion there. No other column has a CI below 0 in this regime.
+  - C+R-GRT − C+R-CFAR: point above 0 on 17 of 20, CI above 0 on 8 (night S4 +0.191, smoke S2–S4 rc, mud S2–S4 rc, snow S4 rc), below 0 on none.
+- **Camera and radar degraded (16 rows).**
+  - Point above 0: C+R-GRT 14, C+R-GRT-5 13, C+R-CFAR 13, C+R-CFAR-1 14. CI above 0: 7, 10, 9, 9. CI below 0: C+R-GRT mud S3; C+R-GRT-5 mud S3 and S4; C+R-CFAR snow S4 and smoke S4; C+R-CFAR-1 none.
+  - Mud S3 (radar blanked): C+R-CFAR 0.354 against C 0.284, where C+R-GRT drops to 0.106; C+R-GRT − C+R-CFAR = −0.249 [−0.357, −0.139].
+  - Rain S4: C+R-CFAR 0.589 against C+R-GRT 0.510 (−0.078 [−0.138, −0.006]).
+  - C+R-GRT is ahead of C+R-CFAR on snow S4 and smoke S2–S4 (CI above 0).
+- **One sensor absent.**
+  - Camera absent: every fusion column is near 0 (C+R-CFAR 0.000 against R-CFAR-5 0.311).
+  - Radar absent: C+R-CFAR 0.731 and C+R-CFAR-1 0.737 against C 0.792 (C+R-CFAR − C = −0.061 [−0.115, −0.014]); C+R-GRT 0.284 and C+R-GRT-5 0.387. The CFAR-trained fusion keeps most of the camera's AP when the radar is absent; the GRT-trained fusion does not.
+- **Vehicle near (prior AP 0.077).** Clean: C 0.881, C+R-CFAR 0.910, C+R-GRT 0.914. F − max(C, R_F) has its CI below 0 mostly on smoke and mud S3–S4 (with and without radar degradation): C+R-GRT on 8 rows, C+R-GRT-5 on 8, C+R-CFAR on 9, C+R-CFAR-1 on 4 (smoke S4 and mud S4, both regimes).
+- **Provenance.** Config sha256 `ceca7e99…`, strata sha256 `7757c245…`, v5 fingerprint `384d484897ee`. Track A fingerprint unchanged. No GPU; final folds were not read.
+
 ## 2026-11-15 — Real capture batch A labels: candidates, Claude pass, Yihao page 1 and Po-Lin's pilot (`docs/designs/realworld-det-labels.md`)
 
 - **Curation (PR #60).** 5 captures, 63.0 min → 22.1 min kept (132 of 381 windows). Label rows: 1,281 (KEEP windows, not static).
