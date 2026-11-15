@@ -119,12 +119,12 @@ Every GPU step is booked on `v5x`, which is a separate ledger line (`sbev/budget
   - **What is unchanged.** The recipe, the weights path and the seed are unchanged. The 200 steps between the checkpoint and the stop are re-run from the checkpoint.
   - **Below 0.45.** The guard stops the run, and main decides; nothing is re-routed automatically.
   - **Effect on extra 2.** C+L, started on GPU 2 at 11:42, was stopped at about step 500 (0.23 GPU-h, booked) and set aside. It restarts from scratch on GPU 3 after C+R-CFAR s0. C+L+R follows C+R-tok on GPU 2.
-- **Second guard stop, move to GPU 3 (dated line, 2026-11-15, main, option A).**
+- **Second guard stop, wait for a free Blackwell (dated line, 2026-11-15, main, options A then 2).**
   - **The stop.** At 15:40 Taipei the 0.45 guard stopped the run at step 15,100: 0.384 steps/s over the last 1,822 s. `last.pt` is at step 15,000. The other tenant on GPU 2 then held about 28.1 GB.
-  - **The resume.** Main chose to resume on GPU 3 once C+R-CFAR s0 (Phase 1a) has ended, from `last.pt` (step 15,000), with the rate guard back at 0.55 steps/s. The 100 steps between the checkpoint and the stop are re-run.
+  - **The resume.** Main first chose GPU 3 once C+R-CFAR s0 (Phase 1a) had ended (option A). When Phase 1a ended at 15:57, another tenant took GPU 3 (about 1.4 GB, 98 % utilization). So at 16:03 main switched to an open-ended wait on both Blackwells (option 2): the run resumes on the first of GPUs 2 and 3 to be free (under 2 GB and 0 % for 10 min), from `last.pt` (step 15,000), with the rate guard back at 0.55 steps/s. The 100 steps between the checkpoint and the stop are re-run.
   - **Budget.** Extra 1 is capped at 15 GPU-h; if the projection passes 15, the run stops and main decides; the floor is not lowered. At the move, extra 1 had 7.94 GPU-h booked (the v5x line 8.36), projected about 13.7 at 0.55 steps/s with the forwards.
-  - **How the cap is enforced.** The driver's train pre-check adds a fixed 13 GPU-h margin (a whole run), which a resume at 8.36 booked cannot pass under the stop of 20. So the driver runs with `V5X_STOP_H=21.4` for that check only, and a second `sbev.v5x_guard` (rate 0.55, stop 15.42 on the line, i.e. extra 1 at 15) stops the trainer. The forwards run with the stop at 15.42. Chain: `$V5_ROOT/v5x/logs/chain_a_gpu3.sh`.
-  - **Effect on extra 2.** C+L goes to GPU 2 if the tenant has left (under 2 GB and 0 % for 10 min), otherwise to GPU 3 after C+R-tok. C+L+R starts after the C+R-tok score, on whichever GPU frees first.
+  - **How the cap is enforced.** The driver's train pre-check adds a fixed 13 GPU-h margin (a whole run), which a resume at 8.36 booked cannot pass under the stop of 20. So the driver runs with `V5X_STOP_H=21.4` for that check only, and a second `sbev.v5x_guard` (rate 0.55, stop 15.42 on the line, i.e. extra 1 at 15) stops the trainer. The forwards run with the stop at 15.42. Chain: `$V5_ROOT/v5x/logs/chain_b.sh` (tmux `v5x_chain`).
+  - **Effect on extra 2.** C+L takes the second Blackwell to be free, or the C+R-tok GPU after C+R-tok, whichever comes first (`chain_b_side.sh`, tmux `v5x_side`). C+L+R starts after the C+R-tok score, on whichever GPU frees first. If neither GPU is free by 22:00 Taipei, main is told.
 
 ## 6. Not decided here
 
