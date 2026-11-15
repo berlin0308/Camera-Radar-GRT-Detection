@@ -1491,3 +1491,10 @@ These are the first v5 fusion APs. Section 17.2's contrast is computed on the co
   - Yihao pages 2–7: gold from Po-Lin's clear pilot labels, via `det_second.py gold`;
   - merge → queue → audits → freeze `det-gt-rw-A-v1`.
 - **Amendment, 2026-11-15 (Po-Lin: "算了，我直接标好了，不用给yihao", then "Only unsure + audit"), before any of his labels was read.** `configs/det_protocol_rw.yaml` gains `owner_review` (scope nonhigh, blind) and `audit`; `second_rater` is marked superseded. No outside rater, no gold gate. `realworld/det_build.py plan`: 1,490 non-high items plus 90 audit items (3 strata × 30 of accepted `high`; pools 495 / 88 / 704), shuffled into 4 owner pages of 395. Frame audit draw: 15 day/dusk and 15 night rows. The pilot (40) comes first.
+- **Owner pages published, 11:20 Taipei, 11/15.** All private, rater preset to `polin`, rows in `rw_owner_labels`. Do the pilot first (https://claude.ai/artifact/2rHJvEcpdpcpuH4exTkySH, 40 items), then:
+  - page 1: https://claude.ai/artifact/885Lhsngd9AR3z98WX4ZjQ
+  - page 2: https://claude.ai/artifact/GM6PtHdJ9v4ydBha3155vn
+  - page 3: https://claude.ai/artifact/AXtYBiJDKwk18VFZcsMQpM
+  - page 4: https://claude.ai/artifact/2XUbiy2m3qdX1kywSijjJB
+
+  Each page has 395 items. Probe row on page 1 written, read back and deleted. Yihao page 1 (https://claude.ai/artifact/GHmXL7to7aTTsuVQase2jC) stays unshared and idle.
