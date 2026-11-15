@@ -46,6 +46,7 @@ DRIVERS = {
     "run_det_v1_vxn": ([], "DETV1 VXN DONE", "run_lidar_detector.py --trace bike/ptbreeze.out"),
     "run_det_v1_b2": ([], "DETV1 B2 DONE", "b2_coupling.py train --method raa_rc"),
     "run_rtok": (["0"], "RTOK SEED 0 DONE", "rtok.py train --kind rmap --fold ptbreeze"),
+    "run_rtok_weather": (["lane", "1", "rain_s1", "mud_s4"], "RTOK WEATHER lane 1 DONE", "rtok_weather.py infer --cond mud_s4"),
     "run_v31": (["head", "ralf", "0"], "V31 head ralf 0 DONE", "g1_protocol.py --fold ptbreeze"),
     "run_v4_trackA": (["run", "sbev_grt", "fifth", "0", "2"], "V4 run sbev_grt_fifth_s0 DONE", "sbev.forward --column sbev_grt --fold fifth --seed 0 --split test"),
     "run_v4_cache": (["rows"], "V4 rows DONE", "sbev.v4_rows"),
@@ -503,9 +504,75 @@ class RtokBudgetTest(DriverCase):
     def test_the_stop_is_checked_before_each_step(self):
         f = self.s4 / "results/det_v1/rtok/ledger.tsv"
         f.parent.mkdir(parents=True)
-        f.write_text("2026-11-14 07:00:00\ts0\tseed0\t27000\thost\n")   # 7.5 GPU-h booked
+        f.write_text("2026-11-14 07:00:00\ts0\tseed0\t36000\thost\n")   # 10.0 GPU-h booked: + 0.7 passes the line's stop of 10.5
         out = self.run_driver("run_rtok", ["1"])
         self.assertNotEqual(out.returncode, 0)
-        self.assertIn("STOP: R-tok ledger 7.50 GPU-h", out.stdout)
+        self.assertIn("STOP: R-tok ledger 10.00 GPU-h", out.stdout)
         self.assertNotIn("rtok.py train", self.called())
         self.assertNotIn("RTOK SEED 1 DONE", out.stdout)
+
+
+class RtokWeatherTest(DriverCase):
+    def ledger(self):
+        f = self.s4 / "results/det_v1/rtok/ledger.tsv"
+        return [l.split("\t") for l in f.read_text().splitlines()] if f.exists() else []
+
+    def test_a_lane_books_tokens_and_inference_per_condition_under_the_weather_tag(self):
+        out = self.run_driver("run_rtok_weather", ["lane", "1", "rain_s1", "snow_s2"])
+        self.assertEqual(out.returncode, 0, out.stdout[-800:] + out.stderr[-800:])
+        self.assertEqual([(r[1], r[2]) for r in self.ledger()],
+                         [("w", "w_tokens_rain_s1"), ("w", "w_infer_rain_s1"), ("w", "w_tokens_snow_s2"), ("w", "w_infer_snow_s2")])
+        calls = self.called()
+        self.assertIn("grt_tokens_rows.py --variant rain_s1 --rows-dir", calls)
+        self.assertIn("--traces outdoor/fifth outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out", calls)
+        self.assertIn("sbev.common_v5 stamp", calls)
+
+    def test_a_finished_folder_without_a_stamp_is_refused_not_stamped(self):
+        d = self.s4 / "cache/grt_tokens/occ2d_small/v5/rain_s1/outdoor/fifth"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text("{}")
+        out = self.run_driver("run_rtok_weather", ["lane", "1", "rain_s1"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("has meta.json but no v5 stamp", out.stderr)
+        self.assertNotIn("stamp", self.called())
+
+    def test_only_unfinished_traces_are_exported_and_stamped(self):
+        d = self.s4 / "cache/grt_tokens/occ2d_small/v5/rain_s1/outdoor/fifth"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text("{}")
+        (d / "v5_degradation.json").write_text("{}")
+        out = self.run_driver("run_rtok_weather", ["lane", "1", "rain_s1"])
+        self.assertEqual(out.returncode, 0, out.stdout[-800:] + out.stderr[-800:])
+        self.assertIn("--traces outdoor/shadyside.central bike/ptbreeze.back bike/ptbreeze.out --device", self.called())
+        self.assertNotIn("stamp " + str(d), self.called())
+
+    def test_a_lane_refuses_a_gpu_outside_rtok_gpus(self):
+        out = self.run_driver("run_rtok_weather", ["lane", "2", "rain_s1"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("not in RTOK_GPUS=0,1", out.stderr)
+        self.assertNotIn("grt_tokens_rows.py", self.called())
+
+    def test_the_weather_tag_stops_at_its_own_limit(self):
+        f = self.s4 / "results/det_v1/rtok/ledger.tsv"
+        f.parent.mkdir(parents=True)
+        f.write_text("2026-11-14 07:00:00\ts0\tseed0\t24000\thost\n2026-11-15 07:00:00\tw\tw_tokens_rain_s1\t11000\thost\n")
+        out = self.run_driver("run_rtok_weather", ["lane", "1", "rain_s2"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("STOP: R-tok ledger tag w 3.06 GPU-h + margin 0.5 passes its stop 3.5 GPU-h", out.stdout)
+        self.assertNotIn("grt_tokens_rows.py", self.called())
+
+    def test_a_failed_token_export_stops_the_lane_before_inference_and_is_booked(self):
+        out = self.run_driver("run_rtok_weather", ["lane", "0", "rain_s1"], fail="grt_tokens_rows.py")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("rtok_weather.py infer", self.called())
+        self.assertEqual([r[2] for r in self.ledger()], ["w_tokens_rain_s1"])
+
+    def test_score_runs_each_missing_job_and_a_failed_one_stops_it(self):
+        out = self.run_driver("run_rtok_weather", ["score", "2"], STUB_OUTPUT="rain_s1 fifth 0")
+        self.assertEqual(out.returncode, 0, out.stdout[-800:] + out.stderr[-800:])
+        self.assertIn("rtok_weather.py score --cond rain_s1 --fold fifth --seed 0", self.called())
+        self.assertIn("RTOK WEATHER score DONE", out.stdout)
+        out = self.run_driver("run_rtok_weather", ["score"], fail="rtok_weather.py score", STUB_OUTPUT="rain_s1 fifth 0")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("RTOK WEATHER score DONE", out.stdout)
+        self.assertEqual(self.ledger(), [])                       # CPU work is not booked

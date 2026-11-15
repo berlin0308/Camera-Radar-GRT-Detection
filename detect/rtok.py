@@ -339,26 +339,35 @@ def prior_series(fr: dict, truth0: dict, truth: dict, keys: list, blocks: dict, 
     return series({key: d for key in keys}, truth, keys, blocks, nb, {g: 0.0 for g in S.GROUPS}), k
 
 
-def cmd_score(a) -> None:
+def score_setup(fold: str, labels_kind: str, smoke: bool = False) -> tuple:
+    """-> (fold rows, {scoring: truth}, test keys, blocks, n blocks) of a fold's score."""
     from eval.det_rescore import frame_blocks
-    name = lambda k: OUT / run_name(k, a.fold, a.seed, a.smoke)  # noqa: E731
-    fr = fold_rows(a.fold)
-    if a.smoke:
+    fr = fold_rows(fold)
+    if smoke:
         fr = {k: v[::max(1, len(v) // 400)] for k, v in fr.items()}
-    check_alignment(fr)
-    truths = {sc: labels(a.labels, fr, sc) for sc in S.CFG["scorings"]}
+    truths = {sc: labels(labels_kind, fr, sc) for sc in S.CFG["scorings"]}
     keys = [k for k in fr["test"] if k in truths["S0"]]
-    blocks = frame_blocks(keys, FOLD_TRACES[a.fold])
-    nb = max(blocks.values()) + 1
+    blocks = frame_blocks(keys, FOLD_TRACES[fold])
+    return fr, truths, keys, blocks, max(blocks.values()) + 1
+
+
+def load_head(kind: str, fold: str, seed: int, dev: str, smoke: bool = False) -> tuple:
+    """-> (the trained head in eval mode, its selected NMS radius per class)."""
+    d = OUT / run_name(kind, fold, seed, smoke)
+    model = build(kind, dev)
+    model.load_state_dict(torch.load(d / "head.pt", map_location=dev))
+    return model.eval(), {g: json.load(open(d / "selection.json"))["selection"][g]["nms"] for g in S.GROUPS}
+
+
+PAIRS = (("rtok", "rmap"), ("rtok", "rlogits"), ("rlogits", "rmap"), ("rtok", "prior"), ("rlogits", "prior"), ("rmap", "prior"))
+
+
+def score_dets(setup: tuple, dets: dict, nms: dict) -> dict:
+    """AP with CI per head and class, the prior, and the paired differences, under every scoring: {scoring: {"ap_near", "paired"}}.
+    dets[kind] = {(trace, row): boxes} on the test keys; nms[kind] = the head's selected radius per class (never reselected here)."""
+    fr, truths, keys, blocks, nb = setup
     W = S.boot_weights(nb)
-    dets, nms = {}, {}
-    for kind in KINDS:
-        model = build(kind, a.device)
-        model.load_state_dict(torch.load(name(kind) / "head.pt", map_location=a.device))
-        model.eval()
-        nms[kind] = {g: json.load(open(name(kind) / "selection.json"))["selection"][g]["nms"] for g in S.GROUPS}
-        dets[kind] = dict(zip(keys, infer(model, kind, keys, a.device)))
-    rep = {"fold": a.fold, "seed": a.seed, "labels": a.labels, "provisional": a.labels != "frozen", "frames": len(keys), "blocks": nb, "scorings": {}}
+    out = {}
     for sc, truth in truths.items():
         ser, res = {}, {}
         for kind in KINDS:
@@ -370,11 +379,21 @@ def cmd_score(a) -> None:
         for g in S.GROUPS:
             ser[("prior", g)] = p[g]
             res[f"prior/{g}"] = {"ap": p[g].value(), "ci": S.ci(np.array([p[g].value(w) for w in W])), "k": k_prior[g]}
-        paired = {}
-        for g in S.GROUPS:
-            for x, y in (("rtok", "rmap"), ("rtok", "rlogits"), ("rlogits", "rmap"), ("rtok", "prior"), ("rlogits", "prior"), ("rmap", "prior")):
-                paired[f"{x} - {y} / {g}"] = S.paired(ser[(x, g)], ser[(y, g)], W)
-        rep["scorings"][sc] = {"ap_near": res, "paired": paired}
+        paired = {f"{x} - {y} / {g}": S.paired(ser[(x, g)], ser[(y, g)], W) for g in S.GROUPS for x, y in PAIRS}
+        out[sc] = {"ap_near": res, "paired": paired}
+    return out
+
+
+def cmd_score(a) -> None:
+    setup = score_setup(a.fold, a.labels, a.smoke)
+    fr, _, keys, _, nb = setup
+    check_alignment(fr)
+    dets, nms = {}, {}
+    for kind in KINDS:
+        model, nms[kind] = load_head(kind, a.fold, a.seed, a.device, a.smoke)
+        dets[kind] = dict(zip(keys, infer(model, kind, keys, a.device)))
+    rep = {"fold": a.fold, "seed": a.seed, "labels": a.labels, "provisional": a.labels != "frozen", "frames": len(keys), "blocks": nb,
+           "scorings": score_dets(setup, dets, nms)}
     out = OUT / f"rtok_report_{a.fold}_s{a.seed}{'_smoke' if a.smoke else ''}.json"
     json.dump(rep, open(out, "w"), indent=1)
     print(json.dumps({k: {"diff": round(v["diff"], 3), "ci": [round(c, 3) for c in v["ci"]]} for k, v in rep["scorings"]["S0"]["paired"].items()}, indent=1))
