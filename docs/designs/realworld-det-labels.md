@@ -371,6 +371,36 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
 - **Scoring and freeze.** `det_build.py frame-score` reports GT recall = boxed / (boxed + missed) per class, per condition and overall, with Wilson intervals, and with ignore regions counted as covered. det-v1 registered **no bar** for the frame audit (§3.6.2: a disclosed limit); this design (§4.5) adds none, so the result is reported, not passed or failed. `freeze` now refuses to run until the frame audit is scored on the same final boxes (labels and long-box plan hashed by the page), and writes its result into the manifest.
 - **Fixed before any freeze:** `freeze` looked up every working record's route by item id; the 19 in-vehicle OpenBox VRU boxes have no item id, so it would have stopped with a KeyError. Records without an id now route `geometry` (or `dropped` in a dropped window), as det-v1 §2.3.
 
+**Frame audit result (11/16; Po-Lin answered all 30 frames, export `work/human/frame_export_2026-11-16/frames`; `det_build.py frame-score` → `owner/frame_result.json`).**
+- **Report-only.** No bar was set before he answered, so the frame audit is a disclosed limit, as in det-v1 §3.6.2. It does not pass or fail.
+- He marked 10 missed objects (4 people, 6 vehicles) in 7 frames, with no notes. GT recall = boxed / (boxed + missed), Wilson 95 %:
+
+| | pedestrian | vehicle |
+|---|---|---|
+| day/dusk (15 frames) | 22 / 25 = 0.88 [0.70, 0.96] | 13 / 18 = 0.72 [0.49, 0.88] |
+| night (15 frames) | 15 / 16 = 0.94 [0.72, 0.99] | 4 / 5 = 0.80 [0.38, 0.96] |
+| all (30 frames) | 37 / 41 = 0.90 [0.77, 0.96] | 17 / 23 = 0.74 [0.54, 0.87] |
+
+  Counting ignore regions as covered: pedestrian 0.92 overall, vehicle unchanged. For comparison, det-gt-v1-dev had pedestrian 0.83 and vehicle 0.96.
+- **Every frame with a miss:**
+
+| frame | missed | candidates there | dedup removed |
+|---|---|---|---|
+| 10/29 15:49 row 2892 | 1 vehicle | 1 vehicle box | 0 |
+| 10/29 15:49 row 3188 | 2 vehicles | 2 vehicle boxes | 0 |
+| 10/29 15:49 row 5416 | 2 vehicles | 4 vehicle boxes | 0 |
+| 10/29 16:12 row 312 | 1 pedestrian | 5 pedestrian boxes | **1** pedestrian (0.5 m from the kept one) |
+| 10/29 16:12 row 1004 | 2 pedestrians | 7 pedestrian boxes | **2** pedestrians (two people standing together at about 7 m) |
+| 11/05 19:11 row 1148 | 1 vehicle | 2 vehicle boxes | **1** vehicle (the second parked car, behind the boxed one) |
+| 11/05 19:11 row 2196 | 1 pedestrian | 6 pedestrian boxes, 1 VoxelNeXt unclear | **1** pedestrian |
+
+- **The pattern, two kinds of miss:**
+  1. **Dedup removes a distinct neighbour: 5 of the 10 misses.** In each of the 4 frames where det-v1's dedup removed a counted box, the number removed equals the number he marked missed. The removed boxes are a second person beside another person, or a second parked car behind another.
+     - Dedup (`detect/gt_build.dedup`, det-v1 §3.1) drops a counted box when its centre is within the match radius of a kept box of the same class: 1.0 m for VRU, 2.5 m for vehicles.
+     - Over the whole label set, dedup removes 135 of 1,145 counted VRU boxes in the region (median centre distance to the kept box 0.5 m) and 118 of 996 vehicle boxes (median 1.9 m). Some of these are true duplicates (two boxes on one object). The audit shows that some are distinct objects, and these 30 frames cannot tell how many.
+  2. **Parked cars with no candidate: the other 5 misses.** All are in the 10/29 15:49 parking lot (batch A's only day vehicle scene): cars in a parked row, partly hidden by neighbours, which neither OpenBox nor VoxelNeXt boxed.
+- **Not frozen.** Main's instruction for this step: if the misses show something systematic, do not freeze; Po-Lin decides. Kind 1 is a rule of the frozen det-v1 pipeline (det-gt-v1-dev uses the same dedup), so changing it is his call. Kind 2 is a recall limit of the sources (det-v1 §3.5).
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
