@@ -1,0 +1,4727 @@
+{
+ "thresholds": {
+  "c": 0.14268826048238373,
+  "cr_grt": 0.18246199290616608
+ },
+ "rtok_op": 0.1,
+ "examples": {
+  "walking": {
+   "row": 5820,
+   "range_m": 5.904434018321924,
+   "az_deg": 9.652453321248396,
+   "ego_mps": 1.3915829460328377,
+   "motion": "moving",
+   "rd": {
+    "peak_mps": 0.7823455185852976,
+    "static_line_mps": -1.3718822365843495,
+    "peak_minus_static_mps": -1.4222089012202848,
+    "share_off_static_line": 0.5415701866149902
+   },
+   "grt_map_max": 0.8901960784313725,
+   "token_knn25": {
+    "walking VRU": 19,
+    "standing VRU": 1,
+    "VRU, motion unknown": 3,
+    "vehicle": 0,
+    "static clutter": 2,
+    "decoy": 0,
+    "people": 23,
+    "static": 2
+   },
+   "rtok_score_at_box": 0.747793972492218,
+   "c": {
+    "found": true,
+    "score_at_box": 0.4983673691749573
+   },
+   "cr_grt": {
+    "found": true,
+    "score_at_box": 0.8879804015159607
+   }
+  },
+  "standing": {
+   "row": 10368,
+   "range_m": 6.248827281441951,
+   "az_deg": 10.891262223792527,
+   "ego_mps": 1.2979443970927798,
+   "motion": "stopped",
+   "rd": {
+    "peak_mps": -1.2852819233901316,
+    "static_line_mps": -1.2745652241212369,
+    "peak_minus_static_mps": -0.010716699268894736,
+    "share_off_static_line": 0.2646642029285431
+   },
+   "grt_map_max": 0.7019607843137254,
+   "token_knn25": {
+    "walking VRU": 1,
+    "standing VRU": 5,
+    "VRU, motion unknown": 3,
+    "vehicle": 1,
+    "static clutter": 10,
+    "decoy": 5,
+    "people": 9,
+    "static": 15
+   },
+   "rtok_score_at_box": 0.0,
+   "c": {
+    "found": true,
+    "score_at_box": 0.554486870765686
+   },
+   "cr_grt": {
+    "found": true,
+    "score_at_box": 0.23431620001792908
+   }
+  }
+ },
+ "pairs": [
+  {
+   "standing": {
+    "row": 2252,
+    "range_m": 5.563215043975476,
+    "az_deg": 9.303688925134502,
+    "ego_mps": 1.4345516705606274,
+    "motion": "stopped",
+    "rd": {
+     "peak_mps": -1.397045568902317,
+     "static_line_mps": -1.4156805875847305,
+     "peak_minus_static_mps": 0.018635018682413573,
+     "share_off_static_line": 0.20333409309387207
+    },
+    "grt_map_max": 0.5098039215686274,
+    "token_knn25": {
+     "walking VRU": 2,
+     "standing VRU": 4,
+     "VRU, motion unknown": 5,
+     "vehicle": 4,
+     "static clutter": 5,
+     "decoy": 5,
+     "people": 11,
+     "static": 10
+    },
+    "rtok_score_at_box": 0.0,
+    "c": {
+     "found": true,
+     "score_at_box": 0.678227961063385
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.4025437831878662
+    }
+   },
+   "walking": {
+    "row": 8448,
+    "range_m": 5.545538048616019,
+    "az_deg": -10.633428717996212,
+    "ego_mps": 1.3783008333841789,
+    "motion": "moving",
+    "rd": {
+     "peak_mps": 0.9499909868535755,
+     "static_line_mps": -1.3546324544626716,
+     "peak_minus_static_mps": -1.2718132150736843,
+     "share_off_static_line": 0.7646160125732422
+    },
+    "grt_map_max": 0.9490196078431372,
+    "token_knn25": {
+     "walking VRU": 17,
+     "standing VRU": 3,
+     "VRU, motion unknown": 2,
+     "vehicle": 1,
+     "static clutter": 2,
+     "decoy": 0,
+     "people": 22,
+     "static": 2
+    },
+    "rtok_score_at_box": 0.33390992879867554,
+    "c": {
+     "found": true,
+     "score_at_box": 0.6258376240730286
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.8927506804466248
+    }
+   },
+   "episode_rows": [
+    2244,
+    2264
+   ]
+  },
+  {
+   "standing": {
+    "row": 3652,
+    "range_m": 6.954578329480814,
+    "az_deg": -6.48737694206058,
+    "ego_mps": 1.6402522871556082,
+    "motion": "stopped",
+    "rd": {
+     "peak_mps": -1.3411637461462242,
+     "static_line_mps": -1.629749377467464,
+     "peak_minus_static_mps": 0.2885856313212398,
+     "share_off_static_line": 0.2803184390068054
+    },
+    "grt_map_max": 0.4196078431372549,
+    "token_knn25": {
+     "walking VRU": 2,
+     "standing VRU": 7,
+     "VRU, motion unknown": 4,
+     "vehicle": 1,
+     "static clutter": 10,
+     "decoy": 1,
+     "people": 13,
+     "static": 11
+    },
+    "rtok_score_at_box": 0.0,
+    "c": {
+     "found": true,
+     "score_at_box": 0.3898945152759552
+    },
+    "cr_grt": {
+     "found": false,
+     "score_at_box": 0.0004156241484452039
+    }
+   },
+   "walking": {
+    "row": 1508,
+    "range_m": 6.907114730813875,
+    "az_deg": 11.10718181002587,
+    "ego_mps": 1.4588550721607274,
+    "motion": "moving",
+    "rd": {
+     "peak_mps": -0.33529093653655606,
+     "static_line_mps": -1.4315285639441695,
+     "peak_minus_static_mps": 1.0962376274076135,
+     "share_off_static_line": 0.7877160906791687
+    },
+    "grt_map_max": 0.9882352941176471,
+    "token_knn25": {
+     "walking VRU": 17,
+     "standing VRU": 0,
+     "VRU, motion unknown": 3,
+     "vehicle": 1,
+     "static clutter": 4,
+     "decoy": 0,
+     "people": 20,
+     "static": 4
+    },
+    "rtok_score_at_box": 0.7949963808059692,
+    "c": {
+     "found": true,
+     "score_at_box": 0.5534573197364807
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.8179786205291748
+    }
+   },
+   "episode_rows": [
+    3644,
+    3652
+   ]
+  },
+  {
+   "standing": {
+    "row": 3668,
+    "range_m": 2.768259779453439,
+    "az_deg": -18.52402799323795,
+    "ego_mps": 1.2179052144465246,
+    "motion": "stopped",
+    "rd": {
+     "peak_mps": -1.229400100634039,
+     "static_line_mps": -1.1548061597546984,
+     "peak_minus_static_mps": -0.07459394087934057,
+     "share_off_static_line": 0.2006871998310089
+    },
+    "grt_map_max": 0.9647058823529412,
+    "token_knn25": {
+     "walking VRU": 5,
+     "standing VRU": 1,
+     "VRU, motion unknown": 2,
+     "vehicle": 0,
+     "static clutter": 15,
+     "decoy": 2,
+     "people": 8,
+     "static": 17
+    },
+    "rtok_score_at_box": 0.0,
+    "c": {
+     "found": true,
+     "score_at_box": 0.6806409955024719
+    },
+    "cr_grt": {
+     "found": false,
+     "score_at_box": 0.07968831807374954
+    }
+   },
+   "walking": {
+    "row": 5468,
+    "range_m": 2.6972592535015463,
+    "az_deg": -17.160715233956925,
+    "ego_mps": 1.2772957886911274,
+    "motion": "moving",
+    "rd": {
+     "peak_mps": 1.0058728096096683,
+     "static_line_mps": -1.2204317161371983,
+     "peak_minus_static_mps": -1.350132130643065,
+     "share_off_static_line": 0.7136284112930298
+    },
+    "grt_map_max": 0.9333333333333333,
+    "token_knn25": {
+     "walking VRU": 12,
+     "standing VRU": 1,
+     "VRU, motion unknown": 3,
+     "vehicle": 0,
+     "static clutter": 7,
+     "decoy": 2,
+     "people": 16,
+     "static": 9
+    },
+    "rtok_score_at_box": 0.7881492376327515,
+    "c": {
+     "found": false,
+     "score_at_box": 0.10420826822519302
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.8435530662536621
+    }
+   },
+   "episode_rows": [
+    3668,
+    3668
+   ]
+  },
+  {
+   "standing": {
+    "row": 10404,
+    "range_m": 6.321509756856996,
+    "az_deg": 24.534331783813094,
+    "ego_mps": 1.530954818969036,
+    "motion": "stopped",
+    "rd": {
+     "peak_mps": -1.397045568902317,
+     "static_line_mps": -1.39272892289071,
+     "peak_minus_static_mps": -0.004316646011606862,
+     "share_off_static_line": 0.28155747056007385
+    },
+    "grt_map_max": 0.6039215686274509,
+    "token_knn25": {
+     "walking VRU": 1,
+     "standing VRU": 2,
+     "VRU, motion unknown": 0,
+     "vehicle": 5,
+     "static clutter": 17,
+     "decoy": 0,
+     "people": 3,
+     "static": 17
+    },
+    "rtok_score_at_box": 0.0,
+    "c": {
+     "found": true,
+     "score_at_box": 0.5169573426246643
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.6036531925201416
+    }
+   },
+   "walking": {
+    "row": 9060,
+    "range_m": 6.2407541271959115,
+    "az_deg": -15.375029136069646,
+    "ego_mps": 1.373654244723539,
+    "motion": "moving",
+    "rd": {
+     "peak_mps": 0.8941091640974829,
+     "static_line_mps": -1.3244925993663077,
+     "peak_minus_static_mps": -1.3578348929261408,
+     "share_off_static_line": 0.7150685787200928
+    },
+    "grt_map_max": 0.803921568627451,
+    "token_knn25": {
+     "walking VRU": 19,
+     "standing VRU": 2,
+     "VRU, motion unknown": 2,
+     "vehicle": 0,
+     "static clutter": 2,
+     "decoy": 0,
+     "people": 23,
+     "static": 2
+    },
+    "rtok_score_at_box": 0.5563833713531494,
+    "c": {
+     "found": true,
+     "score_at_box": 0.5753699541091919
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.7948029637336731
+    }
+   },
+   "episode_rows": [
+    10400,
+    10412
+   ]
+  },
+  {
+   "standing": {
+    "row": 10892,
+    "range_m": 4.512568434803913,
+    "az_deg": -10.050479817122643,
+    "ego_mps": 1.3844320308319762,
+    "motion": "stopped",
+    "rd": {
+     "peak_mps": -1.397045568902317,
+     "static_line_mps": -1.3631870629629042,
+     "peak_minus_static_mps": -0.03385850593941275,
+     "share_off_static_line": 0.1837281882762909
+    },
+    "grt_map_max": 0.8941176470588236,
+    "token_knn25": {
+     "walking VRU": 3,
+     "standing VRU": 2,
+     "VRU, motion unknown": 2,
+     "vehicle": 0,
+     "static clutter": 17,
+     "decoy": 1,
+     "people": 7,
+     "static": 18
+    },
+    "rtok_score_at_box": 0.012979022227227688,
+    "c": {
+     "found": true,
+     "score_at_box": 0.6448917388916016
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.5316332578659058
+    }
+   },
+   "walking": {
+    "row": 5544,
+    "range_m": 4.542401011145797,
+    "az_deg": -12.080793251745806,
+    "ego_mps": 1.3892396298890108,
+    "motion": "moving",
+    "rd": {
+     "peak_mps": 0.5588182275609268,
+     "static_line_mps": -1.3584727654671205,
+     "peak_minus_static_mps": -1.6591456633618844,
+     "share_off_static_line": 0.6661744713783264
+    },
+    "grt_map_max": 0.9137254901960784,
+    "token_knn25": {
+     "walking VRU": 19,
+     "standing VRU": 0,
+     "VRU, motion unknown": 4,
+     "vehicle": 0,
+     "static clutter": 1,
+     "decoy": 1,
+     "people": 23,
+     "static": 2
+    },
+    "rtok_score_at_box": 0.2561423182487488,
+    "c": {
+     "found": true,
+     "score_at_box": 0.5913461446762085
+    },
+    "cr_grt": {
+     "found": true,
+     "score_at_box": 0.9233364462852478
+    }
+   },
+   "episode_rows": [
+    10892,
+    10900
+   ]
+  }
+ ],
+ "check_vs_oral": {
+  "walking": {
+   "rd_peak": [
+    0.7823455185852976,
+    0.78
+   ],
+   "static_line": [
+    -1.3718822365843495,
+    -1.37
+   ],
+   "token_people": [
+    23,
+    23
+   ],
+   "grt_map": [
+    0.8901960784313725,
+    0.89
+   ]
+  },
+  "standing": {
+   "rd_peak": [
+    -1.2852819233901316,
+    -1.29
+   ],
+   "static_line": [
+    -1.2745652241212369,
+    -1.27
+   ],
+   "token_people": [
+    9,
+    9
+   ],
+   "grt_map": [
+    0.7019607843137254,
+    0.7
+   ]
+  }
+ },
+ "population": {
+  "moving": {
+   "n": 95,
+   "rd_share_off_static_median": 0.7011447548866272,
+   "rd_abs_peak_minus_static_median": 1.0001375656761964,
+   "grt_map_median": 0.9450980392156862,
+   "token_people_of_25_median": 22.0,
+   "token_static_of_25_median": 2.0,
+   "rtok_score_median": 0.3986521363258362,
+   "c_score_median": 0.5898870825767517,
+   "cr_grt_score_median": 0.8599562644958496,
+   "per_row": [
+    {
+     "row": 72,
+     "range_m": 8.10380202628491,
+     "az_deg": -7.78998401430147,
+     "ego_mps": 1.6558432571614772,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.6764546826827804,
+      "static_line_mps": -1.6405623905112254,
+      "peak_minus_static_mps": -0.035892292171554985,
+      "share_off_static_line": 0.5344281196594238
+     },
+     "grt_map_max": 0.5568627450980392,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 1,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.2612326443195343,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5942583680152893
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7258387804031372
+     }
+    },
+    {
+     "row": 76,
+     "range_m": 5.598826551340768,
+     "az_deg": -14.098434465878256,
+     "ego_mps": 1.674459468666699,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.6764546826827804,
+      "static_line_mps": -1.624022524770684,
+      "peak_minus_static_mps": -0.05243215791209632,
+      "share_off_static_line": 0.5028778910636902
+     },
+     "grt_map_max": 0.9490196078431372,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 0,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 4,
+      "decoy": 0,
+      "people": 21,
+      "static": 4
+     },
+     "rtok_score_at_box": 0.3605097830295563,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5033009052276611
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8684976100921631
+     }
+    },
+    {
+     "row": 80,
+     "range_m": 3.285962581253776,
+     "az_deg": -18.35343251847582,
+     "ego_mps": 1.6065122135674739,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.564691037170595,
+      "static_line_mps": -1.5247925419965074,
+      "peak_minus_static_mps": -0.03989849517408772,
+      "share_off_static_line": 0.6339154839515686
+     },
+     "grt_map_max": 0.9882352941176471,
+     "token_knn25": {
+      "walking VRU": 23,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.3852289319038391,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6588534712791443
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9127058982849121
+     }
+    },
+    {
+     "row": 1480,
+     "range_m": 9.742424207707863,
+     "az_deg": 8.110945616953176,
+     "ego_mps": 1.439426169757862,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.425027190045733,
+      "peak_minus_static_mps": 0.02798162114341607,
+      "share_off_static_line": 0.5137044191360474
+     },
+     "grt_map_max": 0.9333333333333333,
+     "token_knn25": {
+      "walking VRU": 14,
+      "standing VRU": 0,
+      "VRU, motion unknown": 8,
+      "vehicle": 0,
+      "static clutter": 3,
+      "decoy": 0,
+      "people": 22,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.658486008644104,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5471333265304565
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8138840794563293
+     }
+    },
+    {
+     "row": 1484,
+     "range_m": 9.284339598395649,
+     "az_deg": 8.738195227513229,
+     "ego_mps": 1.4645074559377422,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.4475086715633796,
+      "peak_minus_static_mps": 0.050463102661062686,
+      "share_off_static_line": 0.4512963593006134
+     },
+     "grt_map_max": 0.8313725490196079,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 1,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.47186487913131714,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4329822361469269
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6511996388435364
+     }
+    },
+    {
+     "row": 1488,
+     "range_m": 8.950638507505381,
+     "az_deg": 8.207970471615015,
+     "ego_mps": 1.458362863603301,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.44342394872479,
+      "peak_minus_static_mps": 0.8287238984077707,
+      "share_off_static_line": 0.5821365118026733
+     },
+     "grt_map_max": 0.9333333333333333,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.5712221264839172,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4506184458732605
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8050141930580139
+     }
+    },
+    {
+     "row": 1492,
+     "range_m": 8.531268606404929,
+     "az_deg": 7.3780055060491465,
+     "ego_mps": 1.3575825764855798,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.33529093653655606,
+      "static_line_mps": -1.3463425134885698,
+      "peak_minus_static_mps": 1.0110515769520136,
+      "share_off_static_line": 0.6488111615180969
+     },
+     "grt_map_max": 0.8901960784313725,
+     "token_knn25": {
+      "walking VRU": 21,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.7669525146484375,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5717101097106934
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8214201927185059
+     }
+    },
+    {
+     "row": 1496,
+     "range_m": 8.163261292706482,
+     "az_deg": 6.495341594747996,
+     "ego_mps": 1.4078193734001514,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.44705458204874143,
+      "static_line_mps": -1.3987826601368574,
+      "peak_minus_static_mps": 0.9517280780881159,
+      "share_off_static_line": 0.7139570713043213
+     },
+     "grt_map_max": 0.9019607843137255,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 0,
+      "VRU, motion unknown": 5,
+      "vehicle": 1,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 24,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.5711778402328491,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5068234801292419
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7883069515228271
+     }
+    },
+    {
+     "row": 1500,
+     "range_m": 7.8152990120726,
+     "az_deg": 7.320904731556517,
+     "ego_mps": 1.4659715371216757,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.4540209609517771,
+      "peak_minus_static_mps": 0.8393209106347579,
+      "share_off_static_line": 0.5669687986373901
+     },
+     "grt_map_max": 0.9450980392156862,
+     "token_knn25": {
+      "walking VRU": 16,
+      "standing VRU": 2,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.24709129333496094,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5146535038948059
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8321725726127625
+     }
+    },
+    {
+     "row": 1504,
+     "range_m": 7.389464295028957,
+     "az_deg": 7.435089675483167,
+     "ego_mps": 1.4283456149897171,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.4163362251503813,
+      "peak_minus_static_mps": 0.8016361748333616,
+      "share_off_static_line": 0.5825493931770325
+     },
+     "grt_map_max": 0.9647058823529412,
+     "token_knn25": {
+      "walking VRU": 16,
+      "standing VRU": 0,
+      "VRU, motion unknown": 6,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 1,
+      "people": 22,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.5945401191711426,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5246873497962952
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8316096663475037
+     }
+    },
+    {
+     "row": 1508,
+     "range_m": 6.907114730813875,
+     "az_deg": 11.10718181002587,
+     "ego_mps": 1.4588550721607274,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.33529093653655606,
+      "static_line_mps": -1.4315285639441695,
+      "peak_minus_static_mps": 1.0962376274076135,
+      "share_off_static_line": 0.7877160906791687
+     },
+     "grt_map_max": 0.9882352941176471,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 1,
+      "static clutter": 4,
+      "decoy": 0,
+      "people": 20,
+      "static": 4
+     },
+     "rtok_score_at_box": 0.7949963808059692,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5534573197364807
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8179786205291748
+     }
+    },
+    {
+     "row": 1512,
+     "range_m": 6.388378155784469,
+     "az_deg": 7.366162294237619,
+     "ego_mps": 1.4932420016501369,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.480918355242711,
+      "peak_minus_static_mps": 0.8662183049256915,
+      "share_off_static_line": 0.6581084728240967
+     },
+     "grt_map_max": 0.9882352941176471,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 1,
+      "VRU, motion unknown": 5,
+      "vehicle": 1,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 24,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.5865174531936646,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5898870825767517
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8657580018043518
+     }
+    },
+    {
+     "row": 1516,
+     "range_m": 5.789577380747727,
+     "az_deg": 1.3142000519544728,
+     "ego_mps": 1.431120898135013,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.7264636958292048,
+      "static_line_mps": -1.4307444501451285,
+      "peak_minus_static_mps": 0.7042807543159235,
+      "share_off_static_line": 0.5229321718215942
+     },
+     "grt_map_max": 0.9764705882352941,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 1,
+      "people": 22,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.9110577702522278,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5940262675285339
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.843062698841095
+     }
+    },
+    {
+     "row": 1520,
+     "range_m": 5.363000127385074,
+     "az_deg": 9.812523352556285,
+     "ego_mps": 1.472868821508256,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6705818730731121,
+      "static_line_mps": -1.451321739856368,
+      "peak_minus_static_mps": 0.7807398667832557,
+      "share_off_static_line": 0.6075392365455627
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 22,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.9091832041740417,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6134178638458252
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8527343273162842
+     }
+    },
+    {
+     "row": 1524,
+     "range_m": 4.83697166006573,
+     "az_deg": 3.030920469015114,
+     "ego_mps": 1.420693737624497,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.5029364048048341,
+      "static_line_mps": -1.4187063938048892,
+      "peak_minus_static_mps": 0.915769989000055,
+      "share_off_static_line": 0.6913732886314392
+     },
+     "grt_map_max": 0.9764705882352941,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 0,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 4,
+      "decoy": 1,
+      "people": 20,
+      "static": 5
+     },
+     "rtok_score_at_box": 0.2833327054977417,
+     "c": {
+      "found": true,
+      "score_at_box": 0.655823826789856
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8521073460578918
+     }
+    },
+    {
+     "row": 1528,
+     "range_m": 4.397263915059347,
+     "az_deg": 8.167043898192361,
+     "ego_mps": 1.518474174199422,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.5029364048048341,
+      "static_line_mps": -1.5030739704810303,
+      "peak_minus_static_mps": 1.0001375656761964,
+      "share_off_static_line": 0.7203901410102844
+     },
+     "grt_map_max": 0.9803921568627451,
+     "token_knn25": {
+      "walking VRU": 9,
+      "standing VRU": 7,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 7,
+      "decoy": 0,
+      "people": 18,
+      "static": 7
+     },
+     "rtok_score_at_box": 0.41500309109687805,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6846425533294678
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8948527574539185
+     }
+    },
+    {
+     "row": 1532,
+     "range_m": 3.9273368155381543,
+     "az_deg": 7.783909653924817,
+     "ego_mps": 1.4645670402022175,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.7823455185852976,
+      "static_line_mps": -1.451072394041617,
+      "peak_minus_static_mps": 0.6687268754563196,
+      "share_off_static_line": 0.5997582674026489
+     },
+     "grt_map_max": 0.9921568627450981,
+     "token_knn25": {
+      "walking VRU": 10,
+      "standing VRU": 3,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 6,
+      "decoy": 1,
+      "people": 18,
+      "static": 7
+     },
+     "rtok_score_at_box": 0.859931468963623,
+     "c": {
+      "found": true,
+      "score_at_box": 0.683797299861908
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8761633634567261
+     }
+    },
+    {
+     "row": 1536,
+     "range_m": 3.3187215415032183,
+     "az_deg": 11.41184677624163,
+     "ego_mps": 1.486960574297099,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.7264636958292048,
+      "static_line_mps": -1.4575637875242922,
+      "peak_minus_static_mps": 0.7311000916950874,
+      "share_off_static_line": 0.6162209510803223
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 0,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 6,
+      "decoy": 1,
+      "people": 18,
+      "static": 7
+     },
+     "rtok_score_at_box": 0.692886471748352,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7005587816238403
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8440040349960327
+     }
+    },
+    {
+     "row": 1540,
+     "range_m": 2.844324407192036,
+     "az_deg": 19.052372105953143,
+     "ego_mps": 1.5595497968070862,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.7264636958292048,
+      "static_line_mps": -1.474118579017249,
+      "peak_minus_static_mps": 0.7476548831880445,
+      "share_off_static_line": 0.5986036658287048
+     },
+     "grt_map_max": 0.9882352941176471,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 3,
+      "decoy": 1,
+      "people": 21,
+      "static": 4
+     },
+     "rtok_score_at_box": 0.9649885892868042,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7187812328338623
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8857068419456482
+     }
+    },
+    {
+     "row": 1544,
+     "range_m": 2.3084760580457773,
+     "az_deg": 21.790484171628872,
+     "ego_mps": 1.582825375414459,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.469728532278219,
+      "peak_minus_static_mps": 0.8550284819611995,
+      "share_off_static_line": 0.7280224561691284
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 11,
+      "standing VRU": 1,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 12,
+      "decoy": 0,
+      "people": 13,
+      "static": 12
+     },
+     "rtok_score_at_box": 0.13407550752162933,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6905600428581238
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8744234442710876
+     }
+    },
+    {
+     "row": 1548,
+     "range_m": 1.7400919161706363,
+     "az_deg": 15.47934337077532,
+     "ego_mps": 1.547775185376787,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.5029364048048341,
+      "static_line_mps": -1.491632329035622,
+      "peak_minus_static_mps": 0.988695924230788,
+      "share_off_static_line": 0.8392370939254761
+     },
+     "grt_map_max": 0.9921568627450981,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 15,
+      "decoy": 3,
+      "people": 7,
+      "static": 18
+     },
+     "rtok_score_at_box": 0.016975082457065582,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6723371744155884
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9211453795433044
+     }
+    },
+    {
+     "row": 1552,
+     "range_m": 1.3991032040875542,
+     "az_deg": 40.29742959501901,
+     "ego_mps": 1.4879974589862277,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.5029364048048341,
+      "static_line_mps": -1.1348917116788453,
+      "peak_minus_static_mps": 0.6319553068740114,
+      "share_off_static_line": 0.36045143008232117
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 4,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 14,
+      "decoy": 0,
+      "people": 11,
+      "static": 14
+     },
+     "rtok_score_at_box": 0.07893122732639313,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6376287937164307
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8846650123596191
+     }
+    },
+    {
+     "row": 1556,
+     "range_m": 1.053417604777844,
+     "az_deg": 46.957248116504836,
+     "ego_mps": 1.61111447504242,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.44705458204874143,
+      "static_line_mps": -1.0996563214745023,
+      "peak_minus_static_mps": 0.6526017394257606,
+      "share_off_static_line": 0.3712267577648163
+     },
+     "grt_map_max": 0.9725490196078431,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 1,
+      "VRU, motion unknown": 6,
+      "vehicle": 0,
+      "static clutter": 11,
+      "decoy": 4,
+      "people": 10,
+      "static": 15
+     },
+     "rtok_score_at_box": 0.33340582251548767,
+     "c": {
+      "found": false,
+      "score_at_box": 0.044591374695301056
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.5531062483787537
+     }
+    },
+    {
+     "row": 2240,
+     "range_m": 8.744408303398531,
+     "az_deg": 8.49920482675277,
+     "ego_mps": 1.3975369838667204,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.3821891133930986,
+      "peak_minus_static_mps": -0.014856455509218325,
+      "share_off_static_line": 0.17978735268115997
+     },
+     "grt_map_max": 0.17254901960784313,
+     "token_knn25": {
+      "walking VRU": 1,
+      "standing VRU": 8,
+      "VRU, motion unknown": 10,
+      "vehicle": 4,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 19,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.34795525670051575
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.3030534088611603
+     }
+    },
+    {
+     "row": 3100,
+     "range_m": 9.970039996319848,
+     "az_deg": 6.4861692259242,
+     "ego_mps": 1.46082067204479,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.4529273916584096,
+      "static_line_mps": -1.4514701826336673,
+      "peak_minus_static_mps": -0.0014572090247422231,
+      "share_off_static_line": 0.3174329102039337
+     },
+     "grt_map_max": 0.7607843137254902,
+     "token_knn25": {
+      "walking VRU": 10,
+      "standing VRU": 2,
+      "VRU, motion unknown": 9,
+      "vehicle": 1,
+      "static clutter": 3,
+      "decoy": 0,
+      "people": 21,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.10507778078317642,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4854818880558014
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8138840794563293
+     }
+    },
+    {
+     "row": 3100,
+     "range_m": 9.996670617764224,
+     "az_deg": 12.971224000594908,
+     "ego_mps": 1.46082067204479,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.4529273916584096,
+      "static_line_mps": -1.4235447946685085,
+      "peak_minus_static_mps": -0.02938259698990109,
+      "share_off_static_line": 0.309207022190094
+     },
+     "grt_map_max": 0.7098039215686275,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.37612855434417725,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4854818880558014
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.528653621673584
+     }
+    },
+    {
+     "row": 3232,
+     "range_m": 9.644613042274312,
+     "az_deg": -13.71835699923846,
+     "ego_mps": 1.5223698403803685,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8382273413413902,
+      "static_line_mps": -1.4789414844973343,
+      "peak_minus_static_mps": -1.259267830551207,
+      "share_off_static_line": 0.4847376048564911
+     },
+     "grt_map_max": 0.8117647058823529,
+     "token_knn25": {
+      "walking VRU": 15,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 1,
+      "static clutter": 6,
+      "decoy": 1,
+      "people": 17,
+      "static": 7
+     },
+     "rtok_score_at_box": 0.43258392810821533,
+     "c": {
+      "found": true,
+      "score_at_box": 0.3419209122657776
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8068817853927612
+     }
+    },
+    {
+     "row": 3236,
+     "range_m": 7.4760375295642,
+     "az_deg": -15.053181090336853,
+     "ego_mps": 1.4333208558025445,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8382273413413902,
+      "static_line_mps": -1.3841367061246403,
+      "peak_minus_static_mps": -1.3540726089239012,
+      "share_off_static_line": 0.6703464984893799
+     },
+     "grt_map_max": 0.8901960784313725,
+     "token_knn25": {
+      "walking VRU": 23,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.5727968215942383,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5461073517799377
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8791195750236511
+     }
+    },
+    {
+     "row": 3240,
+     "range_m": 5.314287176200739,
+     "az_deg": -21.1769244517807,
+     "ego_mps": 1.5526843659228406,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.061754632365761,
+      "static_line_mps": -1.4478306091325104,
+      "peak_minus_static_mps": -1.0668514148916597,
+      "share_off_static_line": 0.7651961445808411
+     },
+     "grt_map_max": 0.9568627450980393,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 2,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.14022478461265564,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6198363900184631
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8997789621353149
+     }
+    },
+    {
+     "row": 3244,
+     "range_m": 3.3357491576827076,
+     "az_deg": -32.54031859288477,
+     "ego_mps": 1.495560977943952,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.229400100634039,
+      "static_line_mps": -1.2607775612923815,
+      "peak_minus_static_mps": -1.0862589944635108,
+      "share_off_static_line": 0.7032766342163086
+     },
+     "grt_map_max": 0.9803921568627451,
+     "token_knn25": {
+      "walking VRU": 23,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.24375635385513306,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5486908555030823
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9078181982040405
+     }
+    },
+    {
+     "row": 3892,
+     "range_m": 1.1380813230161804,
+     "az_deg": -44.71712881594978,
+     "ego_mps": 1.3052557377370095,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.16764546826827803,
+      "static_line_mps": -0.9275005773334293,
+      "peak_minus_static_mps": 0.7598551090651513,
+      "share_off_static_line": 0.6533809900283813
+     },
+     "grt_map_max": 0.9764705882352941,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 1,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 12,
+      "decoy": 5,
+      "people": 8,
+      "static": 17
+     },
+     "rtok_score_at_box": 0.22907662391662598,
+     "c": {
+      "found": true,
+      "score_at_box": 0.2601548135280609
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.2532593607902527
+     }
+    },
+    {
+     "row": 3896,
+     "range_m": 1.166373152210488,
+     "az_deg": -28.8299384651669,
+     "ego_mps": 1.3980434706757598,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.16764546826827803,
+      "static_line_mps": -1.2247627380942465,
+      "peak_minus_static_mps": 1.3924082063625243,
+      "share_off_static_line": 0.7905056476593018
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 6,
+      "standing VRU": 2,
+      "VRU, motion unknown": 5,
+      "vehicle": 1,
+      "static clutter": 10,
+      "decoy": 1,
+      "people": 13,
+      "static": 11
+     },
+     "rtok_score_at_box": 0.13720962405204773,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6566671133041382
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9334468245506287
+     }
+    },
+    {
+     "row": 3900,
+     "range_m": 1.3747644267028647,
+     "az_deg": 1.751799976217816,
+     "ego_mps": 1.2614203866917397,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8382273413413902,
+      "static_line_mps": -1.260830837857161,
+      "peak_minus_static_mps": -1.4773784771913798,
+      "share_off_static_line": 0.9256635904312134
+     },
+     "grt_map_max": 0.9647058823529412,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 2,
+      "static clutter": 16,
+      "decoy": 0,
+      "people": 7,
+      "static": 16
+     },
+     "rtok_score_at_box": 0.661887526512146,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6681748628616333
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7210911512374878
+     }
+    },
+    {
+     "row": 3904,
+     "range_m": 1.6560613795076367,
+     "az_deg": 10.52328724713957,
+     "ego_mps": 1.503851370757328,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.22352729102437072,
+      "static_line_mps": -1.4785577316778973,
+      "peak_minus_static_mps": 1.7020850227022681,
+      "share_off_static_line": 0.818125307559967
+     },
+     "grt_map_max": 0.9921568627450981,
+     "token_knn25": {
+      "walking VRU": 8,
+      "standing VRU": 1,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 14,
+      "decoy": 1,
+      "people": 10,
+      "static": 15
+     },
+     "rtok_score_at_box": 0.262609601020813,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6660241484642029
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7261719107627869
+     }
+    },
+    {
+     "row": 3908,
+     "range_m": 1.8819073376676831,
+     "az_deg": 24.64625735383096,
+     "ego_mps": 1.5368897350357382,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.7823455185852976,
+      "static_line_mps": -1.3968786672507918,
+      "peak_minus_static_mps": -1.397212470553842,
+      "share_off_static_line": 0.8594089150428772
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 15,
+      "standing VRU": 2,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 6,
+      "decoy": 0,
+      "people": 19,
+      "static": 6
+     },
+     "rtok_score_at_box": 0.4429139494895935,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6701816320419312
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9225743412971497
+     }
+    },
+    {
+     "row": 4168,
+     "range_m": 8.130912872003677,
+     "az_deg": -4.375423634947642,
+     "ego_mps": 1.3416798128117728,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.3377695785627939,
+      "peak_minus_static_mps": -0.003394167583430363,
+      "share_off_static_line": 0.6561339497566223
+     },
+     "grt_map_max": 0.8352941176470589,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 0,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.6359049081802368,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5607300996780396
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8132603764533997
+     }
+    },
+    {
+     "row": 4172,
+     "range_m": 5.9158549719107345,
+     "az_deg": -11.847229608191537,
+     "ego_mps": 1.3227040667796115,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.0058728096096683,
+      "static_line_mps": -1.2945284697412562,
+      "peak_minus_static_mps": -1.2760353770390067,
+      "share_off_static_line": 0.793363630771637
+     },
+     "grt_map_max": 0.9372549019607843,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 5,
+      "decoy": 0,
+      "people": 20,
+      "static": 5
+     },
+     "rtok_score_at_box": 0.6217094659805298,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5483819842338562
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.872422456741333
+     }
+    },
+    {
+     "row": 4176,
+     "range_m": 3.7579702091133056,
+     "az_deg": -20.741658502284892,
+     "ego_mps": 1.3622328854146921,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.9499909868535755,
+      "static_line_mps": -1.2739421854527664,
+      "peak_minus_static_mps": -1.35250348408359,
+      "share_off_static_line": 0.7657228708267212
+     },
+     "grt_map_max": 0.9372549019607843,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 2,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.48223721981048584,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6423346996307373
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9104931950569153
+     }
+    },
+    {
+     "row": 4180,
+     "range_m": 1.8509453372850775,
+     "az_deg": -52.34996790412172,
+     "ego_mps": 1.3677959886859128,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.229400100634039,
+      "static_line_mps": -0.8355000949064221,
+      "peak_minus_static_mps": -1.5115364608494704,
+      "share_off_static_line": 0.8225734829902649
+     },
+     "grt_map_max": 0.9607843137254902,
+     "token_knn25": {
+      "walking VRU": 11,
+      "standing VRU": 1,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 8,
+      "decoy": 0,
+      "people": 17,
+      "static": 8
+     },
+     "rtok_score_at_box": 0.7619903087615967,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6821768283843994
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8502328395843506
+     }
+    },
+    {
+     "row": 4324,
+     "range_m": 8.168787516598464,
+     "az_deg": -7.402341557801529,
+     "ego_mps": 1.4009724486845072,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8382273413413902,
+      "static_line_mps": -1.3892966013282981,
+      "peak_minus_static_mps": -1.3489127137202435,
+      "share_off_static_line": 0.7044765949249268
+     },
+     "grt_map_max": 0.807843137254902,
+     "token_knn25": {
+      "walking VRU": 24,
+      "standing VRU": 0,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.2525373697280884,
+     "c": {
+      "found": true,
+      "score_at_box": 0.49645867943763733
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.42836055159568787
+     }
+    },
+    {
+     "row": 4328,
+     "range_m": 5.969576886212052,
+     "az_deg": -9.568442529488651,
+     "ego_mps": 1.4075100746720328,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.4529273916584096,
+      "static_line_mps": -1.3879284295376895,
+      "peak_minus_static_mps": -0.0649989621207201,
+      "share_off_static_line": 0.6777081489562988
+     },
+     "grt_map_max": 0.9411764705882353,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 1,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.8498270511627197,
+     "c": {
+      "found": true,
+      "score_at_box": 0.27486518025398254
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8707122802734375
+     }
+    },
+    {
+     "row": 4332,
+     "range_m": 3.7243695361405313,
+     "az_deg": -17.398992961329903,
+     "ego_mps": 1.3860210379628852,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8941091640974829,
+      "static_line_mps": -1.322604455294866,
+      "peak_minus_static_mps": -1.3597230369975828,
+      "share_off_static_line": 0.8020730018615723
+     },
+     "grt_map_max": 0.9764705882352941,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 3,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.7084141373634338,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6920359134674072
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9294585585594177
+     }
+    },
+    {
+     "row": 4336,
+     "range_m": 1.5852560072517081,
+     "az_deg": -29.111636564881525,
+     "ego_mps": 1.0952381738615211,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.0058728096096683,
+      "static_line_mps": -0.9568804942858137,
+      "peak_minus_static_mps": -1.6136833524944498,
+      "share_off_static_line": 0.8724557161331177
+     },
+     "grt_map_max": 0.9254901960784314,
+     "token_knn25": {
+      "walking VRU": 9,
+      "standing VRU": 9,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 5,
+      "decoy": 1,
+      "people": 19,
+      "static": 6
+     },
+     "rtok_score_at_box": 0.15863382816314697,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7354971170425415
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9611783623695374
+     }
+    },
+    {
+     "row": 4448,
+     "range_m": 8.114140686926628,
+     "az_deg": -10.614382185532287,
+     "ego_mps": 1.5227550407706512,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.229400100634039,
+      "static_line_mps": -1.496699397570855,
+      "peak_minus_static_mps": -0.8503371581850374,
+      "share_off_static_line": 0.6516292095184326
+     },
+     "grt_map_max": 0.7529411764705882,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.9351014494895935,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5833408236503601
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8865309357643127
+     }
+    },
+    {
+     "row": 4452,
+     "range_m": 6.077928300981247,
+     "az_deg": -5.626484923644695,
+     "ego_mps": 1.350160369919275,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8941091640974829,
+      "static_line_mps": -1.3436555484498727,
+      "peak_minus_static_mps": -1.3386719438425756,
+      "share_off_static_line": 0.7098138332366943
+     },
+     "grt_map_max": 0.9568627450980393,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.42086002230644226,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6309605240821838
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8895601034164429
+     }
+    },
+    {
+     "row": 4456,
+     "range_m": 4.078178686649162,
+     "az_deg": -14.389090598616294,
+     "ego_mps": 1.548990227513677,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.061754632365761,
+      "static_line_mps": -1.5003991713877862,
+      "peak_minus_static_mps": -1.0142828526363845,
+      "share_off_static_line": 0.7470009326934814
+     },
+     "grt_map_max": 0.9764705882352941,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 1,
+      "people": 22,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.2492927759885788,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6951187252998352
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.909896969795227
+     }
+    },
+    {
+     "row": 4460,
+     "range_m": 2.0688745788796337,
+     "az_deg": -25.7185063851246,
+     "ego_mps": 1.2472296546521695,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.1735182778779463,
+      "static_line_mps": -1.1236752231212288,
+      "peak_minus_static_mps": -1.2792431553907566,
+      "share_off_static_line": 0.8794677257537842
+     },
+     "grt_map_max": 0.9882352941176471,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 3,
+      "decoy": 0,
+      "people": 22,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.321552038192749,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7516092658042908
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9503797292709351
+     }
+    },
+    {
+     "row": 4492,
+     "range_m": 9.414273275894745,
+     "az_deg": -13.34244786234878,
+     "ego_mps": 1.471760193428888,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8382273413413902,
+      "static_line_mps": -1.432034695771735,
+      "peak_minus_static_mps": -1.3061746192768064,
+      "share_off_static_line": 0.661383867263794
+     },
+     "grt_map_max": 0.7215686274509804,
+     "token_knn25": {
+      "walking VRU": 16,
+      "standing VRU": 0,
+      "VRU, motion unknown": 7,
+      "vehicle": 1,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 23,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.15727929770946503,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5131980180740356
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7690889239311218
+     }
+    },
+    {
+     "row": 4496,
+     "range_m": 6.896187652346968,
+     "az_deg": -11.510620486731943,
+     "ego_mps": 1.500840851113978,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.5088092144145024,
+      "static_line_mps": -1.4706555383742248,
+      "peak_minus_static_mps": -0.5969719036012038,
+      "share_off_static_line": 0.6511204838752747
+     },
+     "grt_map_max": 0.9254901960784314,
+     "token_knn25": {
+      "walking VRU": 15,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 1,
+      "static clutter": 5,
+      "decoy": 1,
+      "people": 18,
+      "static": 6
+     },
+     "rtok_score_at_box": 0.3986521363258362,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5369997024536133
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8309606909751892
+     }
+    },
+    {
+     "row": 4500,
+     "range_m": 5.126712262609469,
+     "az_deg": -15.881505311790686,
+     "ego_mps": 1.5139230601415283,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.7823455185852976,
+      "static_line_mps": -1.4561361500676984,
+      "peak_minus_static_mps": -1.3379549877369359,
+      "share_off_static_line": 0.7330864071846008
+     },
+     "grt_map_max": 0.9450980392156862,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.24338789284229279,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6716111302375793
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8163984417915344
+     }
+    },
+    {
+     "row": 4504,
+     "range_m": 2.923149398021322,
+     "az_deg": -22.219036572952,
+     "ego_mps": 1.4429214077545536,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.335777272526917,
+      "peak_minus_static_mps": -0.005386473619307219,
+      "share_off_static_line": 0.5973082780838013
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 3,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.5694513916969299,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7005621790885925
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9415661096572876
+     }
+    },
+    {
+     "row": 4680,
+     "range_m": 9.411415541789484,
+     "az_deg": -15.645621653276567,
+     "ego_mps": 1.3538732561094304,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.397045568902317,
+      "static_line_mps": -1.3037097264649553,
+      "peak_minus_static_mps": -0.8756813610226593,
+      "share_off_static_line": 0.6177418828010559
+     },
+     "grt_map_max": 0.5372549019607843,
+     "token_knn25": {
+      "walking VRU": 15,
+      "standing VRU": 0,
+      "VRU, motion unknown": 9,
+      "vehicle": 1,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 24,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.23568865656852722,
+     "c": {
+      "found": true,
+      "score_at_box": 0.526562511920929
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.779091477394104
+     }
+    },
+    {
+     "row": 4684,
+     "range_m": 7.552618309579492,
+     "az_deg": -15.749860224642589,
+     "ego_mps": 1.3756482670380903,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.4529273916584096,
+      "static_line_mps": -1.3240007890656293,
+      "peak_minus_static_mps": -0.7995084756658921,
+      "share_off_static_line": 0.707375705242157
+     },
+     "grt_map_max": 0.7176470588235294,
+     "token_knn25": {
+      "walking VRU": 16,
+      "standing VRU": 1,
+      "VRU, motion unknown": 8,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.05949818342924118,
+     "c": {
+      "found": false,
+      "score_at_box": 0.5673089027404785
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8252576589584351
+     }
+    },
+    {
+     "row": 4692,
+     "range_m": 4.69252335716841,
+     "az_deg": -21.035130047346946,
+     "ego_mps": 1.3585786834146056,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.6764546826827804,
+      "static_line_mps": -1.2680437106221005,
+      "peak_minus_static_mps": -0.6319382630850507,
+      "share_off_static_line": 0.5497549772262573
+     },
+     "grt_map_max": 0.9254901960784314,
+     "token_knn25": {
+      "walking VRU": 22,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.49222466349601746,
+     "c": {
+      "found": false,
+      "score_at_box": 0.653579831123352
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9146220684051514
+     }
+    },
+    {
+     "row": 4696,
+     "range_m": 3.243134595952475,
+     "az_deg": -33.99792169990299,
+     "ego_mps": 1.3985905534886642,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.732336505438873,
+      "static_line_mps": -1.1595124852974767,
+      "peak_minus_static_mps": -0.6845876656535819,
+      "share_off_static_line": 0.42929646372795105
+     },
+     "grt_map_max": 0.9137254901960784,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 1,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.2687755823135376,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6884025931358337
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9300587177276611
+     }
+    },
+    {
+     "row": 5284,
+     "range_m": 4.103078348034706,
+     "az_deg": -26.921907552177007,
+     "ego_mps": 1.331311949867211,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.6205728599266878,
+      "static_line_mps": -1.1870303143337104,
+      "peak_minus_static_mps": -0.7688334821295328,
+      "share_off_static_line": 0.7111014723777771
+     },
+     "grt_map_max": 0.9686274509803922,
+     "token_knn25": {
+      "walking VRU": 16,
+      "standing VRU": 2,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 22,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.7131568789482117,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6381694078445435
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8558283448219299
+     }
+    },
+    {
+     "row": 5288,
+     "range_m": 3.045368138892612,
+     "az_deg": -24.142832067315627,
+     "ego_mps": 1.2874151125386548,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.1748032009366893,
+      "peak_minus_static_mps": 0.5601031506196696,
+      "share_off_static_line": 0.20679263770580292
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 12,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 8,
+      "decoy": 1,
+      "people": 16,
+      "static": 9
+     },
+     "rtok_score_at_box": 0.39462846517562866,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6599376797676086
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8404994010925293
+     }
+    },
+    {
+     "row": 5292,
+     "range_m": 2.393292897760158,
+     "az_deg": -32.29601147938197,
+     "ego_mps": 1.238353628240393,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.0467791194435192,
+      "peak_minus_static_mps": 0.43207906912649974,
+      "share_off_static_line": 0.1694842278957367
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 11,
+      "standing VRU": 2,
+      "VRU, motion unknown": 4,
+      "vehicle": 2,
+      "static clutter": 5,
+      "decoy": 1,
+      "people": 17,
+      "static": 6
+     },
+     "rtok_score_at_box": 0.6128696799278259,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5863693356513977
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8913954496383667
+     }
+    },
+    {
+     "row": 5300,
+     "range_m": 1.5673221801060941,
+     "az_deg": -29.74136894940593,
+     "ego_mps": 1.2592727327897069,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.6147000503170195,
+      "static_line_mps": -1.093393212182954,
+      "peak_minus_static_mps": 0.47869316186593447,
+      "share_off_static_line": 0.47947221994400024
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 4,
+      "standing VRU": 3,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 16,
+      "decoy": 1,
+      "people": 8,
+      "static": 17
+     },
+     "rtok_score_at_box": 0.06777031719684601,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6045175790786743
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.877190351486206
+     }
+    },
+    {
+     "row": 5304,
+     "range_m": 1.378997724398259,
+     "az_deg": -4.299823595446338,
+     "ego_mps": 1.0539915754787423,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.3911727592926488,
+      "static_line_mps": -1.051024973234481,
+      "peak_minus_static_mps": 0.6598522139418324,
+      "share_off_static_line": 0.5872003436088562
+     },
+     "grt_map_max": 0.9921568627450981,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 2,
+      "static clutter": 18,
+      "decoy": 0,
+      "people": 5,
+      "static": 18
+     },
+     "rtok_score_at_box": 0.3722698390483856,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4356674551963806
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8286933898925781
+     }
+    },
+    {
+     "row": 5308,
+     "range_m": 1.6106656187382606,
+     "az_deg": 21.187354757834278,
+     "ego_mps": 1.1016681419242105,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.9499909868535755,
+      "static_line_mps": -1.0271993299159263,
+      "peak_minus_static_mps": -1.5992463396204297,
+      "share_off_static_line": 0.7808036804199219
+     },
+     "grt_map_max": 0.996078431372549,
+     "token_knn25": {
+      "walking VRU": 13,
+      "standing VRU": 3,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 6,
+      "decoy": 1,
+      "people": 18,
+      "static": 7
+     },
+     "rtok_score_at_box": 0.43212583661079407,
+     "c": {
+      "found": true,
+      "score_at_box": 0.683933675289154
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.896302342414856
+     }
+    },
+    {
+     "row": 5312,
+     "range_m": 2.690507255247673,
+     "az_deg": 34.22499763959356,
+     "ego_mps": 1.0760549000620345,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.2852819233901316,
+      "static_line_mps": -0.8897201369200867,
+      "peak_minus_static_mps": -1.401434596079713,
+      "share_off_static_line": 0.7781635522842407
+     },
+     "grt_map_max": 0.9921568627450981,
+     "token_knn25": {
+      "walking VRU": 9,
+      "standing VRU": 1,
+      "VRU, motion unknown": 4,
+      "vehicle": 3,
+      "static clutter": 7,
+      "decoy": 1,
+      "people": 14,
+      "static": 8
+     },
+     "rtok_score_at_box": 0.38133811950683594,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7217413783073425
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9012027382850647
+     }
+    },
+    {
+     "row": 5316,
+     "range_m": 4.025102636355479,
+     "az_deg": 43.37192141805521,
+     "ego_mps": 1.0141803361491426,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -0.8941091640974829,
+      "static_line_mps": -0.7372191469499205,
+      "peak_minus_static_mps": -0.15689001714756245,
+      "share_off_static_line": 0.42859792709350586
+     },
+     "grt_map_max": 0.9764705882352941,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 2,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 0,
+      "decoy": 1,
+      "people": 23,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.5854479074478149,
+     "c": {
+      "found": true,
+      "score_at_box": 0.3448948264122009
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8847204446792603
+     }
+    },
+    {
+     "row": 5456,
+     "range_m": 9.464460555266017,
+     "az_deg": -6.937553286063505,
+     "ego_mps": 1.2777631473266837,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.5588182275609268,
+      "static_line_mps": -1.268407860811497,
+      "peak_minus_static_mps": -1.7492105680175076,
+      "share_off_static_line": 0.755393922328949
+     },
+     "grt_map_max": 0.6078431372549019,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 0,
+      "VRU, motion unknown": 6,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.44292837381362915,
+     "c": {
+      "found": true,
+      "score_at_box": 0.49626752734184265
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7959779500961304
+     }
+    },
+    {
+     "row": 5460,
+     "range_m": 7.2353159625008026,
+     "az_deg": -10.17165421398389,
+     "ego_mps": 1.1076763964087122,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.9499909868535755,
+      "static_line_mps": -1.090267153019125,
+      "peak_minus_static_mps": -1.5361785165172306,
+      "share_off_static_line": 0.7755019664764404
+     },
+     "grt_map_max": 0.8392156862745098,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 7,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.22335362434387207,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4457871615886688
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8960555791854858
+     }
+    },
+    {
+     "row": 5464,
+     "range_m": 4.976394281351868,
+     "az_deg": -10.750561919122022,
+     "ego_mps": 1.3439487844503237,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.5029364048048341,
+      "static_line_mps": -1.3203605592509893,
+      "peak_minus_static_mps": -1.753139692334108,
+      "share_off_static_line": 0.8120044469833374
+     },
+     "grt_map_max": 0.8745098039215686,
+     "token_knn25": {
+      "walking VRU": 23,
+      "standing VRU": 0,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 1,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.6481775641441345,
+     "c": {
+      "found": true,
+      "score_at_box": 0.35467809438705444
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9318820238113403
+     }
+    },
+    {
+     "row": 5468,
+     "range_m": 2.6972592535015463,
+     "az_deg": -17.160715233956925,
+     "ego_mps": 1.2772957886911274,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.0058728096096683,
+      "static_line_mps": -1.2204317161371983,
+      "peak_minus_static_mps": -1.350132130643065,
+      "share_off_static_line": 0.7136284112930298
+     },
+     "grt_map_max": 0.9333333333333333,
+     "token_knn25": {
+      "walking VRU": 12,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 7,
+      "decoy": 2,
+      "people": 16,
+      "static": 9
+     },
+     "rtok_score_at_box": 0.7881492376327515,
+     "c": {
+      "found": false,
+      "score_at_box": 0.10420826822519302
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8435530662536621
+     }
+    },
+    {
+     "row": 5536,
+     "range_m": 9.245890203064572,
+     "az_deg": -7.4669359932529344,
+     "ego_mps": 1.4282266829178347,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.5588182275609268,
+      "static_line_mps": -1.4161153489117346,
+      "peak_minus_static_mps": -1.60150307991727,
+      "share_off_static_line": 0.7370100617408752
+     },
+     "grt_map_max": 0.5294117647058824,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 0,
+      "VRU, motion unknown": 8,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.2854522168636322,
+     "c": {
+      "found": true,
+      "score_at_box": 0.20720618963241577
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8271647691726685
+     }
+    },
+    {
+     "row": 5540,
+     "range_m": 6.880630354821725,
+     "az_deg": -9.955007084286466,
+     "ego_mps": 1.4044872915779691,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.33529093653655606,
+      "static_line_mps": -1.3833410652482248,
+      "peak_minus_static_mps": 1.718632001784781,
+      "share_off_static_line": 0.7211900353431702
+     },
+     "grt_map_max": 0.7019607843137254,
+     "token_knn25": {
+      "walking VRU": 21,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.6491357088088989,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5191851854324341
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7914914488792419
+     }
+    },
+    {
+     "row": 5544,
+     "range_m": 4.542401011145797,
+     "az_deg": -12.080793251745806,
+     "ego_mps": 1.3892396298890108,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.5588182275609268,
+      "static_line_mps": -1.3584727654671205,
+      "peak_minus_static_mps": -1.6591456633618844,
+      "share_off_static_line": 0.6661744713783264
+     },
+     "grt_map_max": 0.9137254901960784,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.2561423182487488,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5913461446762085
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9233364462852478
+     }
+    },
+    {
+     "row": 5548,
+     "range_m": 2.2817538688870123,
+     "az_deg": -25.520345142299337,
+     "ego_mps": 1.2591566372340885,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.1176364551218536,
+      "static_line_mps": -1.1363036924566101,
+      "peak_minus_static_mps": -1.322496508811468,
+      "share_off_static_line": 0.8072115778923035
+     },
+     "grt_map_max": 0.9490196078431372,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 4,
+      "decoy": 0,
+      "people": 21,
+      "static": 4
+     },
+     "rtok_score_at_box": 0.33609822392463684,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6936540007591248
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9290124177932739
+     }
+    },
+    {
+     "row": 5816,
+     "range_m": 8.16327319089579,
+     "az_deg": 7.984587236921975,
+     "ego_mps": 1.3502085395719323,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.7264636958292048,
+      "static_line_mps": -1.3371189036720983,
+      "peak_minus_static_mps": -1.5128540568886282,
+      "share_off_static_line": 0.6452870965003967
+     },
+     "grt_map_max": 0.42745098039215684,
+     "token_knn25": {
+      "walking VRU": 15,
+      "standing VRU": 1,
+      "VRU, motion unknown": 7,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.020793268457055092,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5047998428344727
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8599562644958496
+     }
+    },
+    {
+     "row": 5820,
+     "range_m": 5.904434018321924,
+     "az_deg": 9.652453321248396,
+     "ego_mps": 1.3915829460328377,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.7823455185852976,
+      "static_line_mps": -1.3718822365843495,
+      "peak_minus_static_mps": -1.4222089012202848,
+      "share_off_static_line": 0.5415701866149902
+     },
+     "grt_map_max": 0.8901960784313725,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.747793972492218,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4983673691749573
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8879804015159607
+     }
+    },
+    {
+     "row": 5824,
+     "range_m": 3.6429086156113097,
+     "az_deg": 6.270467894022109,
+     "ego_mps": 1.370973621462303,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.362771612804962,
+      "peak_minus_static_mps": -0.03427395609735484,
+      "share_off_static_line": 0.4914315342903137
+     },
+     "grt_map_max": 0.9686274509803922,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.18930400907993317,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6743437647819519
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8693315386772156
+     }
+    },
+    {
+     "row": 5828,
+     "range_m": 1.3228314613142456,
+     "az_deg": 19.980422788985184,
+     "ego_mps": 1.302046420531173,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.5088092144145024,
+      "static_line_mps": -1.2236755039148084,
+      "peak_minus_static_mps": -0.8439519380606202,
+      "share_off_static_line": 0.8393521904945374
+     },
+     "grt_map_max": 0.9215686274509803,
+     "token_knn25": {
+      "walking VRU": 6,
+      "standing VRU": 1,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 11,
+      "decoy": 2,
+      "people": 11,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.5149597525596619,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5195943713188171
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8648673295974731
+     }
+    },
+    {
+     "row": 7072,
+     "range_m": 7.600818283808916,
+     "az_deg": -10.940430705445365,
+     "ego_mps": 1.2629336832176374,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.5029364048048341,
+      "static_line_mps": -1.2399799054952905,
+      "peak_minus_static_mps": 1.7429163103001246,
+      "share_off_static_line": 0.7075455784797668
+     },
+     "grt_map_max": 0.6627450980392157,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 1,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.792381763458252,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6268658638000488
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8498268127441406
+     }
+    },
+    {
+     "row": 7076,
+     "range_m": 5.0580522223375075,
+     "az_deg": -10.846376760252236,
+     "ego_mps": 1.2773621522274536,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.6147000503170195,
+      "static_line_mps": -1.2545424062165622,
+      "peak_minus_static_mps": -1.7071941998563498,
+      "share_off_static_line": 0.7214445471763611
+     },
+     "grt_map_max": 0.8862745098039215,
+     "token_knn25": {
+      "walking VRU": 21,
+      "standing VRU": 1,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.4344874620437622,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6889612674713135
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9090566635131836
+     }
+    },
+    {
+     "row": 7080,
+     "range_m": 2.6946631824042706,
+     "az_deg": -19.5763082408952,
+     "ego_mps": 1.3713882276276712,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.2794091137804634,
+      "static_line_mps": -1.2921166138780273,
+      "peak_minus_static_mps": 1.5715257276584904,
+      "share_off_static_line": 0.7882996797561646
+     },
+     "grt_map_max": 0.9333333333333333,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 1,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.9208524823188782,
+     "c": {
+      "found": true,
+      "score_at_box": 0.647860586643219
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9160112738609314
+     }
+    },
+    {
+     "row": 8440,
+     "range_m": 9.551084623655312,
+     "az_deg": -6.878375804665015,
+     "ego_mps": 1.408019330305604,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.3411637461462242,
+      "static_line_mps": -1.3978852695460393,
+      "peak_minus_static_mps": -0.8373876406976681,
+      "share_off_static_line": 0.7192719578742981
+     },
+     "grt_map_max": 0.8352941176470589,
+     "token_knn25": {
+      "walking VRU": 16,
+      "standing VRU": 0,
+      "VRU, motion unknown": 6,
+      "vehicle": 1,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 22,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.08753009140491486,
+     "c": {
+      "found": false,
+      "score_at_box": 0.33080291748046875
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7727399468421936
+     }
+    },
+    {
+     "row": 8444,
+     "range_m": 7.6557916367624825,
+     "az_deg": -9.349281682502355,
+     "ego_mps": 1.281569479900838,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8941091640974829,
+      "static_line_mps": -1.2645455613582957,
+      "peak_minus_static_mps": -1.4177819309341528,
+      "share_off_static_line": 0.8137880563735962
+     },
+     "grt_map_max": 0.9294117647058824,
+     "token_knn25": {
+      "walking VRU": 20,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.5329763889312744,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5866935849189758
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8720344305038452
+     }
+    },
+    {
+     "row": 8448,
+     "range_m": 9.387351182819852,
+     "az_deg": -18.861712082429463,
+     "ego_mps": 1.3783008333841789,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.4529273916584096,
+      "static_line_mps": -1.30428829143552,
+      "peak_minus_static_mps": -0.1486391002228895,
+      "share_off_static_line": 0.39796677231788635
+     },
+     "grt_map_max": 0.44313725490196076,
+     "token_knn25": {
+      "walking VRU": 13,
+      "standing VRU": 0,
+      "VRU, motion unknown": 9,
+      "vehicle": 1,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 22,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.51163649559021
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7805606722831726
+     }
+    },
+    {
+     "row": 8448,
+     "range_m": 5.545538048616019,
+     "az_deg": -10.633428717996212,
+     "ego_mps": 1.3783008333841789,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.9499909868535755,
+      "static_line_mps": -1.3546324544626716,
+      "peak_minus_static_mps": -1.2718132150736843,
+      "share_off_static_line": 0.7646160125732422
+     },
+     "grt_map_max": 0.9490196078431372,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 3,
+      "VRU, motion unknown": 2,
+      "vehicle": 1,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 22,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.33390992879867554,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6258376240730286
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8927506804466248
+     }
+    },
+    {
+     "row": 8452,
+     "range_m": 3.4722467040766554,
+     "az_deg": -12.48949658064336,
+     "ego_mps": 1.4073775928059598,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.1735182778779463,
+      "static_line_mps": -1.374072942570352,
+      "peak_minus_static_mps": -1.0288454359416328,
+      "share_off_static_line": 0.8246700167655945
+     },
+     "grt_map_max": 0.9647058823529412,
+     "token_knn25": {
+      "walking VRU": 22,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 1,
+      "people": 24,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.16754494607448578,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7054506540298462
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.9191934466362
+     }
+    },
+    {
+     "row": 8452,
+     "range_m": 7.926183548765189,
+     "az_deg": -20.153614574460175,
+     "ego_mps": 1.4073775928059598,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.3212070450769051,
+      "peak_minus_static_mps": -0.019956701069319127,
+      "share_off_static_line": 0.2804199457168579
+     },
+     "grt_map_max": 0.1450980392156863,
+     "token_knn25": {
+      "walking VRU": 11,
+      "standing VRU": 0,
+      "VRU, motion unknown": 8,
+      "vehicle": 4,
+      "static clutter": 0,
+      "decoy": 2,
+      "people": 19,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.0983291044831276,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5398969650268555
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.2862311005592346
+     }
+    },
+    {
+     "row": 8456,
+     "range_m": 4.540828954184177,
+     "az_deg": -10.140550887342597,
+     "ego_mps": 1.5011534011502485,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.1735182778779463,
+      "static_line_mps": -1.4777036110018547,
+      "peak_minus_static_mps": -0.9252147675101308,
+      "share_off_static_line": 0.755959689617157
+     },
+     "grt_map_max": 0.9607843137254902,
+     "token_knn25": {
+      "walking VRU": 17,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 3,
+      "decoy": 0,
+      "people": 21,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.020696043968200684,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6680286526679993
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8902326822280884
+     }
+    },
+    {
+     "row": 8456,
+     "range_m": 1.7564954002757585,
+     "az_deg": -29.8079302396924,
+     "ego_mps": 1.5011534011502485,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.564691037170595,
+      "static_line_mps": -1.3025457915617873,
+      "peak_minus_static_mps": -0.7091998276575489,
+      "share_off_static_line": 0.7607370615005493
+     },
+     "grt_map_max": 0.9450980392156862,
+     "token_knn25": {
+      "walking VRU": 12,
+      "standing VRU": 5,
+      "VRU, motion unknown": 1,
+      "vehicle": 0,
+      "static clutter": 7,
+      "decoy": 0,
+      "people": 18,
+      "static": 7
+     },
+     "rtok_score_at_box": 0.27963465452194214,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7403843998908997
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8528048396110535
+     }
+    },
+    {
+     "row": 8460,
+     "range_m": 2.5244965357172866,
+     "az_deg": -19.998146889743367,
+     "ego_mps": 1.3828399954292665,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.2852819233901316,
+      "static_line_mps": -1.2994598356111617,
+      "peak_minus_static_mps": -0.9916948973886381,
+      "share_off_static_line": 0.6562256813049316
+     },
+     "grt_map_max": 0.9725490196078431,
+     "token_knn25": {
+      "walking VRU": 14,
+      "standing VRU": 2,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 4,
+      "decoy": 1,
+      "people": 20,
+      "static": 5
+     },
+     "rtok_score_at_box": 0.9184820055961609,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6989488005638123
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.872555136680603
+     }
+    },
+    {
+     "row": 9056,
+     "range_m": 8.3911352232897,
+     "az_deg": -11.756697434241838,
+     "ego_mps": 1.4090198182116103,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.5588182275609268,
+      "static_line_mps": -1.379460923719808,
+      "peak_minus_static_mps": -1.6381575051091966,
+      "share_off_static_line": 0.6940589547157288
+     },
+     "grt_map_max": 0.3803921568627451,
+     "token_knn25": {
+      "walking VRU": 11,
+      "standing VRU": 1,
+      "VRU, motion unknown": 11,
+      "vehicle": 1,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 23,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.7933077216148376,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5694756507873535
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7325316071510315
+     }
+    },
+    {
+     "row": 9060,
+     "range_m": 6.2407541271959115,
+     "az_deg": -15.375029136069646,
+     "ego_mps": 1.373654244723539,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8941091640974829,
+      "static_line_mps": -1.3244925993663077,
+      "peak_minus_static_mps": -1.3578348929261408,
+      "share_off_static_line": 0.7150685787200928
+     },
+     "grt_map_max": 0.803921568627451,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 2,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 2,
+      "decoy": 0,
+      "people": 23,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.5563833713531494,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5753699541091919
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7948029637336731
+     }
+    },
+    {
+     "row": 9064,
+     "range_m": 3.8698077782449434,
+     "az_deg": -22.260271040042426,
+     "ego_mps": 1.3393927131414438,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.9499909868535755,
+      "static_line_mps": -1.2395712717643728,
+      "peak_minus_static_mps": -1.3868743977719833,
+      "share_off_static_line": 0.8417438864707947
+     },
+     "grt_map_max": 0.9294117647058824,
+     "token_knn25": {
+      "walking VRU": 15,
+      "standing VRU": 2,
+      "VRU, motion unknown": 3,
+      "vehicle": 4,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 20,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.2814481556415558,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7039595246315002
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8533524870872498
+     }
+    },
+    {
+     "row": 9068,
+     "range_m": 2.1026915693490587,
+     "az_deg": -53.57607351515124,
+     "ego_mps": 1.3776149799932593,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 1.397045568902317,
+      "static_line_mps": -0.8179657207741867,
+      "peak_minus_static_mps": -1.3614253667134275,
+      "share_off_static_line": 0.8187094926834106
+     },
+     "grt_map_max": 0.9215686274509803,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 0,
+      "VRU, motion unknown": 8,
+      "vehicle": 0,
+      "static clutter": 12,
+      "decoy": 0,
+      "people": 13,
+      "static": 12
+     },
+     "rtok_score_at_box": 0.37070992588996887,
+     "c": {
+      "found": false,
+      "score_at_box": 0.6485267877578735
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8809396028518677
+     }
+    },
+    {
+     "row": 10560,
+     "range_m": 9.355818141867992,
+     "az_deg": 2.0352021044245543,
+     "ego_mps": 1.4721554722711307,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.7264636958292048,
+      "static_line_mps": -1.4712268313036678,
+      "peak_minus_static_mps": -1.378746129257059,
+      "share_off_static_line": 0.6716018915176392
+     },
+     "grt_map_max": 0.592156862745098,
+     "token_knn25": {
+      "walking VRU": 14,
+      "standing VRU": 1,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 6,
+      "decoy": 0,
+      "people": 19,
+      "static": 6
+     },
+     "rtok_score_at_box": 0.16231364011764526,
+     "c": {
+      "found": true,
+      "score_at_box": 0.44776180386543274
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6844128370285034
+     }
+    },
+    {
+     "row": 10564,
+     "range_m": 7.323935762098865,
+     "az_deg": -10.439252794072225,
+     "ego_mps": 1.467985212045312,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.8941091640974829,
+      "static_line_mps": -1.4436864867236758,
+      "peak_minus_static_mps": -1.2386410055687727,
+      "share_off_static_line": 0.7198131680488586
+     },
+     "grt_map_max": 0.9607843137254902,
+     "token_knn25": {
+      "walking VRU": 18,
+      "standing VRU": 0,
+      "VRU, motion unknown": 7,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.4514541029930115,
+     "c": {
+      "found": true,
+      "score_at_box": 0.41102123260498047
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7243193984031677
+     }
+    },
+    {
+     "row": 10568,
+     "range_m": 5.089184902961204,
+     "az_deg": -21.567429724349147,
+     "ego_mps": 1.5111664772177447,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.6705818730731121,
+      "static_line_mps": -1.405363061805486,
+      "peak_minus_static_mps": -1.500491721511333,
+      "share_off_static_line": 0.7011447548866272
+     },
+     "grt_map_max": 0.9607843137254902,
+     "token_knn25": {
+      "walking VRU": 21,
+      "standing VRU": 0,
+      "VRU, motion unknown": 2,
+      "vehicle": 1,
+      "static clutter": 1,
+      "decoy": 0,
+      "people": 23,
+      "static": 1
+     },
+     "rtok_score_at_box": 0.7600352764129639,
+     "c": {
+      "found": false,
+      "score_at_box": 0.0
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7899312973022461
+     }
+    },
+    {
+     "row": 10572,
+     "range_m": 2.9531623255749757,
+     "az_deg": -28.03016986811436,
+     "ego_mps": 1.456382391145845,
+     "motion": "moving",
+     "rd": {
+      "peak_mps": 0.7264636958292048,
+      "static_line_mps": -1.2855491209430403,
+      "peak_minus_static_mps": -1.5644238396176864,
+      "share_off_static_line": 0.7860267162322998
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 19,
+      "standing VRU": 1,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 0,
+      "decoy": 0,
+      "people": 25,
+      "static": 0
+     },
+     "rtok_score_at_box": 0.22063198685646057,
+     "c": {
+      "found": true,
+      "score_at_box": 0.7272595167160034
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8837766647338867
+     }
+    }
+   ]
+  },
+  "stopped": {
+   "n": 33,
+   "rd_share_off_static_median": 0.2080686092376709,
+   "rd_abs_peak_minus_static_median": 0.0522367791783358,
+   "grt_map_median": 0.7725490196078432,
+   "token_people_of_25_median": 11.0,
+   "token_static_of_25_median": 13.0,
+   "rtok_score_median": 0.0,
+   "c_score_median": 0.5359144806861877,
+   "cr_grt_score_median": 0.536457896232605,
+   "per_row": [
+    {
+     "row": 2244,
+     "range_m": 7.671909118063249,
+     "az_deg": 10.990652698670836,
+     "ego_mps": 1.4858884757201785,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.5088092144145024,
+      "static_line_mps": -1.4586347538614826,
+      "peak_minus_static_mps": -0.050174460553019884,
+      "share_off_static_line": 0.18524469435214996
+     },
+     "grt_map_max": 0.07058823529411765,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 7,
+      "VRU, motion unknown": 8,
+      "vehicle": 5,
+      "static clutter": 0,
+      "decoy": 3,
+      "people": 17,
+      "static": 3
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.2904881536960602
+     },
+     "cr_grt": {
+      "found": false,
+      "score_at_box": 0.1766345202922821
+     }
+    },
+    {
+     "row": 2248,
+     "range_m": 6.558574210548206,
+     "az_deg": 8.973664109706153,
+     "ego_mps": 1.4426803266001005,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.4529273916584096,
+      "static_line_mps": -1.4250221228833084,
+      "peak_minus_static_mps": -0.027905268775101133,
+      "share_off_static_line": 0.17575551569461823
+     },
+     "grt_map_max": 0.29411764705882354,
+     "token_knn25": {
+      "walking VRU": 1,
+      "standing VRU": 8,
+      "VRU, motion unknown": 7,
+      "vehicle": 5,
+      "static clutter": 1,
+      "decoy": 3,
+      "people": 16,
+      "static": 4
+     },
+     "rtok_score_at_box": 0.02550540119409561,
+     "c": {
+      "found": true,
+      "score_at_box": 0.551755428314209
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.60569828748703
+     }
+    },
+    {
+     "row": 2252,
+     "range_m": 5.563215043975476,
+     "az_deg": 9.303688925134502,
+     "ego_mps": 1.4345516705606274,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.4156805875847305,
+      "peak_minus_static_mps": 0.018635018682413573,
+      "share_off_static_line": 0.20333409309387207
+     },
+     "grt_map_max": 0.5098039215686274,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 4,
+      "VRU, motion unknown": 5,
+      "vehicle": 4,
+      "static clutter": 5,
+      "decoy": 5,
+      "people": 11,
+      "static": 10
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.678227961063385
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.4025437831878662
+     }
+    },
+    {
+     "row": 2256,
+     "range_m": 4.227059471561978,
+     "az_deg": 18.53346774189773,
+     "ego_mps": 1.3927678869745772,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.4529273916584096,
+      "static_line_mps": -1.3205363659401539,
+      "peak_minus_static_mps": -0.13239102571825567,
+      "share_off_static_line": 0.19318121671676636
+     },
+     "grt_map_max": 0.6392156862745098,
+     "token_knn25": {
+      "walking VRU": 6,
+      "standing VRU": 2,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 11,
+      "decoy": 2,
+      "people": 12,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.705325722694397
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6993073225021362
+     }
+    },
+    {
+     "row": 2260,
+     "range_m": 3.166478823015971,
+     "az_deg": 23.718914470248492,
+     "ego_mps": 1.4009385526944413,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.229400100634039,
+      "static_line_mps": -1.282601066559631,
+      "peak_minus_static_mps": 0.05320096592559209,
+      "share_off_static_line": 0.1600387692451477
+     },
+     "grt_map_max": 0.792156862745098,
+     "token_knn25": {
+      "walking VRU": 7,
+      "standing VRU": 0,
+      "VRU, motion unknown": 5,
+      "vehicle": 0,
+      "static clutter": 11,
+      "decoy": 2,
+      "people": 12,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.42712146043777466
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6752349734306335
+     }
+    },
+    {
+     "row": 2264,
+     "range_m": 2.1425844259222644,
+     "az_deg": 31.81468559000944,
+     "ego_mps": 1.4002306811066243,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.2852819233901316,
+      "static_line_mps": -1.1898566630668157,
+      "peak_minus_static_mps": -0.09542526032331589,
+      "share_off_static_line": 0.1517781913280487
+     },
+     "grt_map_max": 0.8980392156862745,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 19,
+      "decoy": 0,
+      "people": 6,
+      "static": 19
+     },
+     "rtok_score_at_box": 0.014911622740328312,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5985004305839539
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7914914488792419
+     }
+    },
+    {
+     "row": 3644,
+     "range_m": 9.125912225113373,
+     "az_deg": -3.2624481764314437,
+     "ego_mps": 1.3911827575892095,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.3889281091855825,
+      "peak_minus_static_mps": -0.008117459716734388,
+      "share_off_static_line": 0.2862151861190796
+     },
+     "grt_map_max": 0.5647058823529412,
+     "token_knn25": {
+      "walking VRU": 8,
+      "standing VRU": 5,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 8,
+      "decoy": 2,
+      "people": 15,
+      "static": 10
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.14378803968429565
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.5394032597541809
+     }
+    },
+    {
+     "row": 3648,
+     "range_m": 8.037001924912163,
+     "az_deg": -9.441803910126731,
+     "ego_mps": 1.314775052481463,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.2969634448624077,
+      "peak_minus_static_mps": -0.04420030128381658,
+      "share_off_static_line": 0.25915536284446716
+     },
+     "grt_map_max": 0.17647058823529413,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 7,
+      "VRU, motion unknown": 5,
+      "vehicle": 1,
+      "static clutter": 5,
+      "decoy": 5,
+      "people": 14,
+      "static": 10
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.39246734976768494
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.3343350291252136
+     }
+    },
+    {
+     "row": 3652,
+     "range_m": 6.954578329480814,
+     "az_deg": -6.48737694206058,
+     "ego_mps": 1.6402522871556082,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.629749377467464,
+      "peak_minus_static_mps": 0.2885856313212398,
+      "share_off_static_line": 0.2803184390068054
+     },
+     "grt_map_max": 0.4196078431372549,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 7,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 10,
+      "decoy": 1,
+      "people": 13,
+      "static": 11
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.3898945152759552
+     },
+     "cr_grt": {
+      "found": false,
+      "score_at_box": 0.0004156241484452039
+     }
+    },
+    {
+     "row": 3664,
+     "range_m": 3.704116956882281,
+     "az_deg": -16.32245188948007,
+     "ego_mps": 1.479779723355365,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.420137551426132,
+      "peak_minus_static_mps": 0.07897380527990783,
+      "share_off_static_line": 0.1900019347667694
+     },
+     "grt_map_max": 0.8549019607843137,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 2,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 14,
+      "decoy": 1,
+      "people": 10,
+      "static": 15
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4006952941417694
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.20175433158874512
+     }
+    },
+    {
+     "row": 3668,
+     "range_m": 2.768259779453439,
+     "az_deg": -18.52402799323795,
+     "ego_mps": 1.2179052144465246,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.229400100634039,
+      "static_line_mps": -1.1548061597546984,
+      "peak_minus_static_mps": -0.07459394087934057,
+      "share_off_static_line": 0.2006871998310089
+     },
+     "grt_map_max": 0.9647058823529412,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 1,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 15,
+      "decoy": 2,
+      "people": 8,
+      "static": 17
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6806409955024719
+     },
+     "cr_grt": {
+      "found": false,
+      "score_at_box": 0.07968831807374954
+     }
+    },
+    {
+     "row": 3672,
+     "range_m": 5.152621022343487,
+     "az_deg": 11.727911032270192,
+     "ego_mps": 1.507757551313477,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.2852819233901316,
+      "static_line_mps": -1.476281467096873,
+      "peak_minus_static_mps": 0.19099954370674133,
+      "share_off_static_line": 0.2080686092376709
+     },
+     "grt_map_max": 0.9607843137254902,
+     "token_knn25": {
+      "walking VRU": 10,
+      "standing VRU": 3,
+      "VRU, motion unknown": 3,
+      "vehicle": 4,
+      "static clutter": 5,
+      "decoy": 0,
+      "people": 16,
+      "static": 5
+     },
+     "rtok_score_at_box": 0.351203590631485,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6258376240730286
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8302836418151855
+     }
+    },
+    {
+     "row": 3676,
+     "range_m": 4.200635484891485,
+     "az_deg": 7.667055772631222,
+     "ego_mps": 1.1187132127326678,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.2852819233901316,
+      "static_line_mps": -1.1087120016058458,
+      "peak_minus_static_mps": -0.17656992178428577,
+      "share_off_static_line": 0.16790899634361267
+     },
+     "grt_map_max": 0.9725490196078431,
+     "token_knn25": {
+      "walking VRU": 8,
+      "standing VRU": 1,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 12,
+      "decoy": 1,
+      "people": 12,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.302310973405838,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6648459434509277
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8889838457107544
+     }
+    },
+    {
+     "row": 3680,
+     "range_m": 3.331381289947564,
+     "az_deg": 21.54033866017447,
+     "ego_mps": 1.2227190111786383,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.1735182778779463,
+      "static_line_mps": -1.1373234656411402,
+      "peak_minus_static_mps": -0.036194812236806095,
+      "share_off_static_line": 0.24382303655147552
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 7,
+      "standing VRU": 2,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 11,
+      "decoy": 1,
+      "people": 13,
+      "static": 12
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6817970871925354
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8696661591529846
+     }
+    },
+    {
+     "row": 10356,
+     "range_m": 9.758631154613905,
+     "az_deg": 6.965302957725624,
+     "ego_mps": 1.4134806303401717,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.4030488195862016,
+      "peak_minus_static_mps": 0.006003250683884742,
+      "share_off_static_line": 0.2511296570301056
+     },
+     "grt_map_max": 0.49411764705882355,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 1,
+      "VRU, motion unknown": 7,
+      "vehicle": 1,
+      "static clutter": 12,
+      "decoy": 1,
+      "people": 11,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.4432130455970764
+     },
+     "cr_grt": {
+      "found": false,
+      "score_at_box": 0.09283231198787689
+     }
+    },
+    {
+     "row": 10360,
+     "range_m": 8.5699201357217,
+     "az_deg": 9.624056097295606,
+     "ego_mps": 1.4761527030939303,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.455377228032326,
+      "peak_minus_static_mps": 0.05833165913000915,
+      "share_off_static_line": 0.2439063936471939
+     },
+     "grt_map_max": 0.5058823529411764,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 1,
+      "VRU, motion unknown": 7,
+      "vehicle": 2,
+      "static clutter": 12,
+      "decoy": 1,
+      "people": 10,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5359144806861877
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.2737343907356262
+     }
+    },
+    {
+     "row": 10364,
+     "range_m": 7.400211486555436,
+     "az_deg": 8.969247361481308,
+     "ego_mps": 1.410483308622794,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.5088092144145024,
+      "static_line_mps": -1.3932361474250063,
+      "peak_minus_static_mps": -0.1155730669894961,
+      "share_off_static_line": 0.21778978407382965
+     },
+     "grt_map_max": 0.5568627450980392,
+     "token_knn25": {
+      "walking VRU": 1,
+      "standing VRU": 3,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 14,
+      "decoy": 3,
+      "people": 8,
+      "static": 17
+     },
+     "rtok_score_at_box": 0.03135732188820839,
+     "c": {
+      "found": true,
+      "score_at_box": 0.44628793001174927
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.5599498152732849
+     }
+    },
+    {
+     "row": 10368,
+     "range_m": 6.248827281441951,
+     "az_deg": 10.891262223792527,
+     "ego_mps": 1.2979443970927798,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.2852819233901316,
+      "static_line_mps": -1.2745652241212369,
+      "peak_minus_static_mps": -0.010716699268894736,
+      "share_off_static_line": 0.2646642029285431
+     },
+     "grt_map_max": 0.7019607843137254,
+     "token_knn25": {
+      "walking VRU": 1,
+      "standing VRU": 5,
+      "VRU, motion unknown": 3,
+      "vehicle": 1,
+      "static clutter": 10,
+      "decoy": 5,
+      "people": 9,
+      "static": 15
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.554486870765686
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.23431620001792908
+     }
+    },
+    {
+     "row": 10372,
+     "range_m": 5.978167427496585,
+     "az_deg": 11.873802034254378,
+     "ego_mps": 1.3924823017087526,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.362687591514249,
+      "peak_minus_static_mps": 0.021523845368024652,
+      "share_off_static_line": 0.2792377471923828
+     },
+     "grt_map_max": 0.7843137254901961,
+     "token_knn25": {
+      "walking VRU": 8,
+      "standing VRU": 3,
+      "VRU, motion unknown": 6,
+      "vehicle": 0,
+      "static clutter": 4,
+      "decoy": 4,
+      "people": 17,
+      "static": 8
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.46940553188323975
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.19504548609256744
+     }
+    },
+    {
+     "row": 10380,
+     "range_m": 3.618226828112227,
+     "az_deg": 20.192365284184984,
+     "ego_mps": 1.4494957206272874,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.360408301441931,
+      "peak_minus_static_mps": 0.01924455529570679,
+      "share_off_static_line": 0.2999018728733063
+     },
+     "grt_map_max": 0.9686274509803922,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 3,
+      "VRU, motion unknown": 0,
+      "vehicle": 2,
+      "static clutter": 12,
+      "decoy": 3,
+      "people": 8,
+      "static": 15
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": false,
+      "score_at_box": 0.0
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.4826575815677643
+     }
+    },
+    {
+     "row": 10384,
+     "range_m": 2.0106048247951196,
+     "az_deg": 39.83901149046052,
+     "ego_mps": 1.5023145635748305,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.1535484943500547,
+      "peak_minus_static_mps": -0.18761525179616956,
+      "share_off_static_line": 0.19874480366706848
+     },
+     "grt_map_max": 0.984313725490196,
+     "token_knn25": {
+      "walking VRU": 1,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 1,
+      "static clutter": 17,
+      "decoy": 2,
+      "people": 5,
+      "static": 19
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.563257098197937
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.19975268840789795
+     }
+    },
+    {
+     "row": 10400,
+     "range_m": 7.60014765703058,
+     "az_deg": 15.51205932403646,
+     "ego_mps": 1.695864843487522,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.6764546826827804,
+      "static_line_mps": -1.6340915842498445,
+      "peak_minus_static_mps": -0.04236309843293595,
+      "share_off_static_line": 0.3076741099357605
+     },
+     "grt_map_max": 0.10196078431372549,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 6,
+      "VRU, motion unknown": 5,
+      "vehicle": 5,
+      "static clutter": 1,
+      "decoy": 3,
+      "people": 16,
+      "static": 4
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.25722166895866394
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.3629947304725647
+     }
+    },
+    {
+     "row": 10404,
+     "range_m": 6.321509756856996,
+     "az_deg": 24.534331783813094,
+     "ego_mps": 1.530954818969036,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.39272892289071,
+      "peak_minus_static_mps": -0.004316646011606862,
+      "share_off_static_line": 0.28155747056007385
+     },
+     "grt_map_max": 0.6039215686274509,
+     "token_knn25": {
+      "walking VRU": 1,
+      "standing VRU": 2,
+      "VRU, motion unknown": 0,
+      "vehicle": 5,
+      "static clutter": 17,
+      "decoy": 0,
+      "people": 3,
+      "static": 17
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5169573426246643
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6036531925201416
+     }
+    },
+    {
+     "row": 10408,
+     "range_m": 5.2885872783366725,
+     "az_deg": 29.744088354659368,
+     "ego_mps": 1.476963114416933,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.1735182778779463,
+      "static_line_mps": -1.2823732364002352,
+      "peak_minus_static_mps": 0.10885495852228888,
+      "share_off_static_line": 0.23410096764564514
+     },
+     "grt_map_max": 0.8823529411764706,
+     "token_knn25": {
+      "walking VRU": 7,
+      "standing VRU": 2,
+      "VRU, motion unknown": 2,
+      "vehicle": 6,
+      "static clutter": 6,
+      "decoy": 2,
+      "people": 11,
+      "static": 8
+     },
+     "rtok_score_at_box": 0.044835932552814484,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5911411046981812
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6970657706260681
+     }
+    },
+    {
+     "row": 10412,
+     "range_m": 4.3886183967137224,
+     "az_deg": 37.044934672255756,
+     "ego_mps": 1.5205250636725167,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.3411637461462242,
+      "static_line_mps": -1.2136272816572773,
+      "peak_minus_static_mps": -0.12753646448894695,
+      "share_off_static_line": 0.2223137766122818
+     },
+     "grt_map_max": 0.9529411764705882,
+     "token_knn25": {
+      "walking VRU": 8,
+      "standing VRU": 0,
+      "VRU, motion unknown": 4,
+      "vehicle": 0,
+      "static clutter": 13,
+      "decoy": 0,
+      "people": 12,
+      "static": 13
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6009458899497986
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.8415893316268921
+     }
+    },
+    {
+     "row": 10868,
+     "range_m": 9.904617131738883,
+     "az_deg": -2.094525337642371,
+     "ego_mps": 1.3662083102687763,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.365295533593498,
+      "peak_minus_static_mps": -0.031750035308818925,
+      "share_off_static_line": 0.32582366466522217
+     },
+     "grt_map_max": 0.11764705882352941,
+     "token_knn25": {
+      "walking VRU": 7,
+      "standing VRU": 4,
+      "VRU, motion unknown": 7,
+      "vehicle": 2,
+      "static clutter": 5,
+      "decoy": 0,
+      "people": 18,
+      "static": 5
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": false,
+      "score_at_box": 0.0
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.43078434467315674
+     }
+    },
+    {
+     "row": 10876,
+     "range_m": 8.49966963555687,
+     "az_deg": 3.9392740008644465,
+     "ego_mps": 1.340686177362585,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.2852819233901316,
+      "static_line_mps": -1.3375187025684674,
+      "peak_minus_static_mps": 0.0522367791783358,
+      "share_off_static_line": 0.23001991212368011
+     },
+     "grt_map_max": 0.32941176470588235,
+     "token_knn25": {
+      "walking VRU": 8,
+      "standing VRU": 4,
+      "VRU, motion unknown": 10,
+      "vehicle": 1,
+      "static clutter": 1,
+      "decoy": 1,
+      "people": 22,
+      "static": 2
+     },
+     "rtok_score_at_box": 0.03965665027499199,
+     "c": {
+      "found": true,
+      "score_at_box": 0.2927432060241699
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.509428858757019
+     }
+    },
+    {
+     "row": 10880,
+     "range_m": 7.457455627907345,
+     "az_deg": -2.7689799384174933,
+     "ego_mps": 1.3978690702323904,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.3962369718865966,
+      "peak_minus_static_mps": -0.0008085970157203359,
+      "share_off_static_line": 0.18934094905853271
+     },
+     "grt_map_max": 0.7725490196078432,
+     "token_knn25": {
+      "walking VRU": 5,
+      "standing VRU": 6,
+      "VRU, motion unknown": 3,
+      "vehicle": 3,
+      "static clutter": 6,
+      "decoy": 2,
+      "people": 14,
+      "static": 8
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": false,
+      "score_at_box": 0.33976486325263977
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7216901183128357
+     }
+    },
+    {
+     "row": 10884,
+     "range_m": 5.847789410650435,
+     "az_deg": -9.913997054339177,
+     "ego_mps": 1.3609035750690115,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.2852819233901316,
+      "static_line_mps": -1.3405816039857925,
+      "peak_minus_static_mps": 0.05529968059566093,
+      "share_off_static_line": 0.20139603316783905
+     },
+     "grt_map_max": 0.4666666666666667,
+     "token_knn25": {
+      "walking VRU": 0,
+      "standing VRU": 2,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 20,
+      "decoy": 0,
+      "people": 5,
+      "static": 20
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.5703575611114502
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.536457896232605
+     }
+    },
+    {
+     "row": 10888,
+     "range_m": 5.341371988757069,
+     "az_deg": -10.86546927581102,
+     "ego_mps": 1.3140924757560537,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.229400100634039,
+      "static_line_mps": -1.290534079508576,
+      "peak_minus_static_mps": 0.06113397887453709,
+      "share_off_static_line": 0.1635889708995819
+     },
+     "grt_map_max": 0.9058823529411765,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 3,
+      "VRU, motion unknown": 6,
+      "vehicle": 0,
+      "static clutter": 11,
+      "decoy": 3,
+      "people": 11,
+      "static": 14
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6217269897460938
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.6723371744155884
+     }
+    },
+    {
+     "row": 10892,
+     "range_m": 4.512568434803913,
+     "az_deg": -10.050479817122643,
+     "ego_mps": 1.3844320308319762,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.3631870629629042,
+      "peak_minus_static_mps": -0.03385850593941275,
+      "share_off_static_line": 0.1837281882762909
+     },
+     "grt_map_max": 0.8941176470588236,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 2,
+      "VRU, motion unknown": 2,
+      "vehicle": 0,
+      "static clutter": 17,
+      "decoy": 1,
+      "people": 7,
+      "static": 18
+     },
+     "rtok_score_at_box": 0.012979022227227688,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6448917388916016
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.5316332578659058
+     }
+    },
+    {
+     "row": 10896,
+     "range_m": 3.478032529838422,
+     "az_deg": -18.6821087483599,
+     "ego_mps": 1.3235651740130996,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.229400100634039,
+      "static_line_mps": -1.2538269837119214,
+      "peak_minus_static_mps": 0.024426883077882433,
+      "share_off_static_line": 0.20460154116153717
+     },
+     "grt_map_max": 0.9333333333333333,
+     "token_knn25": {
+      "walking VRU": 2,
+      "standing VRU": 2,
+      "VRU, motion unknown": 7,
+      "vehicle": 0,
+      "static clutter": 13,
+      "decoy": 1,
+      "people": 11,
+      "static": 14
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": false,
+      "score_at_box": 0.4925425946712494
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.7596653699874878
+     }
+    },
+    {
+     "row": 10900,
+     "range_m": 2.517086458108656,
+     "az_deg": -30.945956262194105,
+     "ego_mps": 1.5093543771144096,
+     "motion": "stopped",
+     "rd": {
+      "peak_mps": -1.397045568902317,
+      "static_line_mps": -1.2945018936644113,
+      "peak_minus_static_mps": -0.10254367523790564,
+      "share_off_static_line": 0.1436256766319275
+     },
+     "grt_map_max": 0.9333333333333333,
+     "token_knn25": {
+      "walking VRU": 3,
+      "standing VRU": 0,
+      "VRU, motion unknown": 3,
+      "vehicle": 0,
+      "static clutter": 18,
+      "decoy": 1,
+      "people": 6,
+      "static": 19
+     },
+     "rtok_score_at_box": 0.0,
+     "c": {
+      "found": true,
+      "score_at_box": 0.6157079339027405
+     },
+     "cr_grt": {
+      "found": true,
+      "score_at_box": 0.732319176197052
+     }
+    }
+   ]
+  }
+ }
+}
