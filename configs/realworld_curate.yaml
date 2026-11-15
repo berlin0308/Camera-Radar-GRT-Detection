@@ -1,0 +1,44 @@
+# Keep / drop rules for red-rover captures (realworld/curate.py, docs/designs/realworld-det-labels.md §1a). Po-Lin 2026-11-15 via main:
+# keep only outdoor, roughly level windows with at least one person or vehicle; every new capture goes through the same script.
+# Values copied from configs/realworld_v4.yaml (hash-pinned by the v4 readout, so not edited); tests/test_curate.py checks they stay equal.
+window_s: 10.0
+condition: {day_min_deg: 6.0, night_max_deg: -6.0}            # per window, from the solar elevation (realworld/segments.py condition_of)
+tilt: {pitch_range_deg: [-5.0, 8.0], roll_range_deg: [-6.9, 6.8]}   # window-mean IMU attitude (v4's envelope)
+static_speed_max: 0.2           # m/s, KISS-ICP pose; a flag only (a static rig with people around is still kept)
+objects:
+  max_range_m: 25.0             # person / vehicle centre within this planar range, inside the FOV (configs/fov.yaml)
+  frames_per_window: 3          # camera frames at 2.5, 5.0, 7.5 s into the window
+  detector: fasterrcnn_mobilenet_v3_large_fpn   # torchvision COCO weights, CPU
+  score_min: 0.6
+  person_classes: [person]
+  vehicle_classes: [car, bus, truck]
+  box_core: [0.25, 0.2, 0.8]    # LiDAR points inside the box's central part: +-0.25 of its width, 0.2-0.8 of its height from the top
+  min_points: 3                 # fewer LiDAR points in the core -> no range -> not counted
+  range_percentile: 20
+  lift_below_luma: 60           # a frame whose central crop is darker is gamma-lifted to grey ~90 before detection and display
+  lift_target_luma: 90
+  dark_luma: 40                 # windows darker than this also count VoxelNeXt boxes (when a cache exists) as evidence: the camera misses people at night
+  vxn_thresh: {pedestrian: 0.4, bicycle: 0.5, car: 0.5, truck: 0.5}   # configs/det_protocol.yaml candidates.vxn_thresh
+sync:
+  max_gap_s: 0.05               # a radar frame whose nearest LiDAR or camera frame is further away than this is "unsynced"
+  bad_share: 0.25               # a window with more unsynced radar frames than this is dropped ("sync")
+min_window_s: 5.0               # a last window shorter than this is dropped ("short")
+# Real capture batches (Po-Lin 2026-11-15): every capture belongs to one batch, and each batch gets its own label set (det-gt-rw-<batch>-v1),
+# so a later batch is appended without touching an earlier one. curate.py refuses a capture with no batch here: add it before the first run.
+batches:
+  2026-10-29.15-49-40: A
+  2026-10-29.16-12-38: A
+  2026-10-29.16-27-55: A
+  2026-11-03.17-11-37: A
+  2026-11-05.19-11-08: A
+# Indoor windows: visual audit of the contact sheet, inclusive [first, last] window ranges. A capture not listed here gets
+# `indoor_unreviewed` for every window (never kept) until Po-Lin adds its ranges ([] = outdoor throughout) and reruns curate.py.
+indoor_windows:
+  2026-10-29.15-49-40: [[0, 22]]               # from configs/realworld_v4.yaml, confirmed by Po-Lin 2026-11-11
+  2026-10-29.16-12-38: []
+  2026-10-29.16-27-55: []
+  2026-11-03.17-11-37: [[14, 14], [21, 40]]
+  2026-11-05.19-11-08: [[0, 20], [113, 129]]
+# Manual flips after looking at keep_drop.jpg: <capture>: {<window>: {keep: true|false, why: "..."}}. Applied after the rule; the row keeps
+# the rule's reason in `auto_reason`.
+overrides: {}

@@ -1,0 +1,67 @@
+{
+ "2026-10-29.15-49-40": {
+  "kept_windows": 49,
+  "label_rows": 613,
+  "rows_with_vxn": 345,
+  "rows_without_vxn": 268,
+  "dropped_no_scan_or_sparse": 0,
+  "vxn_boxes": {
+   "vru_near": 89,
+   "vru_far": 81,
+   "vehicle_near": 329,
+   "vehicle_far": 222
+  }
+ },
+ "2026-10-29.16-12-38": {
+  "kept_windows": 23,
+  "label_rows": 286,
+  "rows_with_vxn": 198,
+  "rows_without_vxn": 88,
+  "dropped_no_scan_or_sparse": 0,
+  "vxn_boxes": {
+   "vru_near": 297,
+   "vru_far": 161,
+   "vehicle_near": 2,
+   "vehicle_far": 11
+  }
+ },
+ "2026-10-29.16-27-55": {
+  "kept_windows": 7,
+  "label_rows": 88,
+  "rows_with_vxn": 76,
+  "rows_without_vxn": 12,
+  "dropped_no_scan_or_sparse": 0,
+  "vxn_boxes": {
+   "vru_near": 45,
+   "vru_far": 46,
+   "vehicle_near": 0,
+   "vehicle_far": 0
+  }
+ },
+ "2026-11-03.17-11-37": {
+  "kept_windows": 10,
+  "label_rows": 124,
+  "rows_with_vxn": 123,
+  "rows_without_vxn": 1,
+  "dropped_no_scan_or_sparse": 0,
+  "vxn_boxes": {
+   "vru_near": 52,
+   "vru_far": 67,
+   "vehicle_near": 0,
+   "vehicle_far": 0
+  }
+ },
+ "2026-11-05.19-11-08": {
+  "kept_windows": 43,
+  "label_rows": 532,
+  "rows_with_vxn": 529,
+  "rows_without_vxn": 3,
+  "dropped_no_scan_or_sparse": 5,
+  "vxn_boxes": {
+   "vru_near": 190,
+   "vru_far": 139,
+   "vehicle_near": 48,
+   "vehicle_far": 38
+  }
+ }
+}

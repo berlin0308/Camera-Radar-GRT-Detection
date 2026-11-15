@@ -1,0 +1,37 @@
+{
+ "label_set": "det-gt-v1-dev",
+ "openbox_final_matched_by_voxelnext": {
+  "vru_near": {
+   "matched": 1744,
+   "n": 2078,
+   "share": 0.8392685274302214
+  },
+  "vru_far": {
+   "matched": 638,
+   "n": 1142,
+   "share": 0.5586690017513135
+  },
+  "vehicle_near": {
+   "matched": 3791,
+   "n": 5231,
+   "share": 0.7247180271458612
+  },
+  "vehicle_far": {
+   "matched": 1092,
+   "n": 2185,
+   "share": 0.4997711670480549
+  }
+ },
+ "vxn_boxes": {
+  "vru": 4172,
+  "vehicle": 6113
+ },
+ "items_sent": {
+  "vehicle": 10914,
+  "vru": 6749
+ },
+ "items_per_vxn_box": {
+  "vru": 1.6176893576222435,
+  "vehicle": 1.7853754294127269
+ }
+}
