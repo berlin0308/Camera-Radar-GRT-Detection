@@ -176,6 +176,9 @@ class OwnerRouting(unittest.TestCase):
         human["c"] = {"label": "vehicle"}
         r = check(list(key), key, claude, human, 1)
         self.assertEqual((r["errors"], r["pass"]), (2, False))
+        # two errors fail the stratum before every audit item is labelled (the unlabelled rest cannot undo it)
+        r = check(list(key) + ["e"], key | {"e": _box()}, claude | {"e": claude["a"]}, human, 1)
+        self.assertEqual((r["skipped"], r["pass"]), (1, False))
 
     def test_split_pages(self):
         from realworld.det_build import split_pages

@@ -1505,3 +1505,8 @@ These are the first v5 fusion APs. Section 17.2's contrast is computed on the co
   - Po-Lin: "加页，我来看". Page 5 (https://claude.ai/artifact/NV9dkzgMp7ZcC5nM4YXvRD, 36 items): Claude `high` pedestrian items in the windows where Claude described 3 or more statue / sculpture / figure depictions (10/29 16:12, windows 50–53) that were on no page yet. Rule in `det_build.py extra`, fixed before the page was built. Outside the audit statistics.
 - **Sculpture page done (11/15).** 36 of 36 labelled: 22 pedestrian, 14 depiction. Claude had called all 36 pedestrian with `high` confidence, so it was wrong on 0.39 of them on the sculpture lawn. Statue mentions occur only in 10/29 16:12 windows 23 and 50–53. Page 6 (https://claude.ai/artifact/B5xcK9bDqntv9m9dVcE3W7, 1 item, `ba91ea`, window 23) was added at Po-Lin's request ("开一页给我").
 - **Page 6 done (11/15).** `ba91ea`: depiction (high). The window-23 figure was the sculpture as well. All 15 statues on the sculpture lawn that Claude had accepted as `high` pedestrians are now corrected (14 on page 5, 1 on page 6).
+- **Pages 2–3 read; audit stratum high_vru_day_dusk fails (11/15).**
+  - Pages 2 and 3: 395 + 395 labelled.
+  - Second day/dusk VRU audit error: `aafe50`, a sculpture figure Claude called a person in a teal shirt. That makes 2 errors in 18 labelled, against a bar of at most 1 in 30, so the stratum fails under the registered rule. It is applied as written, although both errors are the sculpture.
+  - Page 7 (https://claude.ai/artifact/V7x9u99ZcdVC3Byu29kBon): all 428 remaining Claude-high day/dusk pedestrians. `det_build` now fails a stratum as soon as its errors pass the bar.
+  - Other strata: night VRU 0 errors in 18, vehicles 0 in 22.

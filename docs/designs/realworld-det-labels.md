@@ -327,6 +327,14 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
   - In window 23 the sculpture is in the background. Of its 16 unseen Claude-high pedestrians, 15 are described as people on the paths or stairs. One, `ba91ea` ("a person in a yellow top standing on the grass near the base of the pole"), is likely the yellow figure. Po-Lin: "开一页给我". It is page 6 (`det_build.py extra --rule manual-sculpture-w23`): https://claude.ai/artifact/B5xcK9bDqntv9m9dVcE3W7.
   - A world-frame check (KISS-ICP pose, box centres within 1.5 m of the statue sites) was tried and dropped. At 10–20 m the pose error puts real path pedestrians on the statue sites; the 6 such boxes Po-Lin had labelled pedestrian were checked by eye and are real people.
 
+**Pages 2 and 3 read; the day/dusk VRU audit stratum fails (11/15).**
+- Page 2: 395 of 395 in 17.6 min. Non-high agreement 273 of 378. Audit 0 errors in 17.
+- Page 3: 395 of 395 in 14.9 min. Non-high agreement 277 of 371. Audit 1 error in 24: `aafe50`, Claude `high` "a person in a teal shirt standing on the grass", Po-Lin depiction. It is again a figure of the walking-figures sculpture; it was an audit item, so the sculpture page did not include it.
+- Stratum `high_vru_day_dusk` now has **2 errors in 18 labelled**. The registered bar is at most 1 in 30, so the stratum fails whatever its 12 unlabelled items say. `det_build` now fails a stratum as soon as its errors pass the bar (it had waited for the stratum to be complete).
+- Both errors come from the sculpture, a cause the sculpture page has since removed from the accepted items. The registered rule is applied as written anyway: deciding after the fact that errors from a known cause do not count would be a rule chosen after the result.
+- **Page 7** (`det_build.py extra --rule failed-strata`): every Claude-high day/dusk pedestrian not yet on a page, **428 items**. https://claude.ai/artifact/V7x9u99ZcdVC3Byu29kBon
+- Other strata so far: VRU night 0 errors in 18; vehicles 0 in 22.
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
