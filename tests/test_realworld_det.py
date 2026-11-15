@@ -115,6 +115,18 @@ class PageTemplate(unittest.TestCase):
         self.assertNotIn("claude", page.split("const LABELS")[0].split("<script>")[1])   # nothing reads claude before the labels table
 
 
+class ClaudeDirs(unittest.TestCase):
+    def test_ensure_dirs(self):
+        import tempfile
+        from realworld.det_claude import ensure_dirs
+        with tempfile.TemporaryDirectory() as t:
+            cl = Path(t) / "work/claude"
+            ensure_dirs(cl)
+            ensure_dirs(cl)                                     # idempotent
+            self.assertTrue((cl / "raw").is_dir() and (cl / "api").is_dir())
+            (cl / "raw" / "batch_0067.txt").write_text("ok")    # the write that failed on 11/15
+
+
 class BevView(unittest.TestCase):
     def test_bev_points_draws(self):
         from realworld.det_views import bev_points
