@@ -19,6 +19,7 @@ label and his (detect/gt_audit.state_sig); more than `max_errors` in a stratum -
            pedestrian answers in windows where Claude itself described 3 or more statue / sculpture / figure depictions, not yet on a
            page of his (Po-Lin, 11/15: "加页，我来看"). His labels there override Claude as on any page; these items stay out of the
            audit statistics, which use only the random audit draw.
+           `--rule manual-<name> --ids ... --why ...`: named items he asked to see (each must be on no page yet), with his reason.
   page     one owner page -> a directory (realworld/det_second_page.html; blind; rows `polin__<id>` in `rw_owner_labels`)
   status   the labels read back so far -> pilot result, audit result per stratum, items still pending, the extra items a failed
            check sends to him (written to owner/extra.json for a further page)
@@ -245,14 +246,22 @@ def cmd_extra(a) -> None:
         keep[t] = load_keep(t.split("/")[1])
         ts[t] = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")
     window_of = lambda b: int((ts[b["trace"]][b["row"]] - keep[b["trace"]]["t0_unix"]) // keep[b["trace"]]["window_s"])
-    if a.rule != "sculpture":
+    if a.rule == "sculpture":
+        ids = sculpture_items(key, claude, window_of, seen)
+        ws = sorted(f"{t.split('/')[1]}:{w}" for t, w in sculpture_windows(key, claude, window_of))
+        title, why = "Batch A Box Labels, Sculpture Check", "Po-Lin 11/15, after page 1's audit error 903831 (a sculpture called a child, Claude high): \"加页，我来看\""
+    elif a.rule.startswith("manual"):
+        if not (a.ids and a.why):
+            sys.exit("a manual page needs --ids and --why")
+        bad = [i for i in a.ids if i not in key or i in seen]
+        if bad:
+            sys.exit(f"not items, or already on a page of his: {bad}")
+        ids, ws, title, why = sorted(a.ids), sorted({f"{key[i]['trace'].split('/')[1]}:{window_of(key[i])}" for i in a.ids}), "Batch A Box Labels, Extra Check", a.why
+    else:
         sys.exit(f"unknown rule {a.rule!r}")
-    ids = sculpture_items(key, claude, window_of, seen)
-    ws = sorted(f"{t.split('/')[1]}:{w}" for t, w in sculpture_windows(key, claude, window_of))
     rng = np.random.default_rng(OR["seed"] + len(plan["pages"]))
     ids = [ids[j] for j in rng.permutation(len(ids))]
-    plan["pages"].append({"page": len(plan["pages"]) + 1, "ids": ids, "rule": a.rule, "windows": ws, "title": "Batch A Box Labels, Sculpture Check",
-                          "why": "Po-Lin 11/15, after page 1's audit error 903831 (a sculpture called a child, Claude high): \"加页，我来看\""})
+    plan["pages"].append({"page": len(plan["pages"]) + 1, "ids": ids, "rule": a.rule, "windows": ws, "title": title, "why": why})
     json.dump(plan, open(OWN / "plan.json", "w"), indent=0)
     print(json.dumps({"page": len(plan["pages"]), "items": len(ids), "windows": ws}))
 
@@ -362,7 +371,9 @@ def cmd_freeze(a) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("cmd", choices=["plan", "extra", "page", "status", "freeze"])
-    p.add_argument("--rule", default="sculpture")
+    p.add_argument("--rule", default="sculpture", help="extra: sculpture, or manual-<name> with --ids and --why")
+    p.add_argument("--ids", nargs="*")
+    p.add_argument("--why")
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--out")
     p.add_argument("--owner", help="ArtifactData export of the owner pages' `rw_owner_labels`")

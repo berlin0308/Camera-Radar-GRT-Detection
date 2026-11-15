@@ -321,6 +321,12 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
   Windows 50–53 of 10/29 16:12; **36 items**, page 5. Window 23 has 2 such depictions and is not included.
 - His labels there override Claude, as on any page. The items stay out of the audit statistics.
 
+**Sculpture page result (page 5, 36 of 36 labelled).**
+- Po-Lin labelled 22 pedestrians and **14 depictions**. All 36 were Claude `high` pedestrian, so Claude was wrong on 14 of 36 (0.39) on the sculpture lawn. Most were the yellow-shirt and teal-shirt figures.
+- **Where else the sculpture appears.** Claude's statue / sculpture / figure depictions occur only in 10/29 16:12, windows 23 and 50–53. Windows 50–53 are now fully reviewed.
+  - In window 23 the sculpture is in the background. Of its 16 unseen Claude-high pedestrians, 15 are described as people on the paths or stairs. One, `ba91ea` ("a person in a yellow top standing on the grass near the base of the pole"), is likely the yellow figure. Po-Lin: "开一页给我". It is page 6 (`det_build.py extra --rule manual-sculpture-w23`): https://claude.ai/artifact/B5xcK9bDqntv9m9dVcE3W7.
+  - A world-frame check (KISS-ICP pose, box centres within 1.5 m of the statue sites) was tried and dropped. At 10–20 m the pose error puts real path pedestrians on the statue sites; the 6 such boxes Po-Lin had labelled pedestrian were checked by eye and are real people.
+
 ## 10. Not verified, and risks
 
 - **OpenBox's night yield is unknown** (ASSUMED half). If it is far lower, night GT leans on VoxelNeXt (0.84 near-pedestrian recall on the dev folds), and night GT recall is lower than day.
