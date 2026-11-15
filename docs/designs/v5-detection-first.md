@@ -370,6 +370,10 @@ Written by Explore on 2026-11-13 at Po-Lin's request (via main), after the direc
 
 The order is the order of the abstract, the oral and the first results table. A registered claim is never left out because it reads NOT DECIDED.
 
+- **2026-11-15 (Po-Lin, via main): VRU detections on removed boxes, in category 4.** `docs/designs/v5-removed-fp.md` asks how often each method puts a VRU detection on a det-v1 removed box (`depiction`, `reflection`, `other`), beyond an empty-location baseline.
+  - It was pre-registered before C+R-CFAR seed 0's forwards on fifth wrote any detection.
+  - It belongs to row 4 of this table. It changes no run, constant, bar or claim: not 17.2, 17.3 or D1 to D3.
+
 ### 17.2 Headline: regime contrast against the best single sensor
 
 **Quantity.** For a fusion column F, a fold and a row r: `c(F, r) = AP(F) - max(AP(C), AP(R_F))`, VRU near, where R_F is the radar-only head of the same front end (the P1 R-GRT head for C+R-GRT, the P1 R-CFAR-5 head for C+R-CFAR; sections 3.2 and 7). For C+R-GRT this is D3's `delta_r`. The CI is the paired 10 s block bootstrap of section 10, per fold; scorings S0 to S3 are all shown. Beside it, the same rows' `AP(C+R-GRT) - AP(C+R-CFAR)` (D2's quantity).
