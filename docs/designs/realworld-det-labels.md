@@ -413,6 +413,7 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
   - counted vehicle 878 (day/dusk 688, night 190);
   - VRU ignore regions 345 (occluded 259, long box 44, unclear 23, in vehicle 19); vehicle ignore regions 8 (unclear).
 - The manifest records the pilot result, the box audit (`high_vru_day_dusk` failed, 2 errors in 30, so its items went to Po-Lin on page 7), the frame audit, the dropped items, the curate config hash and the hash of every exported row.
+- **Dataset card:** `docs/results/det-gt-rw-A-v1-card.md`. It holds per-capture and per-condition counts, figures, and the evaluation-power estimate with batch B targets.
 
 ## 10. Not verified, and risks
 

@@ -1520,3 +1520,8 @@ These are the first v5 fusion APs. Section 17.2's contrast is computed on the co
   - Counted pedestrian 1,010 (day/dusk 723, night 287); counted vehicle 878 (688 / 190).
   - Ignore regions: VRU 345, vehicle 8. Amendment 5: 49 long boxes (21 refit). The dedup is det-v1's, unchanged.
   - Disclosed in the design's §10: (1) dedup removes real neighbours (5 of the 10 frame-audit misses; set-wide 135 / 1,145 VRU and 118 / 996 vehicles; the same rule as det-gt-v1-dev), so a detection on a removed neighbour scores as a false positive; (2) no source boxed the parked cars in a row in the 10/29 15:49 lot; (3) frame-audit GT recall: pedestrian 0.90 [0.77, 0.96], vehicle 0.74 [0.54, 0.87].
+- **Dataset card for det-gt-rw-A-v1 (11/16, Po-Lin via main).** `docs/results/det-gt-rw-A-v1-card.md`, computed from the frozen set (`realworld/dataset_card.py`); figures in `docs/results/assets/det-gt-rw-A-v1/`.
+  - 1,219 frames in 125 blocks: day 563 / 64, dusk 124 / 13, night 532 / 48.
+  - Counted pedestrian 1,010 (581 near); counted vehicle 878; riders 25.
+  - Power, with fifth as the variance proxy: 95 % half-width of the paired C+R − C difference on near VRU, overall 0.037 (count-matched, optimistic) to 0.087 (block-matched, conservative); night 0.067 to 0.15; dusk 0.12 (count-matched only).
+  - Batch B targets per condition: about 400 near VRU, at least 2 sessions; vehicles from outside the 15:49 lot and at dusk.

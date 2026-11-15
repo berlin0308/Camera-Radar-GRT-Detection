@@ -1,0 +1,14 @@
+{
+ "day": {
+  "trace": "realworld/2026-10-29.15-49-40",
+  "row": 5352
+ },
+ "dusk": {
+  "trace": "realworld/2026-11-03.17-11-37",
+  "row": 308
+ },
+ "night": {
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2200
+ }
+}

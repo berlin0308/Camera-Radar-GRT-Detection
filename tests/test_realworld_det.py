@@ -293,3 +293,30 @@ class BevView(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DatasetCard(unittest.TestCase):
+    def test_rider_follows_the_deciding_label(self):
+        from realworld.dataset_card import rider_of
+        self.assertTrue(rider_of({"routing": "owner", "human": {"rider": True}, "claude": {"rider": False}}))
+        self.assertFalse(rider_of({"routing": "owner", "human": {"rider": False}, "claude": {"rider": True}}))
+        self.assertTrue(rider_of({"routing": "accepted", "human": None, "claude": {"rider": True}}))
+        self.assertFalse(rider_of({"routing": "unresolved", "human": None, "claude": {"rider": True}}))
+
+    def test_tally(self):
+        from eval.det_score import Truth
+        from realworld.dataset_card import tally
+        tr = {("t", 1): [Truth("vru", 5.0, 0.0, 0.5, 0.5, 0.0), Truth("vru", 15.0, 0.0, 0.5, 0.5, 0.0), Truth("vehicle", 8.0, 2.0, 4.0, 2.0, 0.0),
+                         Truth("vru", 3.0, 1.0, 0.0, 0.0, 0.0, "ignore", 1, "occluded")],
+              ("t", 2): []}
+        recs = [{"trace": "t", "row": 1, "final": "pedestrian", "routing": "owner", "human": {"rider": True}}]
+        c = tally(tr, recs, {("t", 1): 0, ("t", 2): 0}, [("t", 1), ("t", 2)])
+        self.assertEqual((c["counted_vru"], c["near_vru"], c["counted_vehicle"], c["ignore_vru"]), (2, 1, 1, 1))
+        self.assertEqual((c["empty_frames"], c["frames"], c["blocks"], c["riders"]), (1, 2, 1, 1))
+
+    def test_power_helpers(self):
+        from realworld.dataset_card import count_matched, halfwidth
+        self.assertAlmostEqual(count_matched(0.08, 184, 736), 0.04)
+        self.assertTrue(math.isnan(halfwidth(np.array([np.nan] * 30))))
+        v = np.r_[np.linspace(0, 1, 101), [np.nan] * 5]
+        self.assertAlmostEqual(halfwidth(v), 0.475, places=6)
