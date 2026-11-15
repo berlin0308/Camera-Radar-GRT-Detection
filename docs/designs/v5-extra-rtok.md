@@ -125,6 +125,13 @@ Every GPU step is booked on `v5x`, which is a separate ledger line (`sbev/budget
   - **Budget.** Extra 1 is capped at 15 GPU-h; if the projection passes 15, the run stops and main decides; the floor is not lowered. At the move, extra 1 had 7.94 GPU-h booked (the v5x line 8.36), projected about 13.7 at 0.55 steps/s with the forwards.
   - **How the cap is enforced.** The driver's train pre-check adds a fixed 13 GPU-h margin (a whole run), which a resume at 8.36 booked cannot pass under the stop of 20. So the driver runs with `V5X_STOP_H=21.4` for that check only, and a second `sbev.v5x_guard` (rate 0.55, stop 15.42 on the line, i.e. extra 1 at 15) stops the trainer. The forwards run with the stop at 15.42. Chain: `$V5_ROOT/v5x/logs/chain_b.sh` (tmux `v5x_chain`).
   - **Effect on extra 2.** C+L takes the second Blackwell to be free, or the C+R-tok GPU after C+R-tok, whichever comes first (`chain_b_side.sh`, tmux `v5x_side`). C+L+R starts after the C+R-tok score, on whichever GPU frees first. If neither GPU is free by 22:00 Taipei, main is told.
+- **Resume on a shared GPU 2, extra 1 raised to 17 (dated line, 2026-11-16, Po-Lin via main).**
+  - **Why.** No Blackwell was free from 15:57 to 02:43: GPU 2 at about 20–29 GB and 45–91 %, GPU 3 at about 1–14 GB and 97–99 %, all from other tenants. Main told Po-Lin at 22:00.
+  - **The approval.** Main asked Po-Lin: "Raise Extra 1 to 17 GPU-h and start C+R-tok on GPU 2 now?" He answered "Yes, run GPU 2" (11/16, about 02:45 Taipei).
+  - **The resume.** At 02:43 the run resumed on GPU 2 alongside the other tenant, from `last.pt` (step 15,000). The rate floor is **0.35 steps/s for this run only** (`V5X_MIN_RATE=0.35`). The driver's busy check is lifted for C+R-tok only (`V5_BUSY_UTIL=101`).
+  - **Budget.** Extra 1 is capped at 17 GPU-h including the forwards; past 17 the run stops and main decides. The hard stop of 20 stays. At the start extra 1 had 7.94 GPU-h booked, projected 16.58 at 0.35 steps/s. The second guard's stop is 17.42 on the line (extra 1 at 17), and the forwards run under the same stop. Chain: `$V5_ROOT/v5x/logs/chain_c.sh` (tmux `v5x_chain`).
+  - **Extra 2.** C+L keeps the open wait for a free Blackwell: GPU 3 now (tmux `v5x_side3`), and GPU 2 once C+R-tok is off it (`v5x_side2`). C+L+R waits for the C+R-tok score. Neither runs on a busy GPU.
+  - **What is unchanged.** The recipe, the weights path and the seed are unchanged. The 100 steps between the checkpoint and the 15:40 stop are re-run.
 
 ## 6. Not decided here
 
