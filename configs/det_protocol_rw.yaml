@@ -1,0 +1,35 @@
+# Real-world detection labels, real capture batch A (docs/designs/realworld-det-labels.md, approved by Po-Lin 2026-11-15).
+# Only the real-world overrides: every other constant (classes, label set, prompt, routing, matching, extent, long-box fix) is det-v1's
+# configs/det_protocol.yaml, which stays hash-pinned and unedited. Change this file only with a dated line in docs/experiments.md.
+version: det-gt-rw-A-v1
+batch: A
+data_root: realworld_v4            # under data_s4: the v4 capture root, which already holds batch A's GT and VoxelNeXt caches
+vxn_cache: voxelnext_rw_detqual    # cache/det/<name>/<trace>/det.npz (det-qual, GPU 1, no "Error!")
+openbox_cache: openbox_rw_A        # cache/det/<name>/<trace>/det.npz, written by detect/openbox_pilot.py run on the staged rows
+rows:                              # label rows (§2): test rows (every 4th GT row at IQ1M_STRIDE=4) in KEEP windows of realworld/curate.py
+  exclude_static: true             # D8: kept static windows are not labelled
+  frame_tolerance_s: 0.001         # the row's LiDAR scan must exist within this
+  drop_sparse_scans: true          # the det-qual cache's sparse_frames_no_boxes (5 night scans)
+brightness:                        # D4: one gamma per capture, display and OpenBox input only, set from the capture before any label
+  lift_below_luma: 60              # median central-crop grey level of the capture's label rows below this -> lifted
+  target_luma: 90
+bev_band_above_ground_m: [0.8, 1.7]  # §5: the label BEV shows this slice above the capture's own ground (I/Q-1M's GT band at 1.09 m)
+second_rater:                      # D1, D2
+  rater: yihao
+  scope: all_items                 # every item, not only det-v1's primary bucket
+  batch_size: 450                  # items per page, gold included
+  gold_per_page: 10
+  gold_min_correct: 9
+  seed: 61
+  collection: rw_box_labels        # page database rows: <rater>__<page id>
+pilot:                             # §4.5: Po-Lin's 40-item check of Claude on real-world and night views
+  n: 40
+  per_condition: {day_dusk: 20, night: 20}
+  seed: 67
+  max_high_errors_night: 1         # 2 or more errors among Claude's night `high` answers -> night items need Yihao's agreement
+claude:
+  cap_usd: 25.0                    # D6
+gpu:
+  ledger: rwdet                    # data_s4/scoreboard_v4/ledger/rwdet.jsonl
+  stop_h: 1.0                      # D6
+  compute_cap: "8.6"               # GPUs 0-1 only (A6000); never 2-3
