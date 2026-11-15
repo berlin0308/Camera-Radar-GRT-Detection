@@ -42,7 +42,7 @@ def main() -> None:
     ap.add_argument("--start-epoch", type=float, required=True)
     ap.add_argument("--state", required=True)
     ap.add_argument("--after", type=int, default=200)
-    ap.add_argument("--window-s", type=float, default=600)
+    ap.add_argument("--window-s", type=float, default=1800)       # 30 min: one slow window (host load, a NAS burst) does not stop a 12 h run
     ap.add_argument("--min-rate", type=float, default=0.55)
     ap.add_argument("--stop", type=float, default=20.0)
     a = ap.parse_args()

@@ -88,7 +88,7 @@ Po-Lin, via main: "我會覺得直接用decoder token欸", "C+R-tok 若比較好
 | C+L+R forwards, 42 passes × 2,725 | 0.7 |
 | **Total** | **about 24.5 to 26.5** (budget 27, stop 33) |
 
-The guard (`sbev.v5x_guard`) stops a training run below 0.55 steps/s over 10 min of wall time, or when the `v5x` line's booked GPU-h plus the run's projection passes 53.
+The guard (`sbev.v5x_guard`) stops a training run below 0.55 steps/s over 30 min of wall time, or when the `v5x` line's booked GPU-h plus the run's projection passes 53.
 - The projection does not include another job running at the same time on the line: C+R-tok until about 20:00 Taipei on 11/15.
 - At this registration the line's booked total plus every planned run is about 0.2 + 13 + 25.5 ≈ 39, inside 42.
 

@@ -8,7 +8,7 @@
 #   score <clr column>     CPU, nice 19, 8 threads: scripts/v5x_lidar_contrast.py
 # Training and forwards refuse any GPU outside V5X_GPUS (default "2 3"), a busy GPU (another compute process, or utilization >= 20 % in 3 samples) and
 # anything but a Blackwell (compute 12.0; rule 15, every v5 column on one GPU type). During training sbev.v5x_guard stops the trainer below
-# V5X_MIN_RATE (0.55 steps/s, over 10 min of wall time) or when the projected line total passes the stop.
+# V5X_MIN_RATE (0.55 steps/s, over 30 min of wall time) or when the projected line total passes the stop.
 #   L=$IQ1M_DATA/scoreboard_v5/v5x/logs; tmux new -d -s v5x_cl "bash scripts/run_v5x_lidar.sh cl 3 >> $L/v5x_cl.log 2>&1"
 set -euo pipefail
 
