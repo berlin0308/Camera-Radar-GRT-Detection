@@ -41,4 +41,10 @@ indoor_windows:
   2026-11-05.19-11-08: [[0, 20], [113, 129]]
 # Manual flips after looking at keep_drop.jpg: <capture>: {<window>: {keep: true|false, why: "..."}}. Applied after the rule; the row keeps
 # the rule's reason in `auto_reason`.
-overrides: {}
+overrides:
+  2026-10-29.16-12-38:          # Po-Lin 11/15 ("可以把雕塑的都帮我删掉吗？" -> "整段窗口移出标注集"): the CMU walking-figures sculpture
+    23: {keep: false, why: "sculpture (walking-figures sculpture in view)"}
+    50: {keep: false, why: "sculpture (walking-figures sculpture in view)"}
+    51: {keep: false, why: "sculpture (walking-figures sculpture in view)"}
+    52: {keep: false, why: "sculpture (walking-figures sculpture in view)"}
+    53: {keep: false, why: "sculpture (walking-figures sculpture in view)"}
