@@ -111,7 +111,7 @@ Every GPU step is booked on `v5x`, which is a separate ledger line (`sbev/budget
   - 17.3 reports its sampling interval without the seed term.
 - **Training started.** C+R-tok trains on GPU 2 from 07:33 Taipei on 2026-11-15.
   - GPU 2 shows about 15 GB held by a process outside this container.
-  - If the guard stops the run below 0.55 steps/s, it restarts on GPU 3 after C+R-CFAR s0 has finished (`V5X_GPUS=3`).
+  - If the guard stops the run below 0.55 steps/s over 30 min, it restarts on GPU 3 after C+R-CFAR s0 has finished (`V5X_GPUS=3`).
 
 ## 6. Not decided here
 
