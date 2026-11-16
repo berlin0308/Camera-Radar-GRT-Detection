@@ -59,6 +59,11 @@ B_NOTE = "batch B, raw sensors, no detections yet"
 LABELS = DATA / "labels/det_gt/det-gt-rw-A-v1"
 LOGITS = DATA / "scoreboard_v4/logits/realworld/fifth/s0"
 OPOINTS = ROOT / "data_s4/scoreboard_v4/opoints.json"     # formal store, read only
+DET_STORE = ROOT / "data_s4/realworld_v4/explore/demo_v5det"   # eval/demo_clips/v5_demo_det.py: demo-only v5 forwards (not a formal result)
+DET_COLS = {"c": "C", "cr_grt": "C+R-GRT", "cr_cfar": "C+R-CFAR"}
+DET_PED, DET_VEH = (255, 70, 210), (255, 225, 0)           # RGB: model detections, magenta pedestrian, yellow vehicle (dashed)
+NOMINAL = {"vru": (0.6, 0.6, 1.7), "vehicle": (4.5, 1.9, 1.5)}   # l, w, h (m): the v5 heads predict a centre and a class, not a size
+V5_OCC_THR = -3.5                                          # display threshold of the v5 occupancy channel (Track A's cd_min; v5 has no occupancy point)
 TZ = ZoneInfo("America/New_York")
 FPS, W, H = 30, 1920, 1080
 N_AZ, N_RNG, RES = 1024, 256, 0.08737720774357578
@@ -258,6 +263,74 @@ class Boxes:
         return out
 
 
+class Dets(Boxes):
+    """Demo v5 detections of one column (eval/demo_clips/v5_demo_det.py): NMS and the 0.1 FP/frame threshold of fifth validation, nominal sizes,
+    moved into the shown frame with the ego pose from the nearest 5 Hz forward row (Boxes.at)."""
+
+    def __init__(self, trace: str, col: str) -> None:
+        from eval.det_score import nms
+        op = json.load(open(DET_STORE / "opoints.json"))["columns"][col]
+        self.thr, self.radius = op["score_threshold"], op["nms_radius_m"]
+        d = np.load(DET_STORE / "det" / col / f"{trace.replace('/', '__')}.npz")
+        gt = DATA / "cache/lidar_bev/clean" / trace
+        lts = np.load(gt / "lidar_ts.npy")
+        self.rows = d["rows"].astype(int)
+        self.rts, self.lts = d["ts"], lts[self.rows]
+        stage = json.load(open(DATA / "cache/det3d/openbox_pilot_in" / trace / "rows.json"))
+        self.lidar_h = float(stage["lidar_height_m"])
+        self.by_row = {}
+        for j, r in enumerate(self.rows):
+            m = d["det_row"] == j
+            yaw = dict(((float(x), float(y)), float(w)) for x, y, w in zip(d["x"][m], d["y"][m], d["yaw"][m]))
+            raw = [(("vru", "vehicle")[g], float(sc), float(x), float(y), 0.5, 0.5, 0.0) for g, sc, x, y in zip(d["group"][m], d["score"][m], d["x"][m], d["y"][m])]
+            kept = [p for p in nms(raw, self.radius) if self.thr[p[0]] is not None and p[1] >= self.thr[p[0]]]
+            out = []
+            for g, sc, x, y, *_ in kept:
+                l, w, h = NOMINAL[g]
+                out.append({"group": g, "score": sc, "x": x, "y": y, "z": -self.lidar_h + h / 2, "l": l, "w": w, "h": h, "yaw": yaw[(x, y)], "source": "v5"})
+            self.by_row[int(r)] = out
+        pose = np.load(DATA / "iq1m" / trace / "_radar/pose.npz")
+        self.pt, self.pos, self.rot = pose["t"], pose["pos"], pose["rot"]
+
+
+def dashed(img: np.ndarray, pts: np.ndarray, col, thick: int, closed: bool, dash: float = 14.0, gap: float = 9.0) -> None:
+    """A dashed polyline (cv2 has none): on / off by arc length."""
+    import cv2
+    p = np.asarray(pts, np.float64)
+    if closed:
+        p = np.vstack([p, p[:1]])
+    pos = 0.0
+    for a, b in zip(p[:-1], p[1:]):
+        L = float(np.hypot(*(b - a)))
+        s = 0.0
+        while s < L:
+            ph = pos % (dash + gap)
+            step = min((dash - ph) if ph < dash else (dash + gap - ph), L - s)
+            if ph < dash:
+                q0, q1 = a + (b - a) * (s / L), a + (b - a) * ((s + step) / L)
+                cv2.line(img, tuple(np.rint(q0).astype(int)), tuple(np.rint(q1).astype(int)), col, thick, cv2.LINE_AA)
+            s += step
+            pos += step
+
+
+def draw_dets_bev(img: np.ndarray, dets: list, scores: bool) -> None:
+    import cv2
+    for b in dets:
+        col = DET_PED if b["group"] == "vru" else DET_VEH
+        c = box_corners_bev(b)
+        dashed(img, c, col, 3, True, 10.0, 6.0)
+        if scores:
+            cv2.putText(img, f"{b['score']:.2f}", (int(c[:, 0].max()) + 4, int(c[:, 1].min()) + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, col, 1, cv2.LINE_AA)
+
+
+def det_legend(col: str, d: Dets) -> list:
+    t = d.thr
+    return [(DET_PED, f"pedestrian,  dashed"), (DET_VEH, f"vehicle,  dashed: {DET_COLS[col]} detections (v5 model, fold fifth seed 0; 5 Hz, moved with the ego pose)"),
+            (None, f"threshold 0.1 FP/frame on I/Q-1M fifth validation (pedestrian >= {t['vru']:.3f}, vehicle >= {t['vehicle']:.4f}); "
+                   f"NMS {d.radius['vru']:g} / {d.radius['vehicle']:g} m; box sizes are nominal: the model predicts centre and class"),
+            (PED, "solid cyan / green: det-gt-rw-A-v1 labels")]
+
+
 class Text:
     """PIL text on RGB frames."""
 
@@ -266,15 +339,16 @@ class Text:
         self.f = {k: ImageFont.truetype(p, s) for k, (p, s) in {"title": (FONT_B, 46), "sub": (FONT, 24), "clock": (FONT_M, 26),
                                                                 "legend": (FONT, 22), "small": (FONT, 19)}.items()}
 
-    def draw(self, img: np.ndarray, title: str, sub: str, clock: str, legend: list, bar: tuple | None = None, panel: bool = False) -> np.ndarray:
+    def draw(self, img: np.ndarray, title: str, sub: str, clock: str, legend: list, bar: tuple | None = None, panel: bool = False,
+             legend_panel: bool = False) -> np.ndarray:
         """legend: [(swatch rgb or None, text)]; bar: (lut, left text, right text) colour bar at the bottom right."""
         from PIL import Image, ImageDraw
         im = Image.fromarray(img)
         d = ImageDraw.Draw(im, "RGBA")
         if panel:                                            # camera frames: dark bands behind the text
             d.rectangle([0, 0, W, 118], fill=(0, 0, 0, 150))
-            if legend:
-                d.rectangle([0, H - 20 - 32 * len(legend), W, H], fill=(0, 0, 0, 150))
+        if (panel or legend_panel) and legend:
+            d.rectangle([0, H - 20 - 32 * len(legend), W, H], fill=(0, 0, 0, 150))
         d.text((36, 22), title, font=self.f["title"], fill=(255, 255, 255))
         d.text((38, 80), sub, font=self.f["sub"], fill=(185, 190, 200))
         tw = d.textlength(clock, font=self.f["clock"])
@@ -344,6 +418,8 @@ SRC = {   # BEV sources: title, description line, rate line, colour bar
                     "1.25 Hz (stored scored rows), held"),
     "lidar_raw": ("LiDAR BEV (raw points)", "Every LiDAR return in GRT's height band (z -0.3 to 0.6 m in the LiDAR frame), the recipe of the GT export",
                   "10 Hz, every LiDAR scan"),
+    **{f"v5_{c}": (f"{n} (v5): occupancy + detections", f"Occupancy channel of the same v5 forward, above logit {V5_OCC_THR} (display only; v5 has no occupancy operating point)",
+                    "5 Hz demo forward, held") for c, n in DET_COLS.items()},
     "ra": ("Radar range-azimuth spectrum", "Raw I/Q -> range and angle FFTs, power summed over Doppler and elevation (dB), on the BEV grid",
            "20 Hz, every radar frame"),
     "ra_contrast": ("Radar range-azimuth spectrum (contrast)", "The same RA map with each range's median over azimuth removed (display only): 0 to 11 dB above it",
@@ -370,6 +446,10 @@ def views_of(seg: dict, gamma: float) -> list:
     for src in ("lidar", "grt", "cfar", "camera", "fusion_grt", "fusion_cfar"):
         for boxes in (False, True):
             out.append((f"bev_{src}" + ("_boxes" if boxes else ""), "bev", {"src": src, "boxes": boxes}))
+    if (DET_STORE / "opoints.json").exists():
+        for col in DET_COLS:
+            out.append((f"camera_det_{col}", "camera", {"gamma": 1.0, "boxes": True, "det": col}))
+            out.append((f"bev_v5_{col}_det", "bev", {"src": f"v5_{col}", "boxes": True, "det": col}))
     out.append(("ra_spectrum", "bev", {"src": "ra", "boxes": False}))
     out.append(("ra_spectrum_contrast", "bev", {"src": "ra_contrast", "boxes": False}))
     return [(n + ("" if lab else "_bare"), fam, {**kw, "labels": lab}) for n, fam, kw in out for lab in (True, False)]
@@ -397,6 +477,7 @@ def render_view(task) -> str:
     T = seg["t0"] + np.arange(int(round((seg["t1"] - seg["t0"]) * FPS))) / FPS
     text = Text() if kw["labels"] else None
     boxes = Boxes(seg["trace"], seg["t0"], seg["t1"]) if kw["boxes"] else None
+    dets = Dets(seg["trace"], kw["det"]) if kw.get("det") else None
     enc = Encoder(mp4)
     mid = len(T) // 2
     start = time.perf_counter()
@@ -431,6 +512,16 @@ def render_view(task) -> str:
                         col = PED if b["group"] == "vru" else VEH
                         for ln in V.box_polylines(cam, V.drawn(b, boxes.lidar_h)):
                             cv2.polylines(img, [np.rint(ln).astype(np.int32)], False, col, 3, cv2.LINE_AA)
+                if dets is not None:
+                    for b in dets.at(float(cts[ci])):
+                        col = DET_PED if b["group"] == "vru" else DET_VEH
+                        lines = V.box_polylines(cam, b)
+                        for ln in lines:
+                            dashed(img, ln, col, 3, False)
+                        if kw["labels"] and lines:
+                            top = min(lines, key=lambda ln: ln[:, 1].min())
+                            u, v = top[np.argmin(top[:, 1])]
+                            cv2.putText(img, f"{b['score']:.2f}", (int(u) + 4, int(v) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2, cv2.LINE_AA)
                 last = ci
             out = img
             if text is not None:
@@ -439,6 +530,9 @@ def render_view(task) -> str:
                           if kw["boxes"] else [(None, "30 Hz camera, the radar and LiDAR views share this clock")])
                 if seg["batch"] == "B":
                     legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
+                if dets is not None:
+                    title = f"Camera with {DET_COLS[kw['det']]} detections"
+                    legend = det_legend(kw["det"], dets)
                 out = text.draw(img, title, subtitle(seg), clock(seg, T[k]), legend, panel=True)
             enc.write(out)
             if k == mid:
@@ -446,7 +540,7 @@ def render_view(task) -> str:
     else:
         src = kw["src"]
         fan = Fan()
-        fov_only = src in LOGIT_COL
+        fov_only = src in LOGIT_COL or src.startswith("v5_")
         base = fan.base(fov_only, kw["labels"])
         ts, get = bev_source(seg, src)
         idx = hold(ts, T)
@@ -458,6 +552,8 @@ def render_view(task) -> str:
                 fan.paint(img, rgb, mask)
                 if boxes is not None:
                     draw_boxes_bev(img, boxes.at(float(ts[i])))
+                if dets is not None:
+                    draw_dets_bev(img, dets.at(float(ts[i])), kw["labels"])
                 last = i
             out = img
             if text is not None:
@@ -465,11 +561,13 @@ def render_view(task) -> str:
                 legend = [(None, desc), (None, f"{rate}   |   orange lines: camera field of view   |   rings every 5 m")]
                 if seg["batch"] == "B":
                     legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
-                if kw["boxes"]:
+                if dets is not None:
+                    legend = det_legend(kw["det"], dets) + legend
+                elif kw["boxes"]:
                     legend = [(PED, "pedestrian"), (VEH, "vehicle  (det-gt-rw-A-v1 labels, 1.25 Hz label rows, moved with the ego pose)")] + legend
-                bar = {"lidar": None, "lidar_raw": None, "cfar": None, "ra": (VIRIDIS, "103 dB", "151 dB"),
+                bar = {"lidar": None, "lidar_raw": None, "cfar": None, **{f"v5_{c}": (INFERNO, "logit -3.5", "logit +4") for c in DET_COLS}, "ra": (VIRIDIS, "103 dB", "151 dB"),
                        "ra_contrast": (VIRIDIS, "range median", "+11 dB")}.get(src, (INFERNO, "threshold", "logit +4"))
-                out = text.draw(img, title, subtitle(seg), clock(seg, T[k]), legend, bar=bar)
+                out = text.draw(img, title, subtitle(seg), clock(seg, T[k]), legend, bar=bar, legend_panel=dets is not None)
             enc.write(out)
             if k == mid:
                 cv2.imwrite(str(d / f"{view}.png"), cv2.cvtColor(out, cv2.COLOR_RGB2BGR))
@@ -540,6 +638,15 @@ def bev_source(seg: dict, src: str):
             return VIRIDIS[(255 * v).astype(np.uint8)], np.ones(len(v), bool)
         return r["ts"], g
     from scoreboard.defs import FOV_COLS
+    if src.startswith("v5_"):
+        o = np.load(DET_STORE / "occ" / src[3:] / f"{trace.replace('/', '__')}.npz")
+        lvl = o["levels"]
+
+        def g(i, fan):
+            lg = np.full((N_AZ, N_RNG), -99.0)
+            lg[FOV_COLS] = lvl[i].astype(np.float64) * 0.1 - 10.0 + 0.05
+            return heat(logit_heat(lg, V5_OCC_THR), fan)
+        return o["ts"], g
     from scoreboard.store import LogitReader
     col, key = LOGIT_COL[src]
     rd = LogitReader(LOGITS / col / key / f"realworld_{seg['capture']}")
@@ -623,7 +730,9 @@ def cmd_readme(a) -> None:
     for src in ("lidar", "grt", "cfar", "camera", "fusion_grt", "fusion_cfar"):
         L.append(f"| `bev_{src}`, `bev_{src}_boxes` | {SRC[src][0]}: {SRC[src][1]} | {SRC[src][2]} |")
     L += [f"| `ra_spectrum` | {SRC['ra'][0]}: {SRC['ra'][1]} | {SRC['ra'][2]} |",
-          f"| `ra_spectrum_contrast` | {SRC['ra_contrast'][1]} | {SRC['ra_contrast'][2]} |", "",
+          f"| `ra_spectrum_contrast` | {SRC['ra_contrast'][1]} | {SRC['ra_contrast'][2]} |",
+          "| `camera_det_<c, cr_grt, cr_cfar>` | segments 01-05: camera with that v5 model's detections (dashed) and the labels (solid) | 30 Hz, detections 5 Hz |",
+          "| `bev_v5_<c, cr_grt, cr_cfar>_det` | segments 01-05: that v5 model's own occupancy with its detections and the labels | 5 Hz |", "",
           "Colours: model maps use inferno (dark purple = just above the threshold, yellow = logit +4 or more); LiDAR cells white; CFAR points amber; "
           "RA spectrum viridis; boxes cyan = pedestrian, green = vehicle. Orange lines = camera FOV (-55.9 / +56.3 deg); "
           "camera-based maps are blank outside it. Every BEV view has the same geometry (ego at the bottom centre, 22.4 m radius, 40 px/m), "
@@ -632,6 +741,19 @@ def cmd_readme(a) -> None:
           "Night-rain clips recorded 2026-11-15 (batch B, `data/iq1m/realworld/2026-11-15.*`). They have no labels and no stored model output, "
           "and no model was run on them, so they have raw views only: `camera` (and `camera_lifted`), `bev_lidar` (every LiDAR return in GRT's "
           "height band, 10 Hz: the recipe of the GT export, not the exported cache, which batch B does not have) and the two RA spectrum views.", "",
+          "## Model detections (v5, segments 01-05)", "",
+          "Demo-only forwards of the v5 detection models C, C+R-GRT and C+R-CFAR (fold fifth, seed 0 checkpoints, never retrained or re-thresholded here) on every "
+          "stride-4 row (5 Hz) of the five windows, by `eval/demo_clips/v5_demo_det.py` into `data_s4/realworld_v4/explore/demo_v5det` (not a formal result). "
+          "GPU: one NVIDIA TITAN RTX on server5 (sm_75, bf16 emulated), batch 4, 0.042 GPU-h including the smoke run; the models were trained on Blackwell, "
+          "so the outputs are not bit-identical to a Blackwell forward.", "",
+          "- Drawn: dashed magenta = pedestrian, dashed yellow = vehicle, with the score; solid cyan / green = det-gt-rw-A-v1 labels.",
+          "- Operating point per model and class: NMS radius chosen on fifth validation (1.0 m pedestrian, 2.0 m vehicle for all three) and the score at "
+          "0.1 FP per frame on the same validation (det-v1 section 4.3, near bucket, det-gt-v1-dev labels): see `opoints.json` in the store.",
+          "- **Box sizes are nominal** (pedestrian 0.6 x 0.6 x 1.7 m, vehicle 4.5 x 1.9 x 1.5 m): the v5 heads predict a centre and a class only. "
+          "Vehicle heading = principal axis of the vehicle-mask blob at the peak.",
+          "- The BEV map under the boxes is the same network's occupancy channel, shown above logit -3.5 (display only; v5 has no occupancy operating point).",
+          "- Thresholds come from I/Q-1M validation and are not re-chosen on the captures, so expect misses and false positives (the day radar is weak on "
+          "these captures, and the camera is dark at night).", "",
           "## Not rendered", "", "- **Gate map**: no gated-head (GRLF) forward exists on the real captures; gate maps are stored only for the development "
           "folds (`data_s4/scoreboard/gates/`). Rendering one needs a model forward (GPU).", "",
           "## Files", ""]

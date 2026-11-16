@@ -46,6 +46,17 @@ Batch B extras (06, 07), labelled "batch B, raw sensors, no detections yet":
 - `bev_lidar` here is built from raw points: every LiDAR return with z -0.3 to 0.6 m in the LiDAR frame, at 10 Hz. Batch B has no GT cache.
   - On three batch-A frames the same recipe covers 85-89 % of the GT cache on two and about 50 % on the third.
 
+Model detections (segments 01-05), `camera_det_<col>` and `bev_v5_<col>_det` for `c`, `cr_grt` and `cr_cfar`:
+- `v5_demo_det.py` (driver `../run_demo_v5det.sh`, server5) runs three stages, all demo-only:
+  - `opoints` (CPU): the operating points from fifth validation.
+  - `prep` (CPU): camera cylinder images and 5-sweep CFAR meta at every stride-4 row (5 Hz) of the windows.
+  - `forward` (GPU): the fold fifth seed 0 v5 checkpoints, weight hashes checked, batch 4, half the card's memory, 0.25 GPU-h cap logged in `gpu_log.jsonl`.
+- Output goes to `data_s4/realworld_v4/explore/demo_v5det`. Not a formal result. No hashed file is edited.
+- Drawn as dashed magenta (pedestrian) and dashed yellow (vehicle) with scores, next to the solid labels.
+- Threshold: 0.1 FP/frame on fifth validation (det-v1 §4.3). NMS: 1.0 / 2.0 m, chosen on validation.
+- **Box sizes are nominal**: the model predicts centre and class.
+- 2026-11-17 run: one TITAN RTX on server5, 0.042 GPU-h.
+
 Not rendered:
 - **Gate map**: no gated-head forward exists on the captures. Gate maps are stored only for the development folds.
 
