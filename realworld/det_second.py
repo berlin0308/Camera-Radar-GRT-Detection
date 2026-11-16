@@ -35,7 +35,7 @@ from iq1m_paths import DATA, SWEEP_DATA  # noqa: E402
 
 from realworld.rw_protocol import load as load_protocol  # noqa: E402
 RW = load_protocol()                                     # configs/det_protocol_rw.yaml (batch A) unless RW_PROTOCOL names another batch
-SR = RW["second_rater"]
+SR = RW.get("second_rater") or {}                      # batch B has no second rater (owner review only)
 WORK = DATA / "labels/det_gt/work"
 SEC = WORK / "second"
 GOLD_SRC = SWEEP_DATA / "explore/claude-label-check"                         # det-v1's gold pool (development folds, Po-Lin's labels)

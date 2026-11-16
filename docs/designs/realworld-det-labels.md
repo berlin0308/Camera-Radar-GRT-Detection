@@ -459,4 +459,6 @@ Po-Lin, 2026-11-17 via main: relax the tilt limit to −10° for batch B ("可�
 - Label rows 353 in 15 clips (32 kept non-static windows, 33 blocks); one display gamma per clip (all night, 0.32–0.53).
 - GPU 0.60 GPU-h on GPU 1 (ledger `rwdet_B`, stop 1.0): VoxelNeXt on 516 test rows, OpenBox on the 353 label rows (most of the time is model loading per clip).
 - Candidates: 485 items (OpenBox VRU 200, vehicle 193; VoxelNeXt-only VRU 64, vehicle 28), all rendered.
-- Claude pass: 50 requests, estimate USD 1.75.
+- Claude pass: 50 requests, estimate USD 1.75, **spent USD 1.56** (488k input, 58k output tokens); 485 answers, none missing. Confidence: high 198, medium 194, low 93.
+- Plan (`det_build.py plan`, `owner/plan.json`): **one page of 353 items** = 273 non-high + 60 audit (VRU night 30 of 65 Claude-high pedestrians, vehicles 30 of 102 Claude-high vehicles; one per 10 s block where the pool allows) + 20 pilot items (5 per source × range band; Claude high 6, medium 8, low 6). Frame audit: 30 night label rows drawn now, labelled after the page.
+- His page: https://claude.ai/artifact/G1xPmceuM1DWB7xixKAyTp (`Batch B Box Labels, Page 1 of 1`, blind, rows `polin__<id>` in `rw_owner_labels`). Probe row written, read back and deleted.
