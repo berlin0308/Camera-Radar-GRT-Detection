@@ -1,4 +1,4 @@
-"""Real capture batch A with one human rater, Po-Lin (docs/designs/realworld-det-labels.md, Amendment 2026-11-15: "Only unsure + audit").
+"""A real capture batch (A, B, ...; realworld/rw_protocol.py) with one human rater, Po-Lin (docs/designs/realworld-det-labels.md, Amendment 2026-11-15: "Only unsure + audit").
 Constants: configs/det_protocol_rw.yaml `owner_review`, `audit`, `pilot`. CPU only. Run with IQ1M_DATA = the batch's data root.
 
 Routing of an item (`route`, pure):
@@ -66,10 +66,12 @@ import yaml  # noqa: E402
 
 from iq1m_paths import DATA  # noqa: E402
 
-RW = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
+from realworld.rw_protocol import load as load_protocol  # noqa: E402
+RW = load_protocol()                                     # configs/det_protocol_rw.yaml (batch A) unless RW_PROTOCOL names another batch
 OR, AU = RW["owner_review"], RW["audit"]
 WORK = DATA / "labels/det_gt/work"
 OWN = WORK / "owner"
+PILOT_ON_PAGES = bool(RW["pilot"].get("on_owner_pages"))   # batch B: the pilot items go blind on his pages (no pilot page)
 BOX_NOTE = {"openbox": "Box height is the visible LiDAR extent, so it can be much shorter than the object.",
             "voxelnext": "The box is a full-size detector box placed on the ground."}
 
@@ -137,6 +139,13 @@ def split_pages(ids: list, page_size: int) -> list:
     return [ids[bounds[k]:bounds[k + 1]] for k in range(n)]
 
 
+def conditions_text() -> tuple:
+    """Pure: how his pages name the batch's conditions -> (items wording, frames wording); batch A's wording is unchanged."""
+    if set(AU["frames"]) == {"night"}:
+        return "all at night", "all at night"
+    return "day and night", "day/dusk and night"
+
+
 # ----- data -----
 
 def condition_of() -> dict:
@@ -197,9 +206,23 @@ def one_per_block(items: list, n: int, seed: int, keep: set | None = None) -> li
     return out + [i for i, _, _ in order if i not in out and (keep is None or i in keep)][:n - len(out)]
 
 
+def ensure_pilot() -> None:
+    """Pilot on his pages (batch B): draw the pilot items as det_second.py pilot draws them (same rule, this batch's seed and strata), no page."""
+    f = WORK / "second/pilot.json"
+    if f.exists() or not PILOT_ON_PAGES:
+        return
+    from realworld.det_second import condition_of_trace, draw_pilot
+    key = json.load(open(WORK / "key.json"))["items"]
+    missing = set(json.load(open(WORK / "render_missing.json")))
+    ids = draw_pilot(key, condition_of_trace(), missing, RW["pilot"]["per_condition"], RW["pilot"]["seed"])
+    f.parent.mkdir(parents=True, exist_ok=True)
+    json.dump({"ids": ids, "seed": RW["pilot"]["seed"], "per_condition": RW["pilot"]["per_condition"], "on_owner_pages": True}, open(f, "w"), indent=0)
+
+
 def cmd_plan(a) -> None:
     if (OWN / "plan.json").exists() and not a.force:
         sys.exit(f"{OWN / 'plan.json'} exists: the pages and the audit draw are fixed once made")
+    ensure_pilot()
     key, claude, pilot, cond = load()
     pset = set(pilot)
     missing = set(json.load(open(WORK / "render_missing.json")))
@@ -216,7 +239,7 @@ def cmd_plan(a) -> None:
             if s:
                 pool[s].append((i, b["trace"], b["row"]))
     audit = {s: one_per_block(pool[s], AU["per_stratum"], AU["seed"] + k) for k, s in enumerate(AU["strata"])}
-    ids = sorted(nonhigh) + sorted(i for v in audit.values() for i in v)
+    ids = sorted(nonhigh) + sorted(i for v in audit.values() for i in v) + (sorted(pset - missing) if PILOT_ON_PAGES else [])
     rng = np.random.default_rng(OR["seed"])
     ids = [ids[j] for j in rng.permutation(len(ids))]
     pages = [{"page": k + 1, "ids": p} for k, p in enumerate(split_pages(ids, OR["page_size"]))]
@@ -225,7 +248,8 @@ def cmd_plan(a) -> None:
     for k, (c, n) in enumerate(AU["frames"].items()):
         rows = [(f"{t}:{r}", t, r) for t, rs in rj["traces"].items() if cond[t] == c for r in rs]
         frames[c] = sorted(one_per_block(rows, n, AU["seed"] + 100 + k))
-    plan = {"version": RW["version"], "scope": OR["scope"], "seed": OR["seed"], "pilot_excluded": len(pset), "n_nonhigh": len(nonhigh),
+    plan = {"version": RW["version"], "scope": OR["scope"], "seed": OR["seed"], "pilot_excluded": 0 if PILOT_ON_PAGES else len(pset),
+            "pilot_on_pages": len(pset - missing) if PILOT_ON_PAGES else 0, "n_nonhigh": len(nonhigh),
             "audit": audit, "audit_pool": {s: len(v) for s, v in pool.items()}, "pages": pages, "frames": frames}
     OWN.mkdir(parents=True, exist_ok=True)
     json.dump(plan, open(OWN / "plan.json", "w"), indent=0)
@@ -276,14 +300,14 @@ def cmd_extra(a) -> None:
             sys.exit("no audit stratum has failed")
         ids = sorted(r["extra"])
         ws = []
-        title, why = "Batch A Box Labels, Audit Follow-up", f"registered rule: audit stratum {', '.join(r['failed_strata'])} failed (more than {AU['max_errors']} error in {AU['per_stratum']}); its Claude-high items not yet on a page"
+        title, why = f"Batch {RW['batch']} Box Labels, Audit Follow-up", f"registered rule: audit stratum {', '.join(r['failed_strata'])} failed (more than {AU['max_errors']} error in {AU['per_stratum']}); its Claude-high items not yet on a page"
     elif a.rule.startswith("manual"):
         if not (a.ids and a.why):
             sys.exit("a manual page needs --ids and --why")
         bad = [i for i in a.ids if i not in key or i in seen]
         if bad:
             sys.exit(f"not items, or already on a page of his: {bad}")
-        ids, ws, title, why = sorted(a.ids), sorted({f"{key[i]['trace'].split('/')[1]}:{window_of(key[i])}" for i in a.ids}), "Batch A Box Labels, Extra Check", a.why
+        ids, ws, title, why = sorted(a.ids), sorted({f"{key[i]['trace'].split('/')[1]}:{window_of(key[i])}" for i in a.ids}), f"Batch {RW['batch']} Box Labels, Extra Check", a.why
     else:
         sys.exit(f"unknown rule {a.rule!r}")
     rng = np.random.default_rng(OR["seed"] + len(plan["pages"]))
@@ -310,9 +334,9 @@ def cmd_page(a) -> None:
     if shard:
         (out / "data" / f"shard_{k:03d}.json").write_text(json.dumps(shard))
     n_main = sum(1 for x in plan["pages"] if not x.get("rule"))
-    cfg = {"title": p.get("title") or f"Batch A Box Labels, Page {a.page} of {n_main}", "batch": a.page, "label_set_batch": RW["batch"], "version": "rw-owner-v1",
+    cfg = {"title": p.get("title") or f"Batch {RW['batch']} Box Labels, Page {a.page} of {n_main}", "batch": a.page, "label_set_batch": RW["batch"], "version": "rw-owner-v1",
            "rater": OR["rater"], "autoRater": OR["rater"], "collection": OR["collection"], "shardPath": "data/shard_{k}.json",
-           "sub": f"{len(items)} boxes from your batch A captures, day and night (night images brightened). Blind: Claude's answer is not shown. "
+           "sub": f"{len(items)} boxes from your batch {RW['batch']} captures, {conditions_text()[0]} (night images brightened). Blind: Claude's answer is not shown. "
                   "Each answer saves to this page as you go."}
     page = (REPO / "realworld/det_second_page.html").read_text()
     for t in ("/*__TITLE__*/", "/*__CONFIG__*/{}", "/*__DATA__*/[]"):
@@ -326,7 +350,8 @@ def evaluate(a) -> dict:
     key, claude, pilot, cond = load()
     plan = json.load(open(OWN / "plan.json"))
     owner = labels_from_dir(a.owner, OR["rater"] + "__")
-    pil = labels_from_dir(a.pilot, keep_skips=True)
+    pil = labels_from_dir(a.owner, OR["rater"] + "__", keep_skips=True) if PILOT_ON_PAGES else labels_from_dir(a.pilot, keep_skips=True)
+    pil = {i: v for i, v in pil.items() if i in set(pilot)} if PILOT_ON_PAGES else pil
     human = {**owner, **{i: v for i, v in pil.items() if i in set(pilot)}}
     night_high = [i for i in pilot if cond[key[i]["trace"]] == "night" and claude[i]["confidence"] == "high" and not is_geometry(key[i])]
     pc = check(night_high, key, claude, human, RW["pilot"]["max_high_errors_night"])
@@ -390,6 +415,11 @@ def cmd_status(a) -> None:
                       "routes": dict(c), "extra_items_for_a_new_page": len(r["extra"])}, indent=1))
     OWN.mkdir(parents=True, exist_ok=True)
     json.dump({"extra": r["extra"], "failed_strata": r["failed_strata"], "pilot_failed": r["pilot"]["failed"]}, open(OWN / "extra.json", "w"))
+
+
+def rw_protocol_rel() -> str:
+    from realworld.rw_protocol import rel
+    return rel()
 
 
 def sha(p: Path) -> str:
@@ -540,8 +570,8 @@ def cmd_frame_page(a) -> None:
                       "n": {"vru": n[("vru", "counted")], "vehicle": n[("vehicle", "counted")], "ignore": n[("vru", "ignore")] + n[("vehicle", "ignore")]}})
         key_out[fid] = {"trace": t, "row": r, "condition": c}
     page = (REPO / "detect/gt_frame_audit_page.html").read_text()
-    cfg = {"title": "Batch A Frame Audit", "collection": "frames", "shardPath": "data/shard_{k}.json",
-           "sub": f"{len(items)} frames from your batch A captures, day/dusk and night (night images brightened). Count the people and "
+    cfg = {"title": f"Batch {RW['batch']} Frame Audit", "collection": "frames", "shardPath": "data/shard_{k}.json",
+           "sub": f"{len(items)} frames from your batch {RW['batch']} captures, {conditions_text()[1]} (night images brightened). Count the people and "
                   "vehicles inside the green region that have no box and no magenta region."}
     for k_ in ("/*__TITLE__*/", "/*__CONFIG__*/{}", "/*__DATA__*/[]"):
         assert page.count(k_) == 1, k_
@@ -638,7 +668,7 @@ def cmd_freeze(a) -> None:
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     man = {"version": a.version, "protocol": "det-v1 + docs/designs/realworld-det-labels.md (owner review)", "batch": RW["batch"], "commit": commit,
            "time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": "claude-opus-5-5 (Message Batches API)", "rater": "owner only (Po-Lin)",
-           "config_sha256": {f: sha(REPO / f) for f in ("configs/det_protocol.yaml", "configs/det_protocol_rw.yaml")},
+           "config_sha256": {f: sha(REPO / f) for f in ("configs/det_protocol.yaml", rw_protocol_rel())},
            "inputs": {p: sha(Path(p)) for p in inputs}, "outputs": {f: sha(out / f) for f in ("boxes.json", "rows.json", "prompt_openbox.txt", "prompt_voxelnext.txt")},
            "dropped_items": n_drop, "curate_config_sha256": sha(REPO / "configs/realworld_curate.yaml"),
            "pilot": {k: v for k, v in r["pilot"].items()}, "audit": r["audit"], "failed_strata": r["failed_strata"],
@@ -650,6 +680,9 @@ def cmd_freeze(a) -> None:
 
 
 def main() -> None:
+    from iq1m_paths import DATA as _DATA
+    from realworld.rw_protocol import check_root, load as _load
+    check_root(_load(), _DATA)
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("cmd", choices=["plan", "extra", "prune", "page", "status", "frames", "longbox", "frame-page", "frame-score", "freeze"])
     p.add_argument("--confirm-empty", action="store_true")

@@ -27,7 +27,8 @@ from detect import gt_candidates as G  # noqa: E402
 from eval import det_score as S  # noqa: E402
 from iq1m_paths import DATA  # noqa: E402
 
-RW = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
+from realworld.rw_protocol import load as load_protocol  # noqa: E402
+RW = load_protocol()                                     # configs/det_protocol_rw.yaml (batch A) unless RW_PROTOCOL names another batch
 WORK = DATA / "labels/det_gt/work"
 STAGE = DATA / "cache/det3d/openbox_pilot_in"
 
@@ -93,6 +94,9 @@ def run_trace(trace: str, rows: list) -> dict:
 
 
 def main() -> None:
+    from iq1m_paths import DATA as _DATA
+    from realworld.rw_protocol import check_root, load as _load
+    check_root(_load(), _DATA)
     os.nice(19)
     rj = json.load(open(WORK / "rows.json"))
     tot = {}

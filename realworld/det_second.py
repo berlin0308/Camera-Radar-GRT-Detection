@@ -33,7 +33,8 @@ import yaml  # noqa: E402
 
 from iq1m_paths import DATA, SWEEP_DATA  # noqa: E402
 
-RW = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
+from realworld.rw_protocol import load as load_protocol  # noqa: E402
+RW = load_protocol()                                     # configs/det_protocol_rw.yaml (batch A) unless RW_PROTOCOL names another batch
 SR = RW["second_rater"]
 WORK = DATA / "labels/det_gt/work"
 SEC = WORK / "second"
@@ -251,6 +252,9 @@ def cmd_gold(a) -> None:
 
 
 def main() -> None:
+    from iq1m_paths import DATA as _DATA
+    from realworld.rw_protocol import check_root, load as _load
+    check_root(_load(), _DATA)
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("cmd", choices=["plan", "gold", "page", "pilot"])
     p.add_argument("--batch", type=int, default=1)

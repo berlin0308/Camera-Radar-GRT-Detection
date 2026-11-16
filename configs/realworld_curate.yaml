@@ -4,6 +4,8 @@
 window_s: 10.0
 condition: {day_min_deg: 6.0, night_max_deg: -6.0}            # per window, from the solar elevation (realworld/segments.py condition_of)
 tilt: {pitch_range_deg: [-5.0, 8.0], roll_range_deg: [-6.9, 6.8]}   # window-mean IMU attitude (v4's envelope)
+tilt_by_batch:                  # per-batch override of `tilt` (keys given replace the default's); batch A uses the default unchanged
+  B: {pitch_range_deg: [-10.0, 8.0]}   # Po-Lin 2026-11-17 via main ("可以"): batch B was held about 6 deg nose-down (docs/results/batch-B-curation.md)
 static_speed_max: 0.2           # m/s, KISS-ICP pose; a flag only (a static rig with people around is still kept)
 objects:
   max_range_m: 25.0             # person / vehicle centre within this planar range, inside the FOV (configs/fov.yaml)
@@ -59,7 +61,7 @@ indoor_windows:
   2026-10-29.16-27-55: []
   2026-11-03.17-11-37: [[14, 14], [21, 40]]
   2026-11-05.19-11-08: [[0, 20], [113, 129]]
-  # Batch B: outdoor throughout on Claude's look at one lifted frame per window (2026-11-17, for curation only); Po-Lin to confirm
+  # Batch B: outdoor throughout, confirmed by Po-Lin 2026-11-17 via main ("batch B都是戶外")
   2026-11-15.18-57-12: []
   2026-11-15.18-58-16: []
   2026-11-15.19-01-04: []

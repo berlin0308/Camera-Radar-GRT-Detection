@@ -439,3 +439,24 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
 - `grounding-dino-base` must be re-downloaded (about 0.9 GB). The download has not been tried.
 - **The keep / drop evidence is a COCO detector on 3 frames per window.** A window whose people appear only between those frames, or only beyond the camera detector's reach at night, is dropped as `empty`. 21 windows were dropped that way. The sheets show each one, and 6 of them have VoxelNeXt boxes (§1a).
 - Ranging uses the I/Q-1M camera–LiDAR calibration, as all real-world work here does. A person at the image edge with no LiDAR points in the box core is not counted.
+
+## 11. Batch B (11/15 night clips): same pipeline, its own label set
+
+Po-Lin, 2026-11-17 via main: relax the tilt limit to −10° for batch B ("可以"); all 18 clips are outdoor ("batch B都是戶外"); batch B is "當demo 素材 也要標注來評估" (demo material, and labelled for evaluation). No training on it and no v5 table yet. Curation: `docs/results/batch-B-curation.md`.
+
+**What is the same as batch A.** Every det-v1 rule and every step of §4 and the owner-review amendment: VoxelNeXt + OpenBox candidates (det-v1 §3.1), Claude's Batches pre-pass with the frozen prompts, routing (Claude `high` accepted, every non-high item to Po-Lin, his label final), det-v1 A2's night `high` rule, the box audit (30 per stratum, at most 1 error), the frame audit, Amendment 5, dedup, freeze. Code: the same `realworld/det_*.py`, unchanged in behaviour for batch A.
+
+**How a batch is selected.** `realworld/rw_protocol.py`: every `det_*` module reads `configs/det_protocol_rw.yaml` (batch A, frozen) unless `RW_PROTOCOL=configs/det_protocol_rw_B.yaml`; each command refuses an `IQ1M_DATA` that is not the batch's own root (`data_s4/realworld_B`). `rw_protocol.py prepare` builds that root with batch A's functions (`v4_prepare.make_root`, `export_lidar_bev`, `write_rows`) and runs VoxelNeXt on every test row (GPU 0–1, any "Error!" fails, ledger `rwdet_B`).
+
+**What differs, and why** (`configs/det_protocol_rw_B.yaml`; Po-Lin "同意，照做", 11/17 via main):
+- (a) **Pilot on his page, blind.** 20 night items (the pilot's draw rule, its own seed) go on his owner page with the other items instead of a separate pilot page first; the A2 rule (2 or more errors among Claude's night `high` answers → every night `high` item to him) is read from his page's labels. One round fewer.
+- (b) **Audit strata:** VRU night 30 and vehicles 30 (batch B has no day/dusk).
+- (c) **Frame audit:** 30 night frames, one per 10 s block where the pool allows (batch A: 15 + 15).
+- Claude API cap USD 10 (estimate before the run USD 4.5); new seeds; caches `voxelnext_rw_B`, `openbox_rw_B`.
+- A capture with no label row (all its kept windows static) is left out of `rows.json`.
+
+**Run record (11/17).**
+- Label rows 353 in 15 clips (32 kept non-static windows, 33 blocks); one display gamma per clip (all night, 0.32–0.53).
+- GPU 0.60 GPU-h on GPU 1 (ledger `rwdet_B`, stop 1.0): VoxelNeXt on 516 test rows, OpenBox on the 353 label rows (most of the time is model loading per clip).
+- Candidates: 485 items (OpenBox VRU 200, vehicle 193; VoxelNeXt-only VRU 64, vehicle 28), all rendered.
+- Claude pass: 50 requests, estimate USD 1.75.

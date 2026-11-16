@@ -37,7 +37,8 @@ sys.path.insert(0, str(REPO))
 
 from iq1m_paths import DATA, SWEEP_DATA, THIRD_PARTY, env_python  # noqa: E402
 
-RW = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
+from realworld.rw_protocol import load as load_protocol  # noqa: E402
+RW = load_protocol()                                     # configs/det_protocol_rw.yaml (batch A) unless RW_PROTOCOL names another batch
 WORK = DATA / "labels/det_gt/work"
 STAGE = DATA / "cache/det3d/openbox_pilot_in"
 BEV_R = 30.0
@@ -91,8 +92,9 @@ def cmd_rows(a) -> None:
         lr = label_rows(rows, ts, lts, scans, keep, static, sparse_ts, RW["rows"]["frame_tolerance_s"], np.asarray(det["frame_ts"]))
         lumas = [w["luma"] for w in W if w["keep"] and w["static"] != "yes" and w["luma"] == w["luma"]]
         g = gamma_for(float(np.median(lumas)) if lumas else float("nan"))
-        out["traces"][t] = lr.tolist()
-        out["gamma"][t] = round(g, 4)
+        if len(lr):                                   # a capture with no label row (all its kept windows static) is left out
+            out["traces"][t] = lr.tolist()
+            out["gamma"][t] = round(g, 4)
         summ[cap] = {"label_rows": int(len(lr)), "median_luma": round(float(np.median(lumas)), 1) if lumas else None, "gamma": round(g, 4)}
     WORK.mkdir(parents=True, exist_ok=True)
     if (WORK / "rows.json").exists() and json.load(open(WORK / "rows.json"))["traces"] != out["traces"] and not a.force:
@@ -203,6 +205,9 @@ def cmd_openbox(a) -> None:
 
 
 def main() -> None:
+    from iq1m_paths import DATA as _DATA
+    from realworld.rw_protocol import check_root, load as _load
+    check_root(_load(), _DATA)
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("cmd", choices=["rows", "stage", "openbox"])
     p.add_argument("--jobs", type=int, default=5)

@@ -59,6 +59,12 @@ def cfg() -> dict:
     return yaml.safe_load(open(REPO / "configs/realworld_curate.yaml"))
 
 
+def batch_cfg(c: dict, batch: str) -> dict:
+    """The config as one batch sees it: `tilt_by_batch[batch]` keys replace `tilt`'s (batch A has none, so it reads v4's envelope)."""
+    over = (c.get("tilt_by_batch") or {}).get(batch)
+    return {**c, "tilt": {**c["tilt"], **over}} if over else c
+
+
 # ----- pure rules (tests/test_curate.py) -----
 
 def decide(w: dict, c: dict, indoor_reviewed: bool) -> str:
@@ -314,6 +320,7 @@ def curate(capture_dir: Path, vxn: Path | None, pose: Path | None, redetect: boo
     batch = (c.get("batches") or {}).get(capture)
     if batch is None:
         raise SystemExit(f"{capture}: no batch. Add `{capture}: <batch>` under `batches:` in configs/realworld_curate.yaml first")
+    c = batch_cfg(c, batch)
     trace = f"realworld/{capture}"
     rts = np.fromfile(RAW / capture / "radar/ts", "f8")
     t0 = float(rts[0])
@@ -371,7 +378,7 @@ def curate(capture_dir: Path, vxn: Path | None, pose: Path | None, redetect: boo
             "minutes_kept": round(sum(min(W, rts[-1] - r["t0"]) for r in rows if r["keep"]) / 60, 1),
             "drop_reasons": {x: sum(r["reason"] == x for r in rows) for x in REASONS}, "overrides": sum(r["reason"].startswith("override") for r in rows),
             "persons_kept": sum(r["n_person"] for r in rows if r["keep"]), "vehicles_kept": sum(r["n_vehicle"] for r in rows if r["keep"])}
-    json.dump({"batch": batch, "capture": capture, "trace": trace, "t0_unix": t0, "window_s": W, "config": "configs/realworld_curate.yaml", "vxn": str(vxn) if vxn else None,
+    json.dump({"batch": batch, "capture": capture, "trace": trace, "t0_unix": t0, "window_s": W, "config": "configs/realworld_curate.yaml", "tilt": c["tilt"], "vxn": str(vxn) if vxn else None,
                "pose": str(pose) if pose else None, "summary": summ, "windows": rows}, open(out / "keep.json", "w"), indent=1)
     sheet(out / "keep_drop.jpg", thumbs, rows)
     write_index()
