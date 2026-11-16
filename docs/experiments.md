@@ -1561,3 +1561,19 @@ Design: `docs/designs/v5-extra-rtok.md`. It is exploratory and descriptive: no b
 - **Report.** The interim table's 39 rows, VRU and vehicle near. Per row: C+R-tok − C+R-GRT, − C+R-CFAR, − C+R-CFAR-1 and − C, paired block bootstrap, S0 to S3.
 - **Budget.** Ledger line `v5x` (new in `sbev/budget.py` `OWN_LINES`): 15 GPU-h, stop 20, ESTIMATE about 12.5 to 13.5. 0.16 used by the tokens and the smoke run.
 
+
+### v5 extra 1: C+R-tok regime contrast, fifth seed 0 (2026-11-17, Eng, branch `eng/v5x-crtok`). Interim: one fold, one seed, descriptive
+Pre-registered above. Full table and counts: `docs/results/v5x-crtok-fifth-s0.md`; script `scripts/v5x_tok_contrast.py` (CPU only, server5). **No bar and no outcome word**, and D1 to D3 are not read from it. "CI above / below 0" means under every scoring S0 to S3.
+- **Clean (VRU near).** C+R-tok 0.850, C+R-GRT 0.854, C+R-CFAR 0.854, C+R-CFAR-1 0.878, C 0.792. C+R-tok − C+R-GRT = −0.004 [−0.033, +0.023].
+- **Front-end rule for C+L+R.** 0.850 ≤ 0.854, so C+L+R uses the GRT map (`cl_r_grt`; `frontend.json`, 2026-11-17 03:42).
+- **Camera degraded, radar clean (20 rows, VRU).**
+  - C+R-tok − C+R-GRT: point above 0 on 18 rows, CI above 0 on 7, below 0 on none.
+  - Night S4: C+R-tok 0.613 against C+R-GRT 0.481.
+- **Camera and radar degraded (16 rows, VRU).**
+  - C+R-tok − C+R-GRT: point above 0 on 12 rows, CI above 0 on 2, below 0 on smoke S3 (0.460 against 0.534).
+  - Smoke S4: 0.399 against C+R-GRT 0.234.
+  - Mud S3: 0.116, near C+R-GRT's 0.106 and under C+R-CFAR's 0.354.
+- **One sensor absent (VRU).** Camera absent: C+R-tok 0.543, where the other fusion columns are near 0. Radar absent: 0.150, against C 0.792 and C+R-GRT 0.284.
+- **Vehicle near.** C+R-tok − C+R-GRT: CI above 0 on 12 of 20 camera-degraded rows and on 9 of 16 rows with both sensors degraded. CI below 0 on mud S3 and S4 and on radar absent (0.727 against C+R-GRT 0.820). Camera absent: 0.776.
+- **Checks.** The 310 shared AP values of C, C+R-GRT, C+R-CFAR and C+R-CFAR-1 equal the CFAR interim table's exactly. The front-end AP was recomputed on its own.
+- **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`. Extra 1 used 19.63 GPU-h, against Po-Lin's hard stop of 24. Final folds were not read.
