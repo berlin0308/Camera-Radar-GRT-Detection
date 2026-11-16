@@ -1,0 +1,33 @@
+# Demo-clip segments: real capture batch A only (docs/designs/realworld-det-labels.md), one curated 10 s window each
+# (data/iq1m/realworld_curated/index.csv: kept, not static). Window = 10 s of radar time from the capture's first radar frame.
+# Label counts are det-gt-rw-A-v1 final labels on the window's label rows (before deduplication).
+- id: "01"
+  slug: day_crosswalk-people-car
+  capture: 2026-10-29.16-12-38
+  window: 14
+  condition: day
+  reason: "Daylight crosswalk with people waiting and a car crossing in front: people and a vehicle in one shot (28 pedestrian, 23 vehicle labels)."
+- id: "02"
+  slug: day_parking-lot
+  capture: 2026-10-29.15-49-40
+  window: 107
+  condition: day
+  reason: "Walk along a sunlit parking lot: rows of parked cars on both sides and a pedestrian, the densest vehicle scene in batch A (50 vehicle, 11 pedestrian labels)."
+- id: "03"
+  slug: dusk_walkway-pedestrian
+  capture: 2026-11-03.17-11-37
+  window: 19
+  condition: dusk
+  reason: "Dusk (sun at -1 deg) on a lit footbridge: one pedestrian walks straight towards the rig, a clean single-person radar return (28 pedestrian labels)."
+- id: "04"
+  slug: night_bus-and-people
+  capture: 2026-11-05.19-11-08
+  window: 44
+  condition: night
+  reason: "Real night (grey level 13): pedestrians on the sidewalk next to a passing lit bus; the camera is near-black while radar still sees both (53 pedestrian, 7 vehicle labels)."
+- id: "05"
+  slug: night_crosswalk-people-cars
+  capture: 2026-11-05.19-11-08
+  window: 68
+  condition: night
+  reason: "Night crosswalk at a signalised intersection: people crossing under street lights with headlights behind them (41 pedestrian, 1 vehicle label)."
