@@ -52,6 +52,7 @@ REASONS = ("indoor_unreviewed", "indoor", "tilted", "sync", "short", "empty")
 # Defaults for the five captures of protocol v4 (caches that already exist; a new capture has neither until they are made)
 VXN_DEFAULT = SWEEP_DATA / "realworld_v4/cache/det/voxelnext_rw_detqual/realworld"
 POSE_DEFAULT = FULL_DATA / "results/realworld_v4/pose"
+POSE_LATER = FULL_DATA / "results/realworld/pose"     # KISS-ICP poses of later batches (B on): realworld/kiss_pose.py --out <here>/<capture>/pose.npz
 
 
 def cfg() -> dict:
@@ -322,8 +323,9 @@ def curate(capture_dir: Path, vxn: Path | None, pose: Path | None, redetect: boo
     out.mkdir(parents=True, exist_ok=True)
     link(out, capture)
     pitch, roll = imu_stats(trace, t0, nwin)
-    if pose is None and (POSE_DEFAULT / capture / "pose.npz").exists():
-        pose = POSE_DEFAULT / capture / "pose.npz"
+    for root in (POSE_DEFAULT, POSE_LATER):
+        if pose is None and (root / capture / "pose.npz").exists():
+            pose = root / capture / "pose.npz"
     speed = speed_stats(pose, t0, nwin)
     if vxn is None and (VXN_DEFAULT / capture / "det.npz").exists():
         vxn = VXN_DEFAULT / capture / "det.npz"
@@ -398,7 +400,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("captures", nargs="+", type=Path, help="data/iq1m/realworld/<capture> folder(s)")
     p.add_argument("--vxn", type=Path, help="VoxelNeXt det.npz of this capture (default: the det-qual cache if it exists)")
-    p.add_argument("--pose", type=Path, help="KISS-ICP pose.npz (default: the v4 pose if it exists); without one `static` is unknown")
+    p.add_argument("--pose", type=Path, help="KISS-ICP pose.npz (default: the v4 pose, else results/realworld/pose, if it exists); without one `static` is unknown")
     p.add_argument("--redetect", action="store_true", help="run the camera detector again instead of reusing detections.json")
     a = p.parse_args()
     if (a.vxn or a.pose) and len(a.captures) > 1:
