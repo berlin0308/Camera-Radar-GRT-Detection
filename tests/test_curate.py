@@ -93,8 +93,32 @@ class ConfigMatchesV4(unittest.TestCase):
         for cap, ranges in v4["indoor_windows"].items():
             self.assertEqual(c["indoor_windows"][cap], ranges, cap)
         self.assertEqual({cap: c["batches"][cap] for cap in v4["captures"]}, {cap: "A" for cap in v4["captures"]})   # real capture batch A
+        self.assertEqual(sorted(cap for cap, b in c["batches"].items() if b == "A"), sorted(v4["captures"]))   # a later batch adds no A capture
         det = yaml.safe_load(open(REPO / "configs/det_protocol.yaml"))
         self.assertEqual(c["objects"]["vxn_thresh"], det["candidates"]["vxn_thresh"])
+
+
+class SensorFaults(unittest.TestCase):
+    def test_zero_fill(self):
+        from realworld import sensor_faults as F
+        x = np.ones(5000, np.int16)
+        x[10:13] = 0                                   # a few exact zeros in a complete frame: not zero fill
+        self.assertEqual(F.zero_fill(x), 0)
+        self.assertEqual(F.longest_zero_run(x), 3)
+        x[1000:1000 + F.ZERO_RUN] = 0                  # one lost UDP packet
+        x[3000:4500] = 0
+        self.assertEqual(F.zero_fill(x), F.ZERO_RUN + 1500)
+        self.assertEqual(F.longest_zero_run(x), 1500)
+        self.assertEqual(F.zero_fill(np.zeros(800, np.int16)), 800)
+
+    def test_gaps(self):
+        from realworld import sensor_faults as F
+        ts = np.r_[np.arange(0, 1.0, 0.1), np.arange(1.3, 2.0, 0.1)]     # 0.9 -> 1.3: 3 scans missing
+        g = F.gaps(ts, 0.1)
+        self.assertEqual((g["gaps"], g["missing"]), (1, 3))
+        self.assertAlmostEqual(g["max_step_s"], 0.4)
+        self.assertTrue(g["monotonic"])
+        self.assertEqual(F.gaps(np.arange(0, 1, 0.1), 0.1)["missing"], 0)
 
 
 if __name__ == "__main__":
