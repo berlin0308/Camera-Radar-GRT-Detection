@@ -31,3 +31,21 @@
   window: 68
   condition: night
   reason: "Night crosswalk at a signalised intersection: people crossing under street lights with headlights behind them (41 pedestrian, 1 vehicle label)."
+# Batch B extras (main, 2026-11-17): night-rain clips with no labels or stored predictions; raw views only, no model run.
+# start_s / dur_s: seconds from the clip's first radar frame (clip index: data/iq1m/realworld_incoming/2026-11-15_clipsA/clips.csv).
+- id: "06"
+  slug: night-rain_crosswalk-pedestrians
+  batch: B
+  capture: 2026-11-15.19-02-00
+  start_s: 1.0
+  dur_s: 10.0
+  condition: night, rain
+  reason: "Batch B night rain at a lit crosswalk: two pedestrians walk towards and past the rig on wet pavement (raw sensors only)."
+- id: "07"
+  slug: night-rain_street-cars
+  batch: B
+  capture: 2026-11-15.18-58-16
+  start_s: 9.5
+  dur_s: 10.0
+  condition: night, rain
+  reason: "Batch B night rain on a street with traffic lights: cars pass at 10-20 m with headlights on wet asphalt, one very close near the end (raw sensors only)."

@@ -1,10 +1,12 @@
-# Demo clips from the real captures (batch A)
+# Demo clips from the real captures (batch A, plus 2 batch B extras)
 
 Video material for the 11/20 progress oral and the 12/7 final, from Po-Lin's own red-rover captures (real capture batch A).
 Every view is its own mp4 (H.264 High, yuv420p, 1920 x 1080, 30 fps), so slides can place, stack or cross-fade them.
 The videos are not in git. They are written to `$CAPSTONE_ROOT/demo_clips/<NN_condition_slug>/`, and `demo_clips/README.md` there indexes them.
 
-- `segments.yaml`: the 5 segments (one curated, kept, moving 10 s window each), with a one-line reason per pick.
+- `segments.yaml`: the segments, each with a one-line reason.
+  - 01-05: batch A, one curated, kept, moving 10 s window each.
+  - 06-07: batch B night-rain clips, raw views only (see below).
 - `demo_clips.py`: three stages.
   - `radar` (envs/cfar, CPU): CFAR and RA for each 20 Hz radar frame.
   - `render` (envs/grt): every view, labelled and `_bare`, plus a PNG still of the middle frame.
@@ -36,6 +38,13 @@ How sources are put on the 30 fps timeline:
 - Boxes come from the label row nearest in time. They are moved into the shown frame with the KISS-ICP ego pose (`_radar/pose.npz`).
 - Object motion between label rows is not compensated: a walking person can be up to about 0.5 m off.
 - Camera boxes use `detect/camera_labels.LabelCamera`: the official fisheye intrinsics with the self-calibrated extrinsics.
+
+Batch B extras (06, 07), labelled "batch B, raw sensors, no detections yet":
+- The 2026-11-15 night-rain clips have no labels and no stored model output, and no model was run on them.
+- Views: `camera`, `camera_lifted`, `bev_lidar` and the two RA spectrum views.
+- `camera_lifted` uses a display gamma set by `realworld/det_stage.gamma_for` on 5 frames of the segment.
+- `bev_lidar` here is built from raw points: every LiDAR return with z -0.3 to 0.6 m in the LiDAR frame, at 10 Hz. Batch B has no GT cache.
+  - On three batch-A frames the same recipe covers 85-89 % of the GT cache on two and about 50 % on the third.
 
 Not rendered:
 - **Gate map**: no gated-head forward exists on the captures. Gate maps are stored only for the development folds.

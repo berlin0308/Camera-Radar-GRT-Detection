@@ -38,7 +38,7 @@ import subprocess  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from datetime import datetime  # noqa: E402
-from multiprocessing import Pool  # noqa: E402
+from multiprocessing import get_context  # noqa: E402
 from pathlib import Path  # noqa: E402
 from zoneinfo import ZoneInfo  # noqa: E402
 
@@ -54,6 +54,8 @@ HERE = Path(__file__).resolve().parent
 OUT = ROOT / "demo_clips"
 WORK = OUT / "_work"
 CURATED = FULL_DATA / "iq1m/realworld_curated/index.csv"
+CLIPS_B = FULL_DATA / "iq1m/realworld_incoming/2026-11-15_clipsA/clips.csv"   # batch B clip index (raw clips under iq1m/realworld/)
+B_NOTE = "batch B, raw sensors, no detections yet"
 LABELS = DATA / "labels/det_gt/det-gt-rw-A-v1"
 LOGITS = DATA / "scoreboard_v4/logits/realworld/fifth/s0"
 OPOINTS = ROOT / "data_s4/scoreboard_v4/opoints.json"     # formal store, read only
@@ -73,12 +75,22 @@ FONT_M = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 def segments() -> list:
     segs = yaml.safe_load(open(HERE / "segments.yaml"))
     win = {(r["capture"], int(r["window"])): r for r in csv.DictReader(open(CURATED))}
+    clips = {r["clip"]: r for r in csv.DictReader(open(CLIPS_B))} if CLIPS_B.exists() else {}
     for s in segs:
-        r = win[(s["capture"], int(s["window"]))]
-        if r["batch"] != "A" or r["keep"] != "True":
-            raise ValueError(f"{s['id']}: window is not a kept batch-A window")
-        s["t0"], s["t1"] = float(r["t0"]), float(r["t1"])
+        s.setdefault("batch", "A")
         s["trace"] = f"realworld/{s['capture']}"
+        if s["batch"] == "A":
+            r = win[(s["capture"], int(s["window"]))]
+            if r["batch"] != "A" or r["keep"] != "True":
+                raise ValueError(f"{s['id']}: window is not a kept batch-A window")
+            s["t0"], s["t1"] = float(r["t0"]), float(r["t1"])
+            s["root"] = DATA
+        else:                                                # batch B: raw clip only (FULL_DATA), offsets from its first radar frame
+            if s["capture"] not in clips:
+                raise ValueError(f"{s['id']}: {s['capture']} is not in {CLIPS_B}")
+            s["root"] = FULL_DATA
+            r0 = float(np.fromfile(FULL_DATA / "iq1m" / s["trace"] / "radar/ts", "f8")[0])
+            s["t0"], s["t1"] = r0 + float(s["start_s"]), r0 + float(s["start_s"]) + float(s["dur_s"])
         s["name"] = f"{s['id']}_{s['slug']}"
     return segs
 
@@ -99,7 +111,7 @@ def cmd_radar(a) -> None:
         if out.exists() and not a.force:
             print(f"{out}: done, skipping", flush=True)
             continue
-        rdir = DATA / "iq1m" / s["trace"] / "radar"
+        rdir = s["root"] / "iq1m" / s["trace"] / "radar"
         radar = XWRRadar(str(rdir))
         info = json.load(open(rdir / "radar.json"))
         rts = radar.metadata.timestamps
@@ -330,6 +342,8 @@ SRC = {   # BEV sources: title, description line, rate line, colour bar
                    "1.25 Hz (stored scored rows), held"),
     "fusion_cfar": ("Camera + radar fusion (C+R-CFAR)", "Simple-BEV fusing the camera with 5 CFAR sweeps, fold fifth seed 0, above logit -3.5",
                     "1.25 Hz (stored scored rows), held"),
+    "lidar_raw": ("LiDAR BEV (raw points)", "Every LiDAR return in GRT's height band (z -0.3 to 0.6 m in the LiDAR frame), the recipe of the GT export",
+                  "10 Hz, every LiDAR scan"),
     "ra": ("Radar range-azimuth spectrum", "Raw I/Q -> range and angle FFTs, power summed over Doppler and elevation (dB), on the BEV grid",
            "20 Hz, every radar frame"),
     "ra_contrast": ("Radar range-azimuth spectrum (contrast)", "The same RA map with each range's median over azimuth removed (display only): 0 to 11 dB above it",
@@ -343,6 +357,12 @@ BOX_LEGEND = [(PED, "pedestrian"), (VEH, "vehicle: det-gt-rw-A-v1 labels (1.25 H
 def views_of(seg: dict, gamma: float) -> list:
     """(view name, family, kwargs) for every mp4 of a segment, labelled and bare."""
     out = []
+    if seg["batch"] == "B":
+        for name, g in [("camera", 1.0)] + ([("camera_lifted", gamma)] if gamma != 1.0 else []):
+            out.append((name, "camera", {"gamma": g, "boxes": False}))
+        for name, src in (("bev_lidar", "lidar_raw"), ("ra_spectrum", "ra"), ("ra_spectrum_contrast", "ra_contrast")):
+            out.append((name, "bev", {"src": src, "boxes": False}))
+        return [(n + ("" if lab else "_bare"), fam, {**kw, "labels": lab}) for n, fam, kw in out for lab in (True, False)]
     cams = [("camera", 1.0)] + ([("camera_lifted", gamma)] if gamma != 1.0 else [])
     for name, g in cams:
         for boxes in (False, True):
@@ -360,6 +380,8 @@ def clock(seg: dict, t: float) -> str:
 
 
 def subtitle(seg: dict) -> str:
+    if seg["batch"] == "B":
+        return f"{seg['condition'].capitalize()}  |  {B_NOTE}  |  clip {seg['capture']}  |  segment {seg['id']}: {seg['slug'].split('_', 1)[1].replace('-', ' ')}"
     return f"{seg['condition'].capitalize()}  |  real capture {seg['capture']}  |  segment {seg['id']}: {seg['slug'].split('_', 1)[1].replace('-', ' ')}"
 
 
@@ -379,7 +401,7 @@ def render_view(task) -> str:
     mid = len(T) // 2
     start = time.perf_counter()
     if fam == "camera":
-        cdir = DATA / "iq1m" / seg["trace"] / "camera"
+        cdir = seg["root"] / "iq1m" / seg["trace"] / "camera"
         cts = np.fromfile(cdir / "ts", "f8")
         idx = hold(cts, T)
         cap = cv2.VideoCapture(str(cdir / "video.avi"))
@@ -415,6 +437,8 @@ def render_view(task) -> str:
                 title = "Camera (fisheye, as recorded)" if g == 1.0 else f"Camera, brightened for display (gamma {g:.2f})"
                 legend = ([(None, "boxes: det-gt-rw-A-v1 labels (1.25 Hz label rows, moved with the ego pose)"), (PED, "pedestrian"), (VEH, "vehicle")]
                           if kw["boxes"] else [(None, "30 Hz camera, the radar and LiDAR views share this clock")])
+                if seg["batch"] == "B":
+                    legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
                 out = text.draw(img, title, subtitle(seg), clock(seg, T[k]), legend, panel=True)
             enc.write(out)
             if k == mid:
@@ -439,9 +463,11 @@ def render_view(task) -> str:
             if text is not None:
                 title, desc, rate = SRC[src]
                 legend = [(None, desc), (None, f"{rate}   |   orange lines: camera field of view   |   rings every 5 m")]
+                if seg["batch"] == "B":
+                    legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
                 if kw["boxes"]:
                     legend = [(PED, "pedestrian"), (VEH, "vehicle  (det-gt-rw-A-v1 labels, 1.25 Hz label rows, moved with the ego pose)")] + legend
-                bar = {"lidar": None, "cfar": None, "ra": (VIRIDIS, "103 dB", "151 dB"),
+                bar = {"lidar": None, "lidar_raw": None, "cfar": None, "ra": (VIRIDIS, "103 dB", "151 dB"),
                        "ra_contrast": (VIRIDIS, "range median", "+11 dB")}.get(src, (INFERNO, "threshold", "logit +4"))
                 out = text.draw(img, title, subtitle(seg), clock(seg, T[k]), legend, bar=bar)
             enc.write(out)
@@ -473,6 +499,21 @@ def bev_source(seg: dict, src: str):
         c = DATA / "cache/lidar_bev/clean" / trace
         occ = np.load(c / "occ.npy", mmap_mode="r")
         return np.load(c / "ts.npy"), lambda i, fan: points(np.unpackbits(np.asarray(occ[i]), axis=-1, count=N_RNG).astype(bool), (235, 235, 235), 2)(fan)
+    if src == "lidar_raw":
+        import detect.iq1m_lidar as IL
+        IL.DATA = seg["root"]                                # LidarFrames reads <DATA>/iq1m/<trace>/lidar
+        lf = IL.LidarFrames(trace, with_rfl=False)
+
+        def g(i, fan):
+            p = lf.points(i)
+            m = (p[:, 2] >= -0.3) & (p[:, 2] <= 0.6) & (p[:, 0] > 0)
+            r = np.hypot(p[m, 0], p[m, 1])
+            az = -np.degrees(np.arctan2(p[m, 1], p[m, 0]))   # negative azimuth = left (checked against the batch-A GT cache)
+            ok = r < RMAX
+            grid = np.zeros((N_AZ, N_RNG), bool)
+            grid[np.rint((az[ok] + 90) / 180 * (N_AZ - 1)).astype(int), (r[ok] / RES).astype(int)] = True
+            return points(grid, (235, 235, 235), 2)(fan)
+        return np.asarray(lf.ts[:len(lf)], np.float64), g
     if src == "grt":
         c = DATA / "cache/radar_bev/clean" / trace
         prob = np.load(c / "prob.npy", mmap_mode="r")
@@ -521,6 +562,23 @@ def opoint(col: str) -> float:
     return float(_OP[col]["cdmin"])
 
 
+def clip_gamma(seg: dict) -> float:
+    """Display gamma of a batch-B clip by the batch-A rule (realworld/det_stage.gamma_for) on 5 frames' central-crop grey level."""
+    import cv2
+    from realworld.det_stage import gamma_for
+    cdir = seg["root"] / "iq1m" / seg["trace"] / "camera"
+    cts = np.fromfile(cdir / "ts", "f8")
+    cap = cv2.VideoCapture(str(cdir / "video.avi"))
+    lum = []
+    for t in np.linspace(seg["t0"], seg["t1"], 5):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(np.argmin(np.abs(cts - t))))
+        ok, f = cap.read()
+        if ok:
+            h, w = f.shape[:2]
+            lum.append(float(cv2.cvtColor(f[h // 4:3 * h // 4, w // 4:3 * w // 4], cv2.COLOR_BGR2GRAY).mean()))
+    return round(gamma_for(float(np.median(lum))), 4)
+
+
 def cmd_render(a) -> None:
     segs = segments()
     gam = json.load(open(DATA / "labels/det_gt/work/rows.json"))["gamma"]
@@ -529,13 +587,14 @@ def cmd_render(a) -> None:
         if a.only and s["id"] not in a.only:
             continue
         (OUT / s["name"]).mkdir(parents=True, exist_ok=True)
-        for view, fam, kw in views_of(s, float(gam[s["trace"]])):
+        g = float(gam[s["trace"]]) if s["batch"] == "A" else clip_gamma(s)
+        for view, fam, kw in views_of(s, g):
             if a.views and not any(view.startswith(v) for v in a.views):
                 continue
             tasks.append((s, view, fam, kw))
     print(f"{len(tasks)} videos, {a.jobs} workers", flush=True)
     start = time.perf_counter()
-    with Pool(a.jobs) as p:
+    with get_context("spawn").Pool(a.jobs) as p:             # spawn: the parent has opened cv2 videos (clip_gamma); fork would deadlock
         for k, msg in enumerate(p.imap_unordered(render_view, tasks), 1):
             print(f"[{k}/{len(tasks)}] {msg}", flush=True)
     print(f"render done: {len(tasks)} videos in {time.perf_counter() - start:.0f}s", flush=True)
@@ -555,7 +614,8 @@ def cmd_readme(a) -> None:
          "KISS-ICP ego pose; a walking person can be up to ~0.5 m off between label rows.", "",
          "## Segments", "", "| folder | condition | capture, local time | duration | why |", "|---|---|---|---|---|"]
     for s in segs:
-        L.append(f"| `{s['name']}` | {s['condition']} | {s['capture']} window {s['window']}, {datetime.fromtimestamp(s['t0'], TZ):%H:%M:%S}"
+        where = f"window {s['window']}" if s["batch"] == "A" else f"batch B clip, {s['start_s']}-{s['start_s'] + s['dur_s']} s"
+        L.append(f"| `{s['name']}` | {s['condition']} | {s['capture']} {where}, {datetime.fromtimestamp(s['t0'], TZ):%H:%M:%S}"
                  f"-{datetime.fromtimestamp(s['t1'], TZ):%H:%M:%S %Z} | {s['t1'] - s['t0']:.1f} s | {s['reason']} |")
     L += ["", "## Views (each also as `_bare`)", "", "| view | what | rate |", "|---|---|---|",
           "| `camera` | fisheye camera as recorded | 30 Hz |", "| `camera_boxes` | camera with the label boxes projected (fisheye model, self-calibrated extrinsics) | 30 Hz, boxes 1.25 Hz |",
@@ -568,6 +628,10 @@ def cmd_readme(a) -> None:
           "RA spectrum viridis; boxes cyan = pedestrian, green = vehicle. Orange lines = camera FOV (-55.9 / +56.3 deg); "
           "camera-based maps are blank outside it. Every BEV view has the same geometry (ego at the bottom centre, 22.4 m radius, 40 px/m), "
           "so bare views can be stacked or cross-faded in a slide.", "",
+          "## Batch B extras (06, 07): " + B_NOTE, "",
+          "Night-rain clips recorded 2026-11-15 (batch B, `data/iq1m/realworld/2026-11-15.*`). They have no labels and no stored model output, "
+          "and no model was run on them, so they have raw views only: `camera` (and `camera_lifted`), `bev_lidar` (every LiDAR return in GRT's "
+          "height band, 10 Hz: the recipe of the GT export, not the exported cache, which batch B does not have) and the two RA spectrum views.", "",
           "## Not rendered", "", "- **Gate map**: no gated-head (GRLF) forward exists on the real captures; gate maps are stored only for the development "
           "folds (`data_s4/scoreboard/gates/`). Rendering one needs a model forward (GPU).", "",
           "## Files", ""]
