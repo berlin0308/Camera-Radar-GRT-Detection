@@ -3,7 +3,7 @@
   --split val   det-v1's labelled validation rows of the fold (sbev.gate_v5.forward_rows), row name val_clean, LiDAR u_clean
   --split test  the fold's det-v1 test label rows under the 39 v5 row names plus full_dropout, sector30 and sector60 (sbev.data_v5xl.row_spec_v5xl),
                 one pass per distinct input (sbev.data_v5xl.shard_key_v5xl: C+L does not read the radar, so a row and its _rc variant share a pass)
-Output: det/<column>/<row>/<trace>/det.npz. Refuses a run whose recorded weight hashes (sbev.train_v5xl.weight_hashes_v5xl) differ.
+Output: det/<column>/<row>/<trace>/det.npz. Refuses a run whose recorded weight hashes (sbev.train_v5xl.weight_hashes_v5xl) differ, up to the audited equivalences of sbev/v5x_equiv.py.
 
   python -m sbev.forward_v5xl --column c_l --fold fifth --split test
 """
@@ -43,9 +43,8 @@ def main(argv: list | None = None) -> None:
     if not (run_dir / "trained.ok").exists():
         raise SystemExit(f"{run_dir} is not trained")
     cfg = json.load(open(run_dir / "run_config.json"))
-    now = weight_hashes_v5xl()
-    if cfg["code"] != now:
-        raise SystemExit("v5xl weight code differs from what trained this run: " + str(sorted(k for k in set(cfg["code"]) | set(now) if cfg["code"].get(k) != now.get(k))))
+    from sbev.v5x_equiv import check_weight_code
+    check_weight_code(cfg["code"], weight_hashes_v5xl(), "v5xl")      # up to the audited equivalences (sbev/v5x_equiv.py)
     if cfg.get("smoke") and a.limit is None:
         raise SystemExit(f"{run_dir} is a smoke run: forwards need --limit")
     out = (lambda c, s, r, t: v5x_root() / "smoke_det" / c / r / t / "det.npz") if a.limit is not None else det_path

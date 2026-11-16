@@ -4,7 +4,7 @@
   --split test  the fold's det-v1 test label rows (detect.gt_candidates.label_rows_with_teacher; fifth 2,725), under every row name a v5 radar column has
                 (sbev.forward_v5.test_rows_of_v5: the 21 rows, camera_absent, radar_absent, the 16 radar-clean variants), one pass per distinct input
 Output: sbev.forward_v5.det_path (det/cr_tok/<row>/<trace>/det.npz), the layout eval/v5_score.py reads. No occupancy logits (no Chamfer is reported).
-A finished det file is skipped. Refuses a run whose recorded weight hashes (sbev.train_v5x.weight_hashes_v5x) differ, and a smoke run unless --limit is given
+A finished det file is skipped. Refuses a run whose recorded weight hashes (sbev.train_v5x.weight_hashes_v5x) differ, up to the audited equivalences of sbev/v5x_equiv.py, and a smoke run unless --limit is given
 (a smoke forward writes under $V5_ROOT/v5x/smoke_det instead).
 
   python -m sbev.forward_v5x --column cr_tok --fold fifth --split val
@@ -50,9 +50,8 @@ def main(argv: list | None = None) -> None:
     if not (run_dir / "trained.ok").exists():
         raise SystemExit(f"{run_dir} is not trained")
     cfg = json.load(open(run_dir / "run_config.json"))
-    now = weight_hashes_v5x()
-    if cfg["code"] != now:
-        raise SystemExit("v5x weight code differs from what trained this run: " + str(sorted(k for k in set(cfg["code"]) | set(now) if cfg["code"].get(k) != now.get(k))))
+    from sbev.v5x_equiv import check_weight_code
+    check_weight_code(cfg["code"], weight_hashes_v5x(), "v5x")      # up to the audited equivalences (sbev/v5x_equiv.py)
     if cfg.get("smoke") and a.limit is None:
         raise SystemExit(f"{run_dir} is a smoke run: forwards need --limit")
     out = (lambda c, s, r, t: v5x_root() / "smoke_det" / c / r / t / "det.npz") if a.limit is not None else det_path
