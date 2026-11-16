@@ -57,6 +57,13 @@ Model detections (segments 01-05), `camera_det_<col>` and `bev_v5_<col>_det` for
 - **Box sizes are nominal**: the model predicts centre and class.
 - 2026-11-17 run: one TITAN RTX on server5, 0.042 GPU-h.
 
+Slide composites (`slides.py`, server5 CPU), written to `$CAPSTONE_ROOT/demo_clips/slides/<segment>/beat{1,2,3,3_bev}.mp4` with stills and a cue sheet:
+- Segments 04 (night) and 01 (day).
+- Each beat is one 1920 x 1080 mp4 of exactly 300 frames, with the panels frame-synced.
+- The top 140 px are left free for the slide title. The only text is a small clock.
+- `beat1` is `camera_bare` copied unchanged.
+- Night segments also get `camera_lifted_det_<col>` views: the brightened camera with the detections.
+
 Not rendered:
 - **Gate map**: no gated-head forward exists on the captures. Gate maps are stored only for the development folds.
 

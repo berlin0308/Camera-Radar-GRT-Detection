@@ -283,7 +283,8 @@ class Dets(Boxes):
             m = d["det_row"] == j
             yaw = dict(((float(x), float(y)), float(w)) for x, y, w in zip(d["x"][m], d["y"][m], d["yaw"][m]))
             raw = [(("vru", "vehicle")[g], float(sc), float(x), float(y), 0.5, 0.5, 0.0) for g, sc, x, y in zip(d["group"][m], d["score"][m], d["x"][m], d["y"][m])]
-            kept = [p for p in nms(raw, self.radius) if self.thr[p[0]] is not None and p[1] >= self.thr[p[0]]]
+            kept = [p for p in nms(raw, self.radius) if self.thr[p[0]] is not None and p[1] >= self.thr[p[0]]
+                    and FOV[0] <= -np.degrees(np.arctan2(p[3], p[2])) <= FOV[1] and np.hypot(p[2], p[3]) < RMAX]   # the scored region only
             out = []
             for g, sc, x, y, *_ in kept:
                 l, w, h = NOMINAL[g]
@@ -449,6 +450,8 @@ def views_of(seg: dict, gamma: float) -> list:
     if (DET_STORE / "opoints.json").exists():
         for col in DET_COLS:
             out.append((f"camera_det_{col}", "camera", {"gamma": 1.0, "boxes": True, "det": col}))
+            if gamma != 1.0:
+                out.append((f"camera_lifted_det_{col}", "camera", {"gamma": gamma, "boxes": True, "det": col}))
             out.append((f"bev_v5_{col}_det", "bev", {"src": f"v5_{col}", "boxes": True, "det": col}))
     out.append(("ra_spectrum", "bev", {"src": "ra", "boxes": False}))
     out.append(("ra_spectrum_contrast", "bev", {"src": "ra_contrast", "boxes": False}))
@@ -531,7 +534,7 @@ def render_view(task) -> str:
                 if seg["batch"] == "B":
                     legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
                 if dets is not None:
-                    title = f"Camera with {DET_COLS[kw['det']]} detections"
+                    title = f"Camera with {DET_COLS[kw['det']]} detections" + ("" if g == 1.0 else f" (brightened, gamma {g:.2f})")
                     legend = det_legend(kw["det"], dets)
                 out = text.draw(img, title, subtitle(seg), clock(seg, T[k]), legend, panel=True)
             enc.write(out)
@@ -751,6 +754,7 @@ def cmd_readme(a) -> None:
           "0.1 FP per frame on the same validation (det-v1 section 4.3, near bucket, det-gt-v1-dev labels): see `opoints.json` in the store.",
           "- **Box sizes are nominal** (pedestrian 0.6 x 0.6 x 1.7 m, vehicle 4.5 x 1.9 x 1.5 m): the v5 heads predict a centre and a class only. "
           "Vehicle heading = principal axis of the vehicle-mask blob at the peak.",
+          "- Only detections inside the scored region (camera FOV, < 22.4 m) are drawn.",
           "- The BEV map under the boxes is the same network's occupancy channel, shown above logit -3.5 (display only; v5 has no occupancy operating point).",
           "- Thresholds come from I/Q-1M validation and are not re-chosen on the captures, so expect misses and false positives (the day radar is weak on "
           "these captures, and the camera is dark at night).", "",
