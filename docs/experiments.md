@@ -1608,3 +1608,8 @@ Scored before C+L+R at Po-Lin's request (via main). Full tables: `docs/results/v
   - smoke S4: 0.024, against C+R-tok 0.399.
   - rain S4: 0.585, against C+R-CFAR-1 0.571 and C 0.409.
 - **Checks and provenance.** The 370 near reference values equal the C+R-tok score's exactly. Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`. No GPU; final folds were not read.
+- **Real-world detection benchmark v1 (11/17; Po-Lin in main: "real world capture可以benchmark了嗎").** Pre-registered in `docs/designs/rw-benchmark.md` (commit `c6fda772`, before any match); results `docs/results/rw-benchmark-v1.md` (+ `.json`, `-rows.json` for charts). Descriptive, no bar.
+  - v5 fold fifth seed 0 checkpoints (C, C+R-tok, C+R-CFAR-1, C+R-GRT, C+R-CFAR) on det-gt-rw-A-v1 (1,219 frames) and det-gt-rw-B-v1 (353); S0, det-v1 matching, NMS 1.0 / 2.0 m (chosen on fifth validation), 2,000 paired block resamples.
+  - C+R-tok − C, VRU near: A day +0.20 [+0.13, +0.27], A dusk +0.25 [+0.09, +0.41], A night +0.47 [+0.34, +0.59], A all +0.28 [+0.22, +0.35], B night +0.37 [+0.21, +0.54], A night + B pooled +0.46 [+0.35, +0.55]; the same under S1–S3.
+  - C's VRU near AP: 0.59 (A day), 0.17 (A night), 0.04 (B night), against 0.79 on fifth. Every C+R column is above C on VRU near in every row set.
+  - GPU 0.90 GPU-h on GPU 2 (ledger `rwdet`), API USD 0. Limits: dedup neighbours, frame-audit GT recall, 3.5° radar offset on 10/29, `radar/valid`, tilt, one fold one seed, out of domain.
