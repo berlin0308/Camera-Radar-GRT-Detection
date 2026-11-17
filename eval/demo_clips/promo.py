@@ -38,12 +38,13 @@ OUT = D.OUT / "promo"
 BG = (11, 12, 15)
 GAP = 2
 CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120, "F1": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
-MODEL = {"c": "C", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR"}
+MODEL = {"c": "C", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR", "c_l": "C+L", "r_grt": "R-GRT", "r_cfar_1": "R-CFAR"}
+SBEV = ("c", "cr_tok", "cr_cfar_1", "c_l")                     # Simple-BEV models (own occupancy channel, nominal box sizes); r_*: radar-only heads
 MODEL_KEY = "C = camera only;  C+R-GRT = camera + GRT radar tokens;  C+R-CFAR = camera + CFAR radar points"
 PROJECT = "MSCV Capstone: GRT radar fusion for adverse driving"
 CARD_S = 2.0                                                   # title and end card length of the final cut
 VEH_STYLE = os.environ.get("PROMO_VEH_STYLE", "box")           # "box" (nominal footprint) or "marker" (centre ring): display only, same detections
-MODEL_COL = {"c": "#1D68FF", "cr_tok": "#8B4DC3", "cr_cfar_1": "#8B4DC3"}      # eval/style.py: camera blue, radar + camera purple
+MODEL_COL = {"c": "#1D68FF", "cr_tok": "#8B4DC3", "cr_cfar_1": "#8B4DC3", "c_l": "#5996D6"}   # eval/style.py: camera blue, radar + camera purple, C+L
 
 
 def hexrgb(h: str) -> np.ndarray:
@@ -65,10 +66,20 @@ RED_RGB = tuple(int(v) for v in hexrgb("#F0505A"))
 
 GRIDS = {"3x3": (3, 3, ["info", "ra", "grt", "cam_lift", "lidar", "cfar", "cam_det:cr_tok", "bev_det:cr_tok", "bev_det:c"]),
          "3x4": (3, 4, ["info", "cam_raw", "ra", "grt", "cam_lift", "lidar", "cfar", "bev_det:cr_cfar_1", "cam_det:c", "cam_det:cr_tok", "bev_det:c",
-                        "bev_det:cr_tok"])}
+                        "bev_det:cr_tok"]),
+         # Po-Lin's final layout (2026-11-17): rows = camera / CFAR / GRT families, columns = sensor view, single sensor, fusion, LiDAR reference
+         "final": (3, 4, ["info", "cam_det:c", "bev_det:c", "lidar",
+                          "ra", "rbev_det:r_cfar_1", "bev_det:cr_cfar_1", "bev_det:c_l",
+                          "grt_front", "rbev_det:r_grt", "bev_det:cr_tok", "gt"])}
+FINAL_CAPTION = {"cam_det:c": "C", "bev_det:c": "C (BEV)", "lidar": "L", "ra": "R (range x azimuth)", "rbev_det:r_cfar_1": "R-CFAR",
+                 "bev_det:cr_cfar_1": "C+R-CFAR", "bev_det:c_l": "C+L", "grt_front": "R-GRT (front view)", "rbev_det:r_grt": "R-GRT",
+                 "bev_det:cr_tok": "C+R-GRT", "gt": "GT"}
+FINAL_KEY = "Boxes: model predictions; GT: labels. C camera, L LiDAR, R radar. Demo only; C / C+L / C+R box sizes nominal"
 
 
-def caption(tile: str, lifted: bool) -> str:
+def caption(tile: str, lifted: bool, grid: str = "") -> str:
+    if grid == "final":
+        return FINAL_CAPTION.get(tile, "")
     kind, _, col = tile.partition(":")
     return {"info": "", "cam_raw": "Camera, as recorded", "cam_lift": "Camera (brightened)" if lifted else "Camera",
             "lidar": "LiDAR BEV", "ra": "Radar spectrum (range x azimuth)", "grt": "Radar occupancy (GRT)", "cfar": "Radar points (CFAR)",
@@ -99,8 +110,11 @@ class Seg:
         self.pos, self.frame = int(self.cam_idx[0]) - 1, None
         self.gamma = self._gamma()
         self.lidar_h = self._lidar_h()
-        self.dets = {c: D.Dets(self.trace, c, self.lidar_h) for c in MODEL}
-        self.occ5 = {c: np.load(D.DET_STORE / "occ" / c / f"{self.trace.replace('/', '__')}.npz") for c in MODEL}
+        tag = self.trace.replace("/", "__")
+        self.dets = {c: D.Dets(self.trace, c, self.lidar_h) for c in MODEL if (D.DET_STORE / "det" / c / f"{tag}.npz").exists()}
+        self.occ5 = {c: np.load(D.DET_STORE / "occ" / c / f"{tag}.npz") for c in SBEV if (D.DET_STORE / "occ" / c / f"{tag}.npz").exists()}
+        g3 = D.DATA / "cache/grt3d_depth" / self.trace
+        self.depth = (np.load(g3 / "ts.npy"), np.load(g3 / "depth.npy")) if (g3 / "ts.npy").exists() else None
         lts = np.fromfile(D.DATA / "iq1m" / self.trace / "lidar/ts", "f8")
         self.lidar_raw_ts = lts
         self.cache = {}
@@ -174,11 +188,33 @@ class Seg:
             i = int(D.hold(self.grt_ts, np.array([t]))[0])
         elif kind in ("cfar", "ra"):
             i = int(D.hold(self.r_ts, np.array([t]))[0])
+        elif kind == "rbev_det":                                 # the head's 5 Hz row: its input map at that row, and its detections
+            i = int(D.hold(self.dets[col].rts, np.array([t]))[0])
         else:
             i = int(D.hold(self.occ5[col]["ts"], np.array([t]))[0])
         key = (kind, col, i)
         if key in self.cache:
             return self.cache[key]
+        if kind == "rbev_det":
+            img = self.base.copy()
+            rt = float(self.dets[col].rts[i])
+            if col == "r_grt":
+                j = int(np.argmin(np.abs(self.grt_ts - rt)))
+                p = np.clip(np.asarray(self.prob[j], np.float64) / 255.0, 1e-6, 1 - 1e-6)
+                v = D.logit_heat(np.log(p / (1 - p)), D.opoint("rgrt_CR"))[fan.j, fan.ir]
+                fan.paint(img, RED[(60 + 195 * v).astype(np.uint8)], v > 0)
+            else:
+                j = int(np.argmin(np.abs(self.r_ts - rt)))
+                g = np.unpackbits(self.cfar[j], axis=-1, count=D.N_RNG).astype(bool)
+                g = cv2.dilate(g.astype(np.uint8), np.ones((4, 4), np.uint8)) > 0
+                m = g[fan.j, fan.ir]
+                fan.paint(img, np.broadcast_to(np.array(RED_RGB, np.uint8), (len(m), 3)), m)
+            for b in self.dets[col].at(rt):
+                c = D.DET_PED if b["group"] == "vru" else D.DET_VEH
+                D.dashed(img, D.box_corners_bev(b), c, 4, True, 12.0, 7.0)
+            self.cache = {kk: vv for kk, vv in self.cache.items() if kk[0] != kind or kk[1] != col}
+            self.cache[key] = img
+            return img
         if kind == "bev_det":
             img = self.base_fov.copy()
         else:
@@ -222,6 +258,31 @@ class Seg:
         return img
 
 
+def front_view(seg: "Seg", k: int, tw: int, th: int) -> np.ndarray:
+    """GRT base's first-return depth (elevation x azimuth, nrdk's image convention), the camera FOV columns, resized to the tile; radar red, near = bright."""
+    import cv2
+    ts, dep = seg.depth
+    d = dep[int(D.hold(ts, np.array([seg.T[k]]))[0])].astype(np.float64)
+    naz = d.shape[1]
+    az = -90 + 180 * np.arange(naz) / (naz - 1)
+    d = d[:, (az >= D.FOV[0]) & (az <= D.FOV[1])]
+    v = np.where(d > 0, np.clip(1.0 - d / 64.0, 0, 1), 0.0)           # 3D range bin (64, 4 native bins each) -> intensity, near = bright; 0 = no return
+    img = RED[(40 + 215 * v).astype(np.uint8)]
+    img[d == 0] = BG
+    return cv2.resize(img, (tw, th), interpolation=cv2.INTER_NEAREST)
+
+
+def gt_pending(tw: int, th: int) -> np.ndarray:
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("RGB", (tw, th), (20, 21, 26))
+    d = ImageDraw.Draw(im)
+    f = ImageFont.truetype(D.FONT, 22)
+    for i, line in enumerate(("Batch B labels", "(det-gt-rw-B-v1)", "not frozen yet")):
+        w = d.textlength(line, font=f)
+        d.text(((tw - w) / 2, th / 2 - 45 + 32 * i), line, font=f, fill=(150, 156, 166))
+    return np.asarray(im)
+
+
 def fit(img: np.ndarray, tw: int, th: int, bev: bool, crop_w: int) -> np.ndarray:
     """Crop to the tile's aspect (BEV: a window around the ego at the bottom centre; camera: centred), then resize; never stretched."""
     import cv2
@@ -248,7 +309,7 @@ def render(task) -> str:
     final = s["id"].startswith("F")
     odir = OUT / "final" if final else OUT
     odir.mkdir(parents=True, exist_ok=True)
-    out = odir / f"{s['name']}_{grid}{'' if VEH_STYLE == 'box' else '_' + VEH_STYLE}.mp4"
+    out = odir / f"{s['name']}_{'3x4' if grid == 'final' else grid}{'' if VEH_STYLE == 'box' else '_' + VEH_STYLE}.mp4"
     if out.exists():
         return f"{out}: exists"
     seg = Seg(s)
@@ -282,12 +343,16 @@ def render(task) -> str:
                 im = fit(cam, tw, th, False, 0)
             elif kind == "cam_lift":
                 im = fit(seg.lifted(cam), tw, th, False, 0)
+            elif kind == "grt_front":
+                im = front_view(seg, k, tw, th)
+            elif kind == "gt":
+                im = gt_pending(tw, th) if s["batch"] == "B" else fit(seg.bev("lidar", k), tw, th, True, CROP_W[s["id"]])
             elif kind == "cam_det":
                 im = fit(seg.cam_dets(seg.lifted(cam), col, float(seg.cts[seg.cam_idx[k]]), k), tw, th, False, 0)
             else:
                 im = fit(seg.bev(kind, k, col), tw, th, True, CROP_W[s["id"]])
             canvas[y0:y0 + th, x0:x0 + tw] = im
-            caps.append((x0, y0, caption(tile, seg.gamma != 1.0)))
+            caps.append((x0, y0, caption(tile, seg.gamma != 1.0, grid)))
         pil = Image.fromarray(canvas)
         d = ImageDraw.Draw(pil, "RGBA")
         for cp in caps:
@@ -318,8 +383,8 @@ def render(task) -> str:
             d.rectangle([x0 + 22, y + 5, x0 + 38, y + 21], outline=sw, width=3)
             d.text((x0 + 48, y), txt, font=f_txt, fill=(200, 205, 212))
             y += 26
-        note = (MODEL_KEY + ". Demo only; box sizes nominal" if s["batch"] == "A" else
-                MODEL_KEY + ". Demo only; no ground truth for batch B; box sizes nominal")
+        note = FINAL_KEY if grid == "final" else (MODEL_KEY + ". Demo only; box sizes nominal" if s["batch"] == "A" else
+                                                  MODEL_KEY + ". Demo only; no ground truth for batch B; box sizes nominal")
         wrapped, line = [], ""
         for wd in note.split():
             if d.textlength(line + " " + wd, font=f_txt) > tw - 40:
@@ -361,7 +426,7 @@ def card(s: dict, which: str, j: int, nc: int) -> np.ndarray:
     else:
         lines = [(PROJECT, ImageFont.truetype(D.FONT_B, 44), (255, 255, 255)), ("", small, None),
                  ("demo only  \u00b7  no ground truth for batch B  \u00b7  box sizes nominal", mid, (205, 210, 218)), ("", small, None),
-                 (MODEL_KEY, small, (170, 176, 186)),
+                 ("C camera, L LiDAR, R radar; R-GRT = GRT radar foundation model; R-CFAR = classical CFAR points", small, (170, 176, 186)),
                  ("Fold fifth seed 0 checkpoints; thresholds and NMS from validation, not tuned on this footage.", small, (150, 156, 166)),
                  ("Simple-BEV starts from a nuScenes camera encoder (non-commercial terms): not for the Oshkosh deliverable.", small, (150, 156, 166))]
     hs = [(fn.getbbox("Ag")[3] + 14) for _, fn, _ in lines]

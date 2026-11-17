@@ -293,8 +293,11 @@ class Dets(Boxes):
             kept = [p for p in nms(raw, self.radius) if self.thr[p[0]] is not None and p[1] >= self.thr[p[0]]
                     and FOV[0] <= -np.degrees(np.arctan2(p[3], p[2])) <= FOV[1] and np.hypot(p[2], p[3]) < RMAX]   # the scored region only
             out = []
+            size = (dict(((float(x), float(y)), (float(l), float(w))) for x, y, l, w in zip(d["x"][m], d["y"][m], d["l"][m], d["w"][m]))
+                    if "l" in d.files else {})                  # radar-only heads regress a footprint; the Simple-BEV models do not (nominal)
             for g, sc, x, y, *_ in kept:
                 l, w, h = NOMINAL[g]
+                l, w = size.get((x, y), (l, w))
                 out.append({"group": g, "score": sc, "x": x, "y": y, "z": -self.lidar_h + h / 2, "l": l, "w": w, "h": h, "yaw": yaw[(x, y)], "source": "v5"})
             self.by_row[int(r)] = out
         pose = np.load(DATA / "iq1m" / trace / "_radar/pose.npz")

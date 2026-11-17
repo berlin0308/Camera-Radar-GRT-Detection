@@ -32,6 +32,11 @@ for st in $STAGES; do
         forward)
             env $(gpu_env) IQ1M_DATA="$PROMO" V5_ROOT="$STORE" SCOREBOARD_ROOT="$STORE" SCOREBOARD_PROFILE=v31 \
                 nice -n 19 "$PY" eval/demo_clips/v5_demo_det.py forward --columns ${COLUMNS:-c cr_tok cr_cfar_1} --batch 4 --mem-fraction 0.5 --cap-h 1.0 ;;
+        ulidar) IQ1M_DATA="$PROMO" nice -n 19 "$PY" eval/demo_clips/promo_extra.py ulidar ;;
+        cl_opoint) IQ1M_DATA="$CAPSTONE_ROOT/data_s4" nice -n 19 "$PY" eval/demo_clips/promo_extra.py cl_opoint ;;
+        grt3d|heads|c_l)
+            env $(gpu_env) IQ1M_DATA="$PROMO" V5_ROOT="$STORE" SCOREBOARD_ROOT="$STORE" SCOREBOARD_PROFILE=v31 IQ1M_STRIDE=4 \
+                nice -n 19 "$PY" eval/demo_clips/promo_extra.py "$st" ;;
         grid) IQ1M_DATA="$PROMO" nice -n 19 "$PY" eval/demo_clips/promo.py ${GRID_ARGS:-} ;;
         *) echo "run_promo: unknown stage $st" >&2; exit 1 ;;
     esac
