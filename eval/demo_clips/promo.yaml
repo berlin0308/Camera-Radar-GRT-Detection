@@ -28,3 +28,33 @@
   batch: B
   start_s: 5.0
   dur_s: 15.5
+# Fully labelled batch B windows (det-gt-rw-B-v1 label frames every 0.8 s throughout; Po-Lin 2026-11-17: "Make all four"), in the final layout.
+# Spans start at the clip's first GT row and end at its last (the 5 Hz model inputs), seconds from the first radar frame.
+- id: F2
+  slug: night_side-street-pedestrians_final
+  capture: 2026-11-15.19-05-04
+  window: 0
+  batch: B
+  start_s: 1.2
+  dur_s: 23.5
+- id: F3
+  slug: night_shopping-street-pedestrians_final
+  capture: 2026-11-15.19-01-04
+  window: 0
+  batch: B
+  start_s: 1.1
+  dur_s: 27.5
+- id: F4
+  slug: night_arterial-cars_final
+  capture: 2026-11-15.18-57-12
+  window: 0
+  batch: B
+  start_s: 1.1
+  dur_s: 29.5
+- id: F5
+  slug: night_intersection-bus_final
+  capture: 2026-11-15.19-26-49
+  window: 4
+  batch: B
+  start_s: 40.2
+  dur_s: 24.5

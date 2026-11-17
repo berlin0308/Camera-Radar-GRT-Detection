@@ -100,7 +100,7 @@ def stage_heads() -> None:
         model.eval()
         mp = Maps(m)
         for t, rr in rows.items():
-            if t not in promo_traces():
+            if t not in promo_traces() or (STORE / "det" / m / f"{t.replace('/', '__')}.npz").exists():
                 continue
             from iq1m_paths import DATA
             ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
@@ -168,7 +168,7 @@ def stage_cl() -> None:
     spec = {**CLEAN, "lidar": "u_clean"}
     t0, n = time.time(), 0
     for t, rr in demo_rows().items():
-        if t not in promo_traces():
+        if t not in promo_traces() or (STORE / "det" / "c_l" / f"{t.replace('/', '__')}.npz").exists():
             continue
         ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
         lv, det, j = [], {k: [] for k in ("det_row", "group", "score", "x", "y", "yaw")}, 0
@@ -229,6 +229,8 @@ def stage_cl_feat() -> None:
     t0, n = time.time(), 0
     traces = sorted({s["trace"] for s in PP.promo_segments() if s["id"].startswith("F")})
     for t in traces:
+        if (STORE / "feat/c_l" / f"{t.replace('/', '__')}.npz").exists():
+            continue
         rr = demo_rows()[t]
         ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
         feats = []

@@ -176,6 +176,8 @@ def cmd_forward(a) -> None:
         fov = torch.from_numpy(FOV_COLS).to(dev)
         n = 0
         for t, rr in rows.items():
+            if (STORE / "det" / col / f"{t.replace('/', '__')}.npz").exists() and a.limit is None:
+                continue                                         # this (column, trace) is done
             rr = rr[:a.limit]
             ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
             ds = (RowSetV5x if tok else RowSetV5)([(t, int(r), CLEAN) for r in rr], kind, targets=False)

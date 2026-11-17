@@ -37,7 +37,7 @@ import promo_prep as PP  # noqa: E402
 OUT = D.OUT / "promo"
 BG = (11, 12, 15)
 GAP = 2
-CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120, "F1": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
+CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120, "F1": 1120, "F2": 960, "F3": 960, "F4": 1120, "F5": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
 MODEL = {"c": "C", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR", "c_l": "C+L", "r_grt": "R-GRT", "r_cfar_1": "R-CFAR"}
 SBEV = ("c", "cr_tok", "cr_cfar_1", "c_l")                     # Simple-BEV models (own occupancy channel, nominal box sizes); r_*: radar-only heads
 MODEL_KEY = "C = camera only;  C+R-GRT = camera + GRT radar tokens;  C+R-CFAR = camera + CFAR radar points"
@@ -139,6 +139,8 @@ class Seg:
     def _lidar_h(self) -> float:
         """Batch A: the label stage's LiDAR height. Batch B (no stage): the 5th percentile of -z of the middle scan's points 3-10 m ahead (the ground)."""
         f = D.DATA / "cache/det3d/openbox_pilot_in" / self.trace / "rows.json"
+        if not f.exists():
+            f = D.RW_B / "cache/det3d/openbox_pilot_in" / self.trace / "rows.json"   # batch B's label stage
         if f.exists():
             return float(json.load(open(f))["lidar_height_m"])
         import detect.iq1m_lidar as IL
