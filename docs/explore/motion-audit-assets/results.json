@@ -1,0 +1,2056 @@
+{
+ "scorer": {
+  "answered": 200,
+  "items_in_key": 200,
+  "unanswered": 0,
+  "unknown_ids": [],
+  "gate": {
+   "correct": 10,
+   "passed": true
+  },
+  "raters": [
+   "yihao-zhao"
+  ],
+  "rates": {
+   "consensus": {
+    "all": {
+     "n": 200,
+     "agree": 60,
+     "rate": 0.3,
+     "wilson_lo": 0.24074744639257037,
+     "wilson_hi": 0.3667906842750147,
+     "bar": false
+    },
+    "vru": {
+     "n": 92,
+     "agree": 31,
+     "rate": 0.33695652173913043,
+     "wilson_lo": 0.248636045169388,
+     "wilson_hi": 0.4383470167521093,
+     "bar": false
+    },
+    "vehicle": {
+     "n": 108,
+     "agree": 29,
+     "rate": 0.26851851851851855,
+     "wilson_lo": 0.19394901338342357,
+     "wilson_hi": 0.3589895793340769,
+     "bar": false
+    },
+    "agreed": {
+     "n": 100,
+     "agree": 58,
+     "rate": 0.58,
+     "wilson_lo": 0.48206486626332634,
+     "wilson_hi": 0.6720161739336342,
+     "bar": false
+    },
+    "disagreed": {
+     "n": 100,
+     "agree": 2,
+     "rate": 0.02,
+     "wilson_lo": 0.0055019675006616475,
+     "wilson_hi": 0.07001179131757478,
+     "bar": false
+    }
+   },
+   "opus": {
+    "all": {
+     "n": 200,
+     "agree": 97,
+     "rate": 0.485,
+     "wilson_lo": 0.4166738511921625,
+     "wilson_hi": 0.5538915086079063,
+     "bar": false
+    },
+    "vru": {
+     "n": 92,
+     "agree": 43,
+     "rate": 0.4673913043478261,
+     "wilson_lo": 0.36880117859775613,
+     "wilson_hi": 0.5685954337865433,
+     "bar": false
+    },
+    "vehicle": {
+     "n": 108,
+     "agree": 54,
+     "rate": 0.5,
+     "wilson_lo": 0.40733479581066995,
+     "wilson_hi": 0.5926652041893301,
+     "bar": false
+    },
+    "agreed": {
+     "n": 100,
+     "agree": 58,
+     "rate": 0.58,
+     "wilson_lo": 0.48206486626332634,
+     "wilson_hi": 0.6720161739336342,
+     "bar": false
+    },
+    "disagreed": {
+     "n": 100,
+     "agree": 39,
+     "rate": 0.39,
+     "wilson_lo": 0.3001687394111505,
+     "wilson_hi": 0.48796983031802876,
+     "bar": false
+    }
+   },
+   "fable": {
+    "all": {
+     "n": 200,
+     "agree": 91,
+     "rate": 0.455,
+     "wilson_lo": 0.3874821925827814,
+     "wilson_hi": 0.5242138868174252,
+     "bar": false
+    },
+    "vru": {
+     "n": 92,
+     "agree": 43,
+     "rate": 0.4673913043478261,
+     "wilson_lo": 0.36880117859775613,
+     "wilson_hi": 0.5685954337865433,
+     "bar": false
+    },
+    "vehicle": {
+     "n": 108,
+     "agree": 48,
+     "rate": 0.4444444444444444,
+     "wilson_lo": 0.35424144357182297,
+     "wilson_hi": 0.538463818680377,
+     "bar": false
+    },
+    "agreed": {
+     "n": 100,
+     "agree": 58,
+     "rate": 0.58,
+     "wilson_lo": 0.48206486626332634,
+     "wilson_hi": 0.6720161739336342,
+     "bar": false
+    },
+    "disagreed": {
+     "n": 100,
+     "agree": 33,
+     "rate": 0.33,
+     "wilson_lo": 0.24563122674486615,
+     "wilson_hi": 0.4269465628365927,
+     "bar": false
+    }
+   }
+  },
+  "by_stratum": {
+   "vehicle/agree/ignore": {
+    "consensus": {
+     "n": 13,
+     "agree": 6,
+     "rate": 0.46153846153846156,
+     "wilson_lo": 0.23206067674961361,
+     "wilson_hi": 0.7085620444143711,
+     "bar": false
+    },
+    "opus": {
+     "n": 13,
+     "agree": 6,
+     "rate": 0.46153846153846156,
+     "wilson_lo": 0.23206067674961361,
+     "wilson_hi": 0.7085620444143711,
+     "bar": false
+    },
+    "fable": {
+     "n": 13,
+     "agree": 6,
+     "rate": 0.46153846153846156,
+     "wilson_lo": 0.23206067674961361,
+     "wilson_hi": 0.7085620444143711,
+     "bar": false
+    }
+   },
+   "vehicle/agree/moving": {
+    "consensus": {
+     "n": 12,
+     "agree": 11,
+     "rate": 0.9166666666666666,
+     "wilson_lo": 0.6461200862787544,
+     "wilson_hi": 0.9851349057603305,
+     "bar": false
+    },
+    "opus": {
+     "n": 12,
+     "agree": 11,
+     "rate": 0.9166666666666666,
+     "wilson_lo": 0.6461200862787544,
+     "wilson_hi": 0.9851349057603305,
+     "bar": false
+    },
+    "fable": {
+     "n": 12,
+     "agree": 11,
+     "rate": 0.9166666666666666,
+     "wilson_lo": 0.6461200862787544,
+     "wilson_hi": 0.9851349057603305,
+     "bar": false
+    }
+   },
+   "vehicle/agree/stopped": {
+    "consensus": {
+     "n": 13,
+     "agree": 12,
+     "rate": 0.9230769230769231,
+     "wilson_lo": 0.666860488286395,
+     "wilson_hi": 0.986289578909774,
+     "bar": false
+    },
+    "opus": {
+     "n": 13,
+     "agree": 12,
+     "rate": 0.9230769230769231,
+     "wilson_lo": 0.666860488286395,
+     "wilson_hi": 0.986289578909774,
+     "bar": false
+    },
+    "fable": {
+     "n": 13,
+     "agree": 12,
+     "rate": 0.9230769230769231,
+     "wilson_lo": 0.666860488286395,
+     "wilson_hi": 0.986289578909774,
+     "bar": false
+    }
+   },
+   "vehicle/agree/unsure": {
+    "consensus": {
+     "n": 13,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.22809537513180025,
+     "bar": false
+    },
+    "opus": {
+     "n": 13,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.22809537513180025,
+     "bar": false
+    },
+    "fable": {
+     "n": 13,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.22809537513180025,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/ignore-moving": {
+    "consensus": {
+     "n": 2,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.6576197760453506,
+     "bar": false
+    },
+    "opus": {
+     "n": 2,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.6576197760453506,
+     "bar": false
+    },
+    "fable": {
+     "n": 2,
+     "agree": 2,
+     "rate": 1.0,
+     "wilson_lo": 0.3423802239546494,
+     "wilson_hi": 1.0,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/ignore-stopped": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "wilson_lo": 0.6096657083436265,
+     "wilson_hi": 1.0,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/ignore-unsure": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 2,
+     "rate": 0.3333333333333333,
+     "wilson_lo": 0.09677141021353453,
+     "wilson_hi": 0.7000066870052566,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/moving-ignore": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "wilson_lo": 0.6096657083436265,
+     "wilson_hi": 1.0,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/moving-stopped": {
+    "consensus": {
+     "n": 1,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.7934506882081973,
+     "bar": false
+    },
+    "opus": {
+     "n": 1,
+     "agree": 1,
+     "rate": 1.0,
+     "wilson_lo": 0.2065493117918027,
+     "wilson_hi": 1.0,
+     "bar": false
+    },
+    "fable": {
+     "n": 1,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.7934506882081973,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/moving-unsure": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "wilson_lo": 0.6096657083436265,
+     "wilson_hi": 1.0,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/stopped-ignore": {
+    "consensus": {
+     "n": 5,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.43448246865939283,
+     "bar": false
+    },
+    "opus": {
+     "n": 5,
+     "agree": 5,
+     "rate": 1.0,
+     "wilson_lo": 0.5655175313406071,
+     "wilson_hi": 1.0,
+     "bar": false
+    },
+    "fable": {
+     "n": 5,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.43448246865939283,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/stopped-moving": {
+    "consensus": {
+     "n": 1,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.7934506882081973,
+     "bar": false
+    },
+    "opus": {
+     "n": 1,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.7934506882081973,
+     "bar": false
+    },
+    "fable": {
+     "n": 1,
+     "agree": 1,
+     "rate": 1.0,
+     "wilson_lo": 0.2065493117918027,
+     "wilson_hi": 1.0,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/stopped-unsure": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 5,
+     "rate": 0.8333333333333334,
+     "wilson_lo": 0.4364971749742326,
+     "wilson_hi": 0.969946630588185,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/unsure-ignore": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/unsure-moving": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 5,
+     "rate": 0.8333333333333334,
+     "wilson_lo": 0.4364971749742326,
+     "wilson_hi": 0.969946630588185,
+     "bar": false
+    }
+   },
+   "vehicle/disagree/unsure-stopped": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 5,
+     "rate": 0.8333333333333334,
+     "wilson_lo": 0.4364971749742326,
+     "wilson_hi": 0.969946630588185,
+     "bar": false
+    }
+   },
+   "vru/agree/ignore": {
+    "consensus": {
+     "n": 13,
+     "agree": 10,
+     "rate": 0.7692307692307693,
+     "wilson_lo": 0.49743623839480355,
+     "wilson_hi": 0.918204713457304,
+     "bar": false
+    },
+    "opus": {
+     "n": 13,
+     "agree": 10,
+     "rate": 0.7692307692307693,
+     "wilson_lo": 0.49743623839480355,
+     "wilson_hi": 0.918204713457304,
+     "bar": false
+    },
+    "fable": {
+     "n": 13,
+     "agree": 10,
+     "rate": 0.7692307692307693,
+     "wilson_lo": 0.49743623839480355,
+     "wilson_hi": 0.918204713457304,
+     "bar": false
+    }
+   },
+   "vru/agree/moving": {
+    "consensus": {
+     "n": 12,
+     "agree": 6,
+     "rate": 0.5,
+     "wilson_lo": 0.25378159616252394,
+     "wilson_hi": 0.7462184038374761,
+     "bar": false
+    },
+    "opus": {
+     "n": 12,
+     "agree": 6,
+     "rate": 0.5,
+     "wilson_lo": 0.25378159616252394,
+     "wilson_hi": 0.7462184038374761,
+     "bar": false
+    },
+    "fable": {
+     "n": 12,
+     "agree": 6,
+     "rate": 0.5,
+     "wilson_lo": 0.25378159616252394,
+     "wilson_hi": 0.7462184038374761,
+     "bar": false
+    }
+   },
+   "vru/agree/stopped": {
+    "consensus": {
+     "n": 12,
+     "agree": 12,
+     "rate": 1.0,
+     "wilson_lo": 0.7575059904469021,
+     "wilson_hi": 1.0,
+     "bar": true
+    },
+    "opus": {
+     "n": 12,
+     "agree": 12,
+     "rate": 1.0,
+     "wilson_lo": 0.7575059904469021,
+     "wilson_hi": 1.0,
+     "bar": true
+    },
+    "fable": {
+     "n": 12,
+     "agree": 12,
+     "rate": 1.0,
+     "wilson_lo": 0.7575059904469021,
+     "wilson_hi": 1.0,
+     "bar": true
+    }
+   },
+   "vru/agree/unsure": {
+    "consensus": {
+     "n": 12,
+     "agree": 1,
+     "rate": 0.08333333333333333,
+     "wilson_lo": 0.014865094239669363,
+     "wilson_hi": 0.35387991372124555,
+     "bar": false
+    },
+    "opus": {
+     "n": 12,
+     "agree": 1,
+     "rate": 0.08333333333333333,
+     "wilson_lo": 0.014865094239669363,
+     "wilson_hi": 0.35387991372124555,
+     "bar": false
+    },
+    "fable": {
+     "n": 12,
+     "agree": 1,
+     "rate": 0.08333333333333333,
+     "wilson_lo": 0.014865094239669363,
+     "wilson_hi": 0.35387991372124555,
+     "bar": false
+    }
+   },
+   "vru/disagree/ignore-stopped": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 2,
+     "rate": 0.3333333333333333,
+     "wilson_lo": 0.09677141021353453,
+     "wilson_hi": 0.7000066870052566,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 4,
+     "rate": 0.6666666666666666,
+     "wilson_lo": 0.29999331299474324,
+     "wilson_hi": 0.9032285897864654,
+     "bar": false
+    }
+   },
+   "vru/disagree/ignore-unsure": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 2,
+     "rate": 0.3333333333333333,
+     "wilson_lo": 0.09677141021353453,
+     "wilson_hi": 0.7000066870052566,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vru/disagree/moving-ignore": {
+    "consensus": {
+     "n": 1,
+     "agree": 1,
+     "rate": 1.0,
+     "wilson_lo": 0.2065493117918027,
+     "wilson_hi": 1.0,
+     "bar": false
+    },
+    "opus": {
+     "n": 1,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.7934506882081973,
+     "bar": false
+    },
+    "fable": {
+     "n": 1,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.7934506882081973,
+     "bar": false
+    }
+   },
+   "vru/disagree/moving-unsure": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 3,
+     "rate": 0.5,
+     "wilson_lo": 0.18761630498040816,
+     "wilson_hi": 0.8123836950195918,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vru/disagree/stopped-unsure": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "wilson_lo": 0.6096657083436265,
+     "wilson_hi": 1.0,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    }
+   },
+   "vru/disagree/unsure-ignore": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 2,
+     "rate": 0.3333333333333333,
+     "wilson_lo": 0.09677141021353453,
+     "wilson_hi": 0.7000066870052566,
+     "bar": false
+    }
+   },
+   "vru/disagree/unsure-moving": {
+    "consensus": {
+     "n": 6,
+     "agree": 1,
+     "rate": 0.16666666666666666,
+     "wilson_lo": 0.030053369411815023,
+     "wilson_hi": 0.5635028250257673,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 1,
+     "rate": 0.16666666666666666,
+     "wilson_lo": 0.030053369411815023,
+     "wilson_hi": 0.5635028250257673,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 3,
+     "rate": 0.5,
+     "wilson_lo": 0.18761630498040816,
+     "wilson_hi": 0.8123836950195918,
+     "bar": false
+    }
+   },
+   "vru/disagree/unsure-stopped": {
+    "consensus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "opus": {
+     "n": 6,
+     "agree": 0,
+     "rate": 0.0,
+     "wilson_lo": 0.0,
+     "wilson_hi": 0.39033429165637346,
+     "bar": false
+    },
+    "fable": {
+     "n": 6,
+     "agree": 5,
+     "rate": 0.8333333333333334,
+     "wilson_lo": 0.4364971749742326,
+     "wilson_hi": 0.969946630588185,
+     "bar": false
+    }
+   }
+  },
+  "on_disagreements": {
+   "n": 100,
+   "opus_only_right": 39,
+   "fable_only_right": 33,
+   "neither": 28
+  },
+  "weighted": {
+   "consensus": 0.2698433641829868,
+   "opus": 0.3004322721303853,
+   "fable": 0.4678340527397131
+  },
+  "confusion_consensus": {
+   "moving": {
+    "moving": 17,
+    "stopped": 4,
+    "unsure": 3,
+    "ignore": 0
+   },
+   "stopped": {
+    "moving": 1,
+    "stopped": 24,
+    "unsure": 0,
+    "ignore": 0
+   },
+   "unsure": {
+    "moving": 41,
+    "stopped": 70,
+    "unsure": 3,
+    "ignore": 11
+   },
+   "ignore": {
+    "moving": 2,
+    "stopped": 7,
+    "unsure": 1,
+    "ignore": 16
+   }
+  }
+ },
+ "bar": {
+  "vru": {
+   "agree": 18,
+   "n": 24,
+   "rate": 0.75,
+   "wilson": [
+    0.5510055583116656,
+    0.8800063384126703
+   ],
+   "pass": false,
+   "weighted": 0.7213114754098361,
+   "definite_only": [
+    18,
+    21
+   ],
+   "per_label": {
+    "moving": [
+     6,
+     12
+    ],
+    "stopped": [
+     12,
+     12
+    ]
+   }
+  },
+  "vehicle": {
+   "agree": 23,
+   "n": 25,
+   "rate": 0.92,
+   "wilson": [
+    0.7503389087653979,
+    0.9777795989158738
+   ],
+   "pass": true,
+   "weighted": 0.9208037825059102,
+   "definite_only": [
+    23,
+    25
+   ],
+   "per_label": {
+    "moving": [
+     11,
+     12
+    ],
+    "stopped": [
+     12,
+     13
+    ]
+   }
+  }
+ },
+ "definite_misses": [
+  [
+   "p497673",
+   "vru",
+   "moving",
+   "stopped",
+   "central",
+   "8.5",
+   6,
+   2.5,
+   2.4
+  ],
+  [
+   "pd01954",
+   "vru",
+   "moving",
+   "stopped",
+   "ptbreeze",
+   "6.5",
+   1,
+   11.0,
+   5.0
+  ],
+  [
+   "p8b5678",
+   "vehicle",
+   "moving",
+   "stopped",
+   "ptbreeze",
+   "8.6",
+   6,
+   4.0,
+   4.0
+  ],
+  [
+   "p66ed80",
+   "vru",
+   "moving",
+   "unsure",
+   "ptbreeze",
+   "4.5",
+   1,
+   5.0,
+   9.0
+  ],
+  [
+   "p055f50",
+   "vru",
+   "moving",
+   "stopped",
+   "ptbreeze",
+   "7.8",
+   1,
+   8.0,
+   7.0
+  ],
+  [
+   "pced05b",
+   "vru",
+   "moving",
+   "unsure",
+   "ptbreeze",
+   "4.5",
+   2,
+   10.0,
+   3.0
+  ],
+  [
+   "p4be16b",
+   "vru",
+   "moving",
+   "unsure",
+   "ptbreeze",
+   "6.2",
+   2,
+   6.0,
+   3.0
+  ],
+  [
+   "p22da2a",
+   "vehicle",
+   "stopped",
+   "moving",
+   "ptbreeze",
+   "1.6",
+   7,
+   0.1,
+   0.1
+  ]
+ ],
+ "yihao_by_stratum": {
+  "vru/disagree/unsure-moving": {
+   "moving": 3,
+   "unsure": 1,
+   "stopped": 2
+  },
+  "vru/agree/unsure": {
+   "stopped": 7,
+   "unsure": 1,
+   "moving": 3,
+   "ignore": 1
+  },
+  "vehicle/disagree/stopped-ignore": {
+   "stopped": 5
+  },
+  "vru/agree/stopped": {
+   "stopped": 12
+  },
+  "vru/disagree/ignore-stopped": {
+   "stopped": 4,
+   "ignore": 2
+  },
+  "vehicle/disagree/ignore-unsure": {
+   "ignore": 2,
+   "moving": 1,
+   "stopped": 3
+  },
+  "vru/agree/moving": {
+   "moving": 6,
+   "stopped": 3,
+   "unsure": 3
+  },
+  "vehicle/disagree/stopped-moving": {
+   "moving": 1
+  },
+  "vehicle/disagree/moving-ignore": {
+   "moving": 6
+  },
+  "vehicle/agree/moving": {
+   "moving": 11,
+   "stopped": 1
+  },
+  "vru/disagree/stopped-unsure": {
+   "stopped": 6
+  },
+  "vehicle/agree/unsure": {
+   "stopped": 6,
+   "ignore": 1,
+   "moving": 6
+  },
+  "vehicle/disagree/unsure-stopped": {
+   "stopped": 5,
+   "moving": 1
+  },
+  "vehicle/agree/ignore": {
+   "ignore": 6,
+   "moving": 2,
+   "stopped": 4,
+   "unsure": 1
+  },
+  "vru/disagree/moving-unsure": {
+   "moving": 3,
+   "stopped": 3
+  },
+  "vehicle/disagree/unsure-ignore": {
+   "moving": 2,
+   "stopped": 4
+  },
+  "vru/disagree/unsure-ignore": {
+   "ignore": 2,
+   "stopped": 4
+  },
+  "vru/agree/ignore": {
+   "ignore": 10,
+   "stopped": 3
+  },
+  "vru/disagree/unsure-stopped": {
+   "stopped": 5,
+   "ignore": 1
+  },
+  "vehicle/agree/stopped": {
+   "stopped": 12,
+   "moving": 1
+  },
+  "vehicle/disagree/ignore-stopped": {
+   "stopped": 6
+  },
+  "vehicle/disagree/unsure-moving": {
+   "moving": 5,
+   "stopped": 1
+  },
+  "vehicle/disagree/stopped-unsure": {
+   "stopped": 5,
+   "moving": 1
+  },
+  "vehicle/disagree/ignore-moving": {
+   "moving": 2
+  },
+  "vehicle/disagree/moving-unsure": {
+   "moving": 6
+  },
+  "vru/disagree/ignore-unsure": {
+   "ignore": 2,
+   "stopped": 4
+  },
+  "vru/disagree/moving-ignore": {
+   "unsure": 1
+  },
+  "vehicle/disagree/moving-stopped": {
+   "moving": 1
+  }
+ },
+ "confusion": {
+  "consensus": {
+   "vru": {
+    "moving": {
+     "moving": 6,
+     "stopped": 3,
+     "unsure": 3
+    },
+    "stopped": {
+     "stopped": 12
+    },
+    "unsure": {
+     "moving": 9,
+     "stopped": 35,
+     "unsure": 3,
+     "ignore": 8
+    },
+    "ignore": {
+     "ignore": 10,
+     "stopped": 3
+    }
+   },
+   "vehicle": {
+    "moving": {
+     "moving": 11,
+     "stopped": 1
+    },
+    "stopped": {
+     "stopped": 12,
+     "moving": 1
+    },
+    "unsure": {
+     "stopped": 35,
+     "ignore": 3,
+     "moving": 32
+    },
+    "ignore": {
+     "ignore": 6,
+     "moving": 2,
+     "stopped": 4,
+     "unsure": 1
+    }
+   }
+  },
+  "opus": {
+   "vru": {
+    "moving": {
+     "moving": 9,
+     "stopped": 6,
+     "unsure": 4
+    },
+    "stopped": {
+     "stopped": 18
+    },
+    "unsure": {
+     "moving": 6,
+     "stopped": 18,
+     "unsure": 2,
+     "ignore": 4
+    },
+    "ignore": {
+     "stopped": 11,
+     "ignore": 14
+    }
+   },
+   "vehicle": {
+    "moving": {
+     "moving": 24,
+     "stopped": 1
+    },
+    "stopped": {
+     "stopped": 22,
+     "moving": 3
+    },
+    "unsure": {
+     "stopped": 16,
+     "moving": 14,
+     "ignore": 1
+    },
+    "ignore": {
+     "ignore": 8,
+     "moving": 5,
+     "stopped": 13,
+     "unsure": 1
+    }
+   }
+  },
+  "fable": {
+   "vru": {
+    "moving": {
+     "moving": 9,
+     "stopped": 5,
+     "unsure": 4
+    },
+    "stopped": {
+     "stopped": 21,
+     "ignore": 3
+    },
+    "unsure": {
+     "stopped": 20,
+     "unsure": 1,
+     "moving": 6,
+     "ignore": 3
+    },
+    "ignore": {
+     "ignore": 12,
+     "stopped": 7,
+     "unsure": 1
+    }
+   },
+   "vehicle": {
+    "moving": {
+     "moving": 19,
+     "stopped": 2
+    },
+    "stopped": {
+     "stopped": 23,
+     "moving": 3
+    },
+    "unsure": {
+     "ignore": 3,
+     "moving": 14,
+     "stopped": 14
+    },
+    "ignore": {
+     "stopped": 13,
+     "moving": 10,
+     "ignore": 6,
+     "unsure": 1
+    }
+   }
+  }
+ },
+ "disagreements": {
+  "vru": {
+   "n": 43,
+   "opus_only": 14,
+   "fable_only": 14,
+   "neither": 15,
+   "weighted": [
+    0.1791044776119403,
+    0.48880597014925375,
+    0.332089552238806
+   ]
+  },
+  "vehicle": {
+   "n": 57,
+   "opus_only": 25,
+   "fable_only": 19,
+   "neither": 13,
+   "weighted": [
+    0.08412849872773537,
+    0.6568066157760815,
+    0.25906488549618323
+   ]
+  }
+ },
+ "unsure_population_yihao": {
+  "vru": {
+   "moving": 0.21989528795811522,
+   "stopped": 0.6034031413612564,
+   "unsure": 0.06893542757417104,
+   "ignore": 0.10776614310645725,
+   "pop": 764.0
+  },
+  "vehicle": {
+   "moving": 0.37039948639335457,
+   "stopped": 0.5763269263524756,
+   "unsure": 0.0,
+   "ignore": 0.05327358725416977,
+   "pop": 1957.0
+  }
+ },
+ "usable_counts": {
+  "candidates": {
+   "auto": {
+    "fifth|vehicle|near|unknown": 315,
+    "fifth|vru|far|unknown": 308,
+    "fifth|vru|far|moving": 180,
+    "fifth|vru|near|moving": 142,
+    "fifth|vehicle|near|stopped": 45,
+    "fifth|vru|near|unknown": 119,
+    "fifth|vehicle|far|unknown": 356,
+    "fifth|vehicle|near|moving": 282,
+    "fifth|vehicle|far|moving": 124,
+    "fifth|vru|far|stopped": 30,
+    "fifth|vehicle|far|stopped": 32,
+    "fifth|vru|near|stopped": 61,
+    "central|vehicle|near|unknown": 1295,
+    "central|vehicle|near|stopped": 852,
+    "central|vehicle|near|moving": 1794,
+    "central|vru|far|unknown": 869,
+    "central|vru|near|unknown": 647,
+    "central|vehicle|far|unknown": 886,
+    "central|vehicle|far|stopped": 249,
+    "central|vehicle|far|moving": 137,
+    "central|vru|far|moving": 334,
+    "central|vru|far|stopped": 83,
+    "central|vru|near|moving": 426,
+    "central|vru|near|stopped": 228,
+    "ptbreeze|vehicle|near|unknown": 1143,
+    "ptbreeze|vru|far|unknown": 1043,
+    "ptbreeze|vehicle|far|unknown": 921,
+    "ptbreeze|vehicle|far|stopped": 160,
+    "ptbreeze|vehicle|near|moving": 1660,
+    "ptbreeze|vru|near|unknown": 562,
+    "ptbreeze|vehicle|far|moving": 303,
+    "ptbreeze|vru|far|moving": 117,
+    "ptbreeze|vru|near|stopped": 198,
+    "ptbreeze|vru|near|moving": 381,
+    "ptbreeze|vehicle|near|stopped": 360,
+    "ptbreeze|vru|far|stopped": 13
+   },
+   "reg": {
+    "fifth|vehicle|near|unknown": 176,
+    "fifth|vru|far|unknown": 308,
+    "fifth|vru|far|moving": 180,
+    "fifth|vehicle|near|stopped": 58,
+    "fifth|vru|near|moving": 142,
+    "fifth|vru|near|unknown": 119,
+    "fifth|vehicle|far|unknown": 356,
+    "fifth|vehicle|near|moving": 388,
+    "fifth|vehicle|near|ignore": 20,
+    "fifth|vehicle|far|moving": 124,
+    "fifth|vru|far|stopped": 30,
+    "fifth|vehicle|far|stopped": 32,
+    "fifth|vru|near|stopped": 61,
+    "central|vehicle|near|unknown": 872,
+    "central|vehicle|near|stopped": 1130,
+    "central|vehicle|near|moving": 1806,
+    "central|vru|far|unknown": 869,
+    "central|vru|near|unknown": 647,
+    "central|vehicle|far|unknown": 886,
+    "central|vehicle|near|ignore": 133,
+    "central|vehicle|far|stopped": 249,
+    "central|vehicle|far|moving": 137,
+    "central|vru|far|moving": 334,
+    "central|vru|far|stopped": 83,
+    "central|vru|near|moving": 426,
+    "central|vru|near|stopped": 228,
+    "ptbreeze|vehicle|near|unknown": 909,
+    "ptbreeze|vru|far|unknown": 1043,
+    "ptbreeze|vehicle|far|unknown": 921,
+    "ptbreeze|vehicle|far|stopped": 160,
+    "ptbreeze|vehicle|near|moving": 1742,
+    "ptbreeze|vru|near|unknown": 562,
+    "ptbreeze|vehicle|far|moving": 303,
+    "ptbreeze|vru|far|moving": 117,
+    "ptbreeze|vehicle|near|ignore": 79,
+    "ptbreeze|vru|near|stopped": 198,
+    "ptbreeze|vru|near|moving": 381,
+    "ptbreeze|vehicle|near|stopped": 433,
+    "ptbreeze|vru|far|stopped": 13
+   },
+   "both": {
+    "fifth|vehicle|near|unknown": 176,
+    "fifth|vru|far|unknown": 308,
+    "fifth|vru|far|moving": 180,
+    "fifth|vehicle|near|stopped": 58,
+    "fifth|vru|near|moving": 155,
+    "fifth|vru|near|unknown": 60,
+    "fifth|vehicle|far|unknown": 356,
+    "fifth|vehicle|near|moving": 388,
+    "fifth|vehicle|near|ignore": 20,
+    "fifth|vehicle|far|moving": 124,
+    "fifth|vru|near|ignore": 33,
+    "fifth|vru|far|stopped": 30,
+    "fifth|vehicle|far|stopped": 32,
+    "fifth|vru|near|stopped": 74,
+    "central|vehicle|near|unknown": 872,
+    "central|vehicle|near|stopped": 1130,
+    "central|vehicle|near|moving": 1806,
+    "central|vru|far|unknown": 869,
+    "central|vru|near|ignore": 241,
+    "central|vehicle|far|unknown": 886,
+    "central|vehicle|near|ignore": 133,
+    "central|vehicle|far|stopped": 249,
+    "central|vehicle|far|moving": 137,
+    "central|vru|near|unknown": 316,
+    "central|vru|far|moving": 334,
+    "central|vru|far|stopped": 83,
+    "central|vru|near|moving": 441,
+    "central|vru|near|stopped": 303,
+    "ptbreeze|vehicle|near|unknown": 909,
+    "ptbreeze|vru|far|unknown": 1043,
+    "ptbreeze|vehicle|far|unknown": 921,
+    "ptbreeze|vehicle|far|stopped": 160,
+    "ptbreeze|vehicle|near|moving": 1742,
+    "ptbreeze|vru|near|ignore": 46,
+    "ptbreeze|vehicle|far|moving": 303,
+    "ptbreeze|vru|far|moving": 117,
+    "ptbreeze|vehicle|near|ignore": 79,
+    "ptbreeze|vru|near|stopped": 218,
+    "ptbreeze|vru|near|moving": 489,
+    "ptbreeze|vehicle|near|stopped": 433,
+    "ptbreeze|vru|near|unknown": 388,
+    "ptbreeze|vru|far|stopped": 13
+   }
+  },
+  "truths": {
+   "auto": {
+    "fifth|vru|far|moving": 171,
+    "fifth|vehicle|near|unknown": 192,
+    "fifth|vru|near|moving": 141,
+    "fifth|vru|near|unknown": 76,
+    "fifth|vehicle|far|unknown": 262,
+    "fifth|vehicle|far|moving": 121,
+    "fifth|vehicle|near|moving": 247,
+    "fifth|vru|far|unknown": 72,
+    "fifth|vru|far|stopped": 25,
+    "fifth|vehicle|far|stopped": 30,
+    "fifth|vehicle|near|stopped": 39,
+    "fifth|vru|near|stopped": 60,
+    "central|vehicle|near|unknown": 612,
+    "central|vehicle|near|stopped": 664,
+    "central|vehicle|near|moving": 1285,
+    "central|vehicle|far|unknown": 585,
+    "central|vehicle|far|stopped": 228,
+    "central|vehicle|far|moving": 127,
+    "central|vru|far|moving": 292,
+    "central|vru|far|stopped": 63,
+    "central|vru|far|unknown": 213,
+    "central|vru|near|moving": 416,
+    "central|vru|near|unknown": 275,
+    "central|vru|near|stopped": 188,
+    "ptbreeze|vehicle|near|unknown": 621,
+    "ptbreeze|vehicle|far|unknown": 735,
+    "ptbreeze|vehicle|far|stopped": 142,
+    "ptbreeze|vehicle|near|moving": 1384,
+    "ptbreeze|vehicle|far|moving": 282,
+    "ptbreeze|vru|far|unknown": 323,
+    "ptbreeze|vru|far|moving": 92,
+    "ptbreeze|vru|near|stopped": 197,
+    "ptbreeze|vru|near|moving": 379,
+    "ptbreeze|vru|near|unknown": 438,
+    "ptbreeze|vehicle|near|stopped": 314,
+    "ptbreeze|vru|far|stopped": 11
+   },
+   "reg": {
+    "fifth|vru|far|moving": 171,
+    "fifth|vehicle|near|stopped": 46,
+    "fifth|vru|near|moving": 141,
+    "fifth|vru|near|unknown": 76,
+    "fifth|vehicle|far|unknown": 262,
+    "fifth|vehicle|near|moving": 340,
+    "fifth|vehicle|far|moving": 121,
+    "fifth|vru|far|unknown": 72,
+    "fifth|vehicle|near|unknown": 89,
+    "fifth|vru|far|stopped": 25,
+    "fifth|vehicle|far|stopped": 30,
+    "fifth|vehicle|near|ignore": 3,
+    "fifth|vru|near|stopped": 60,
+    "central|vehicle|near|unknown": 404,
+    "central|vehicle|near|stopped": 862,
+    "central|vehicle|near|moving": 1294,
+    "central|vehicle|far|unknown": 585,
+    "central|vehicle|far|stopped": 228,
+    "central|vehicle|far|moving": 127,
+    "central|vru|far|moving": 292,
+    "central|vru|far|stopped": 63,
+    "central|vru|far|unknown": 213,
+    "central|vru|near|moving": 416,
+    "central|vru|near|unknown": 275,
+    "central|vru|near|stopped": 188,
+    "central|vehicle|near|ignore": 1,
+    "ptbreeze|vehicle|near|unknown": 500,
+    "ptbreeze|vehicle|far|unknown": 735,
+    "ptbreeze|vehicle|far|stopped": 142,
+    "ptbreeze|vehicle|near|moving": 1448,
+    "ptbreeze|vehicle|far|moving": 282,
+    "ptbreeze|vru|far|unknown": 323,
+    "ptbreeze|vru|far|moving": 92,
+    "ptbreeze|vru|near|stopped": 197,
+    "ptbreeze|vru|near|moving": 379,
+    "ptbreeze|vru|near|unknown": 438,
+    "ptbreeze|vehicle|near|stopped": 362,
+    "ptbreeze|vehicle|near|ignore": 9,
+    "ptbreeze|vru|far|stopped": 11
+   },
+   "both": {
+    "fifth|vru|far|moving": 171,
+    "fifth|vehicle|near|stopped": 46,
+    "fifth|vru|near|moving": 154,
+    "fifth|vru|near|unknown": 50,
+    "fifth|vehicle|far|unknown": 262,
+    "fifth|vehicle|near|moving": 340,
+    "fifth|vehicle|far|moving": 121,
+    "fifth|vru|far|unknown": 72,
+    "fifth|vehicle|near|unknown": 89,
+    "fifth|vru|far|stopped": 25,
+    "fifth|vehicle|far|stopped": 30,
+    "fifth|vehicle|near|ignore": 3,
+    "fifth|vru|near|stopped": 73,
+    "central|vehicle|near|unknown": 404,
+    "central|vehicle|near|stopped": 862,
+    "central|vehicle|near|moving": 1294,
+    "central|vehicle|far|unknown": 585,
+    "central|vehicle|far|stopped": 228,
+    "central|vehicle|far|moving": 127,
+    "central|vru|far|moving": 292,
+    "central|vru|far|stopped": 63,
+    "central|vru|far|unknown": 213,
+    "central|vru|near|moving": 431,
+    "central|vru|near|unknown": 210,
+    "central|vru|near|stopped": 237,
+    "central|vehicle|near|ignore": 1,
+    "central|vru|near|ignore": 1,
+    "ptbreeze|vehicle|near|unknown": 500,
+    "ptbreeze|vehicle|far|unknown": 735,
+    "ptbreeze|vehicle|far|stopped": 142,
+    "ptbreeze|vehicle|near|moving": 1448,
+    "ptbreeze|vehicle|far|moving": 282,
+    "ptbreeze|vru|far|unknown": 323,
+    "ptbreeze|vru|far|moving": 92,
+    "ptbreeze|vru|near|stopped": 211,
+    "ptbreeze|vru|near|moving": 487,
+    "ptbreeze|vehicle|near|stopped": 362,
+    "ptbreeze|vru|near|unknown": 316,
+    "ptbreeze|vehicle|near|ignore": 9,
+    "ptbreeze|vru|far|stopped": 11
+   }
+  }
+ },
+ "fifth_rows": {
+  "fifth test|vehicle|unknown->stopped": 7,
+  "fifth test|vru|moving": 141,
+  "fifth test|vru|unknown->unsure": 50,
+  "fifth test|vehicle|unknown->moving": 93,
+  "fifth test|vehicle|moving": 247,
+  "fifth test|vehicle|unknown->unsure": 89,
+  "fifth test|vehicle|stopped": 39,
+  "fifth test|vehicle|unknown->ignore": 3,
+  "fifth test|vru|unknown->stopped": 13,
+  "fifth test|vru|stopped": 60,
+  "fifth test|vru|unknown->moving": 13
+ },
+ "fifth_val_rows_with_motion_labels": 0,
+ "fifth_recall_counts": {
+  "walking, auto": [
+   95,
+   19
+  ],
+  "standing, auto": [
+   33,
+   5
+  ],
+  "walking, auto + consensus": [
+   103,
+   20
+  ],
+  "standing, auto + consensus": [
+   42,
+   6
+  ],
+  "added: consensus moving": [
+   8,
+   3
+  ],
+  "added: consensus stopped": [
+   9,
+   7
+  ],
+  "still unknown": [
+   39,
+   16
+  ]
+ },
+ "fifth_recall": {
+  "c": {
+   "walking, auto": [
+    0.9263157894736842,
+    0.8571060382916053,
+    0.976204318936877,
+    95
+   ],
+   "standing, auto": [
+    0.8787878787878788,
+    0.7222222222222222,
+    1.0,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.9320388349514563,
+    0.8723342404750124,
+    0.9775343320848938,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.8809523809523809,
+    0.7142857142857143,
+    1.0,
+    42
+   ],
+   "added: consensus moving": [
+    1.0,
+    0.0,
+    1.0,
+    8
+   ],
+   "added: consensus stopped": [
+    0.8888888888888888,
+    0.5,
+    1.0,
+    9
+   ],
+   "still unknown": [
+    0.5384615384615384,
+    0.3333333333333333,
+    0.7083669354838709,
+    39
+   ]
+  },
+  "cr_grt": {
+   "walking, auto": [
+    1.0,
+    1.0,
+    1.0,
+    95
+   ],
+   "standing, auto": [
+    0.8787878787878788,
+    0.7272727272727273,
+    1.0,
+    33
+   ],
+   "walking, auto + consensus": [
+    1.0,
+    1.0,
+    1.0,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.8571428571428571,
+    0.7037037037037037,
+    0.972972972972973,
+    42
+   ],
+   "added: consensus moving": [
+    1.0,
+    0.0,
+    1.0,
+    8
+   ],
+   "added: consensus stopped": [
+    0.7777777777777778,
+    0.5,
+    1.0,
+    9
+   ],
+   "still unknown": [
+    0.5897435897435898,
+    0.40739171374764593,
+    0.8438100961538458,
+    39
+   ]
+  },
+  "cr_grt_5": {
+   "walking, auto": [
+    0.9894736842105263,
+    0.9605263157894737,
+    1.0,
+    95
+   ],
+   "standing, auto": [
+    0.8484848484848485,
+    0.7368421052631579,
+    0.9583749999999998,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.9902912621359223,
+    0.9642694805194806,
+    1.0,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.8333333333333334,
+    0.7233747044917258,
+    0.9375,
+    42
+   ],
+   "added: consensus moving": [
+    1.0,
+    0.0,
+    1.0,
+    8
+   ],
+   "added: consensus stopped": [
+    0.7777777777777778,
+    0.5,
+    1.0,
+    9
+   ],
+   "still unknown": [
+    0.717948717948718,
+    0.5540324899367453,
+    0.8913190364277319,
+    39
+   ]
+  },
+  "cr_cfar_1": {
+   "walking, auto": [
+    0.968421052631579,
+    0.9292035398230089,
+    1.0,
+    95
+   ],
+   "standing, auto": [
+    0.8787878787878788,
+    0.6875,
+    1.0,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.970873786407767,
+    0.9359766233766235,
+    1.0,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.8809523809523809,
+    0.7142857142857143,
+    0.9761904761904762,
+    42
+   ],
+   "added: consensus moving": [
+    1.0,
+    0.0,
+    1.0,
+    8
+   ],
+   "added: consensus stopped": [
+    0.8888888888888888,
+    0.5,
+    1.0,
+    9
+   ],
+   "still unknown": [
+    0.6666666666666666,
+    0.5184865900383141,
+    0.8181818181818182,
+    39
+   ]
+  },
+  "r_grt": {
+   "walking, auto": [
+    0.6105263157894737,
+    0.45544554455445546,
+    0.7404017857142856,
+    95
+   ],
+   "standing, auto": [
+    0.09090909090909091,
+    0.0,
+    0.20456002331002324,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.5631067961165048,
+    0.4067664194915255,
+    0.6967275211127669,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.11904761904761904,
+    0.02631578947368421,
+    0.2000847457627114,
+    42
+   ],
+   "added: consensus moving": [
+    0.0,
+    0.0,
+    0.0,
+    8
+   ],
+   "added: consensus stopped": [
+    0.2222222222222222,
+    0.0,
+    0.6666666666666666,
+    9
+   ],
+   "still unknown": [
+    0.07692307692307693,
+    0.0,
+    0.1935483870967742,
+    39
+   ]
+  },
+  "r_cfar_5": {
+   "walking, auto": [
+    0.5894736842105263,
+    0.47220238095238093,
+    0.707326454033771,
+    95
+   ],
+   "standing, auto": [
+    0.030303030303030304,
+    0.0,
+    0.08695652173913043,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.5631067961165048,
+    0.4444444444444444,
+    0.683367117117117,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.023809523809523808,
+    0.0,
+    0.0682014106583071,
+    42
+   ],
+   "added: consensus moving": [
+    0.25,
+    0.0,
+    1.0,
+    8
+   ],
+   "added: consensus stopped": [
+    0.0,
+    0.0,
+    0.0,
+    9
+   ],
+   "still unknown": [
+    0.07692307692307693,
+    0.0,
+    0.2,
+    39
+   ]
+  },
+  "rtok": {
+   "walking, auto": [
+    0.8947368421052632,
+    0.8275862068965517,
+    0.9504981053660921,
+    95
+   ],
+   "standing, auto": [
+    0.06060606060606061,
+    0.0,
+    0.19047619047619047,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.8543689320388349,
+    0.7669822006472492,
+    0.9262508538251365,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.07142857142857142,
+    0.0,
+    0.17142857142857143,
+    42
+   ],
+   "added: consensus moving": [
+    0.375,
+    0.0,
+    0.5,
+    8
+   ],
+   "added: consensus stopped": [
+    0.1111111111111111,
+    0.0,
+    0.4289682539682518,
+    9
+   ],
+   "still unknown": [
+    0.1794871794871795,
+    0.0,
+    0.4118872549019601,
+    39
+   ]
+  }
+ },
+ "fifth_thresholds": {
+  "c": 0.14268826048238373,
+  "cr_grt": 0.18246199290616608,
+  "cr_grt_5": 0.17091992597444153,
+  "cr_cfar_1": 0.2008080790506134,
+  "r_grt": 0.3345894525514374,
+  "r_cfar_5": 0.42632159690721133,
+  "rtok": 0.09310198675258255
+ },
+ "fifth_diffs": {
+  "cr_grt-c": {
+   "walking, auto": [
+    0.0736842105263158,
+    0.023795681063122923,
+    0.1428939617083945,
+    95
+   ],
+   "standing, auto": [
+    0.0,
+    -0.25,
+    0.23076923076923078,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.06796116504854366,
+    0.022465667915106118,
+    0.1276657595249876,
+    103
+   ],
+   "standing, auto + consensus": [
+    -0.023809523809523836,
+    -0.2326265389876881,
+    0.1951546167247385,
+    42
+   ]
+  },
+  "cr_cfar_1-c": {
+   "walking, auto": [
+    0.04210526315789476,
+    -0.016129032258064516,
+    0.10378341194968549,
+    95
+   ],
+   "standing, auto": [
+    0.0,
+    -0.2857142857142857,
+    0.16666666666666666,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.03883495145631066,
+    -0.014319196428571426,
+    0.09523809523809523,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.0,
+    -0.2,
+    0.14089537223340012,
+    42
+   ]
+  },
+  "cr_grt-cr_cfar_1": {
+   "walking, auto": [
+    0.03157894736842104,
+    0.0,
+    0.07079646017699115,
+    95
+   ],
+   "standing, auto": [
+    0.0,
+    -0.17647058823529413,
+    0.23333333333333334,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.029126213592232997,
+    0.0,
+    0.0640233766233765,
+    103
+   ],
+   "standing, auto + consensus": [
+    -0.023809523809523836,
+    -0.16328815108132805,
+    0.18181818181818182,
+    42
+   ]
+  },
+  "r_grt-r_cfar_5": {
+   "walking, auto": [
+    0.021052631578947434,
+    -0.17461309523809523,
+    0.18751335470085462,
+    95
+   ],
+   "standing, auto": [
+    0.06060606060606061,
+    -0.07692307692307693,
+    0.2,
+    33
+   ],
+   "walking, auto + consensus": [
+    0.0,
+    -0.1882395566922421,
+    0.15862722478576088,
+    103
+   ],
+   "standing, auto + consensus": [
+    0.09523809523809523,
+    -0.037072649572649566,
+    0.2,
+    42
+   ]
+  }
+ }
+}
