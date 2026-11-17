@@ -64,6 +64,12 @@ Slide composites (`slides.py`, server5 CPU), written to `$CAPSTONE_ROOT/demo_cli
 - `beat1` is `camera_bare` copied unchanged.
 - Night segments also get `camera_lifted_det_<col>` views: the brightened camera with the detections.
 
+Promo grid (`promo.py`, `promo_prep.py`, `promo_sheet.py`, `promo.yaml`, driver `../run_promo.sh`; all on server5):
+- Output: 3x3 and 3x4 tiled 1920 x 1080 mp4s in the GRT-video style, written to `$CAPSTONE_ROOT/demo_clips/promo/`, with a candidate contact sheet.
+- Batch B gets an explore data root (`promo_prep.py`): GT export (CPU), plus GRT maps and decoder tokens (GPU, demo-only).
+- `v5_demo_det.py` now also forwards C+R-tok (`cr_tok`, named "C+R-GRT" since 2026-11-17) and C+R-CFAR-1, set by `DEMO_SET=promo`.
+- The promo's README in that folder lists tiles, sources, rates and what is demo-only.
+
 Not rendered:
 - **Gate map**: no gated-head forward exists on the captures. Gate maps are stored only for the development folds.
 

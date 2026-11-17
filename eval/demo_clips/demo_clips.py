@@ -109,7 +109,13 @@ def cmd_radar(a) -> None:
     from bev.cfar_to_bev import make_detector, read_iq, to_bev
     from bev.ra_to_bev import freeze, make_ra, quantise
     cfg, sha = freeze()
-    for s in segments():
+    if os.environ.get("DEMO_SET") == "promo":                 # the promo grid's segments (eval/demo_clips/promo.yaml), on the promo data root
+        sys.path.insert(0, str(HERE))
+        import promo_prep
+        segs = [dict(s, root=DATA) for s in promo_prep.promo_segments()]
+    else:
+        segs = segments()
+    for s in segs:
         if a.only and s["id"] not in a.only:
             continue
         out = WORK / s["name"] / "radar.npz"
@@ -247,11 +253,11 @@ class Boxes:
         w = float(np.clip((t - self.pt[i - 1]) / (self.pt[i] - self.pt[i - 1]), 0, 1))
         return self.rot[i if w > 0.5 else i - 1], (1 - w) * self.pos[i - 1] + w * self.pos[i]
 
-    def at(self, t: float) -> list:
-        """Boxes of the label row nearest t (radar time), in the LiDAR frame at time t."""
+    def at(self, t: float, row_t: float | None = None) -> list:
+        """Boxes of the label row nearest t (or nearest row_t when given: the row another panel shows), in the LiDAR frame at time t."""
         if not len(self.rows):
             return []
-        k = int(np.argmin(np.abs(self.rts - t)))
+        k = int(np.argmin(np.abs(self.rts - (t if row_t is None else row_t))))
         Ra, pa = self._pose(float(self.lts[k]))
         Rb, pb = self._pose(t)
         M = Rb.T @ Ra
@@ -267,7 +273,7 @@ class Dets(Boxes):
     """Demo v5 detections of one column (eval/demo_clips/v5_demo_det.py): NMS and the 0.1 FP/frame threshold of fifth validation, nominal sizes,
     moved into the shown frame with the ego pose from the nearest 5 Hz forward row (Boxes.at)."""
 
-    def __init__(self, trace: str, col: str) -> None:
+    def __init__(self, trace: str, col: str, lidar_h: float | None = None) -> None:
         from eval.det_score import nms
         op = json.load(open(DET_STORE / "opoints.json"))["columns"][col]
         self.thr, self.radius = op["score_threshold"], op["nms_radius_m"]
@@ -276,8 +282,9 @@ class Dets(Boxes):
         lts = np.load(gt / "lidar_ts.npy")
         self.rows = d["rows"].astype(int)
         self.rts, self.lts = d["ts"], lts[self.rows]
-        stage = json.load(open(DATA / "cache/det3d/openbox_pilot_in" / trace / "rows.json"))
-        self.lidar_h = float(stage["lidar_height_m"])
+        if lidar_h is None:
+            lidar_h = float(json.load(open(DATA / "cache/det3d/openbox_pilot_in" / trace / "rows.json"))["lidar_height_m"])
+        self.lidar_h = lidar_h
         self.by_row = {}
         for j, r in enumerate(self.rows):
             m = d["det_row"] == j

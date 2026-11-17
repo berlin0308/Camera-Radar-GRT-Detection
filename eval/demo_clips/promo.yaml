@@ -1,0 +1,21 @@
+# Promo grid segments (10 s curated windows of data/iq1m/realworld_curated/index.csv). Batch B has no labels: detections only.
+- id: P1
+  slug: night_bus-and-people
+  capture: 2026-11-05.19-11-08
+  window: 44
+  batch: A
+- id: P2
+  slug: night_crosswalk-pedestrians
+  capture: 2026-11-15.19-02-00
+  window: 0
+  batch: B
+- id: P3
+  slug: night_intersection-cars
+  capture: 2026-11-15.19-13-54
+  window: 1
+  batch: B
+- id: P4
+  slug: night_chase-corner
+  capture: 2026-11-15.19-10-22
+  window: 0
+  batch: B

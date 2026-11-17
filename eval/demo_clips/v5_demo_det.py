@@ -42,14 +42,19 @@ from iq1m_paths import ROOT, env_python  # noqa: E402
 
 STORE = ROOT / "data_s4/realworld_v4/explore/demo_v5det"
 RUNS = ROOT / "data_s4/scoreboard_v5/runs"                     # formal v5 runs, read only
-COLUMNS = ("c", "cr_grt", "cr_cfar")
+COLUMNS = ("c", "cr_grt", "cr_cfar", "cr_tok", "cr_cfar_1")      # cr_tok: v5 extra 1 (sbev/model_v5x.py), checkpoint under scoreboard_v5/v5x/runs
+RUNS_V5X = ROOT / "data_s4/scoreboard_v5/v5x/runs"
 FOLD, SEED, LABELS_DEV = "fifth", 0, "det-gt-v1-dev"
 FPPF = 0.1                                                     # configs/det_protocol.yaml fp_per_frame (det-v1 section 4.3)
 PAD_S = 0.3
 
 
 def demo_rows() -> dict:
-    """{trace: sorted GT rows (stride-4 cache, 5 Hz) inside the batch-A segments' windows}."""
+    """{trace: sorted GT rows (stride-4 cache, 5 Hz) inside the batch-A segments' windows}; with DEMO_SET=promo, eval/demo_clips/promo_prep.promo_rows()
+    (the same batch-A rows plus the batch-B promo windows)."""
+    if os.environ.get("DEMO_SET") == "promo":
+        import promo_prep
+        return promo_prep.promo_rows()
     import demo_clips as D
     from iq1m_paths import DATA
     out = {}
@@ -67,7 +72,11 @@ def cmd_opoints(a) -> None:
     from sbev.gate_v5 import choose_nms, column_ap, val_dets, val_truth
     truth, keys, blocks, nb = val_truth(FOLD, LABELS_DEV)
     out = {"fold": FOLD, "seed": SEED, "labels": LABELS_DEV, "fp_per_frame": FPPF, "bucket": "near", "columns": {}}
+    old = json.loads((STORE / "opoints.json").read_text())["columns"] if (STORE / "opoints.json").exists() else {}
     for col in COLUMNS:
+        if col in old:
+            out["columns"][col] = old[col]
+            continue
         dets = val_dets(col, SEED, FOLD)
         radius = choose_nms(dets, truth, keys, blocks, nb)
         ser = column_ap(dets, truth, keys, blocks, nb, radius)
@@ -144,15 +153,24 @@ def cmd_forward(a) -> None:
             continue
         if used >= a.cap_h:
             raise SystemExit(f"GPU cap reached: {used:.3f} GPU-h logged >= {a.cap_h}")
-        run = RUNS / f"{col}_{FOLD}_s{SEED}"
+        tok = col == "cr_tok"
+        run = (RUNS_V5X if tok else RUNS) / f"{col}_{FOLD}_s{SEED}"
         cfg = json.load(open(run / "run_config.json"))
         if not (run / "trained.ok").exists() or cfg.get("smoke"):
             raise SystemExit(f"{run}: not a finished run")
-        if cfg["code"] != now:
+        if tok:
+            from sbev.data_v5x import RowSetV5x
+            from sbev.model_v5x import SimpleBEVDetTok
+            from sbev.train_v5x import COLUMNS_V5X, weight_hashes_v5x
+            from sbev.v5x_equiv import check_weight_code
+            check_weight_code(cfg["code"], weight_hashes_v5x(), "v5x")
+            kind = COLUMNS_V5X[col][1]
+        elif cfg["code"] != now:
             raise SystemExit(f"{run}: weight code differs from this checkout")
-        kind = COLUMNS_V5[col][1]
+        else:
+            kind = COLUMNS_V5[col][1]
         t0 = time.time()
-        model = SimpleBEVDet(model_kind_v5(kind)).to(dev)
+        model = (SimpleBEVDetTok() if tok else SimpleBEVDet(model_kind_v5(kind))).to(dev)
         model.load_state_dict(torch.load(run / "final.pt", map_location=dev, weights_only=True))
         model.eval()
         fov = torch.from_numpy(FOV_COLS).to(dev)
@@ -160,7 +178,7 @@ def cmd_forward(a) -> None:
         for t, rr in rows.items():
             rr = rr[:a.limit]
             ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
-            ds = RowSetV5([(t, int(r), CLEAN) for r in rr], kind, targets=False)
+            ds = (RowSetV5x if tok else RowSetV5)([(t, int(r), CLEAN) for r in rr], kind, targets=False)
             lv, det = [], {k: [] for k in ("det_row", "group", "score", "x", "y", "yaw")}
             j = 0
             with torch.no_grad():

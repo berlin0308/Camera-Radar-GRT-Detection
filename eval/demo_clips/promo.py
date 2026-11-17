@@ -1,0 +1,339 @@
+"""Promo grid video in the style of the GRT project video: 3 x 3 or 3 x 4 time-synced tiles in one 1920 x 1080 mp4 (H.264, yuv420p, 30 fps, 10 s).
+
+Segments: eval/demo_clips/promo.yaml (data root: promo_prep.PROMO, IQ1M_DATA). Every tile is drawn from its source at the same output time t (the latest source
+frame at or before t, as the per-view clips), cropped to the tile's aspect on the dark background (never stretched), with a short caption. Tiles:
+  info            title, capture, condition, frame counters (radar / LiDAR / camera index at t), the demo-only and nominal-size notes
+  camera          raw fisheye video; "brightened" = the det-gt-rw-A display gamma (batch B: the same rule on the window's grey level)
+  camera + boxes  the camera with one model's detections (dashed: magenta pedestrian, yellow vehicle; nominal sizes), no labels
+  LiDAR BEV       clean single-frame LiDAR in GRT's height band (the GT export), white
+  radar spectrum  the frozen RA chain, each range's median over azimuth removed (display only), radar red ramp
+  GRT occupancy   GRT occ2d probability above its operating threshold (logit -4.0), radar red ramp
+  CFAR points     single-frame CFAR-CASO detections, radar red
+  <model> BEV     the model's own occupancy channel (above logit -3.5, display only) with its detections
+Models (Po-Lin, 2026-11-17): "C+R-GRT" = the decoder-token model (v5 extra 1, cr_tok); "C+R-CFAR" = the 1-frame CFAR model (cr_cfar_1); "C" = camera only;
+fold fifth seed 0 checkpoints, demo-only forwards (eval/demo_clips/v5_demo_det.py), thresholds and NMS from fifth validation.
+
+  IQ1M_DATA=$CAPSTONE_ROOT/data_s4/realworld_v4/explore/promo_root python eval/demo_clips/promo.py [--only P1] [--grids 3x3 3x4]
+"""
+import os
+
+os.environ.setdefault("OPENCV_NUM_THREADS", "1")
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+import time  # noqa: E402
+from datetime import datetime  # noqa: E402
+from multiprocessing import get_context  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import demo_clips as D  # noqa: E402
+import promo_prep as PP  # noqa: E402
+
+OUT = D.OUT / "promo"
+BG = (11, 12, 15)
+GAP = 2
+N = 300
+CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
+MODEL = {"c": "C (camera only)", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR"}
+MODEL_COL = {"c": "#1D68FF", "cr_tok": "#8B4DC3", "cr_cfar_1": "#8B4DC3"}      # eval/style.py: camera blue, radar + camera purple
+
+
+def hexrgb(h: str) -> np.ndarray:
+    return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.float64)
+
+
+def ramp(top: str) -> np.ndarray:
+    """256 x 3 uint8: near-black -> the colour -> a light tint of it (the radar red family when top = eval/style.py R)."""
+    c = hexrgb(top)
+    k = np.array([[14, 15, 18], c * 0.35, c, c + (255 - c) * 0.65])
+    x = np.linspace(0, 1, 256)
+    out = np.stack([np.interp(x, [0, 0.3, 0.7, 1.0], k[:, i]) for i in range(3)], 1)
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+RED = ramp("#F0505A")
+RA_FLOOR = 15                     # RA tile: levels above each range's median that stay dark (15 levels = 2.8 dB), display only
+RED_RGB = tuple(int(v) for v in hexrgb("#F0505A"))
+
+GRIDS = {"3x3": (3, 3, ["info", "ra", "grt", "cam_lift", "lidar", "cfar", "cam_det:cr_tok", "bev_det:cr_tok", "bev_det:c"]),
+         "3x4": (3, 4, ["info", "cam_raw", "ra", "grt", "cam_lift", "lidar", "cfar", "bev_det:cr_cfar_1", "cam_det:c", "cam_det:cr_tok", "bev_det:c",
+                        "bev_det:cr_tok"])}
+
+
+def caption(tile: str, lifted: bool) -> str:
+    kind, _, col = tile.partition(":")
+    return {"info": "", "cam_raw": "Camera, as recorded", "cam_lift": "Camera (brightened)" if lifted else "Camera",
+            "lidar": "LiDAR BEV", "ra": "Radar spectrum (range x azimuth)", "grt": "Radar occupancy (GRT)", "cfar": "Radar points (CFAR)",
+            "cam_det": f"{MODEL.get(col, col)} detections", "bev_det": f"{MODEL.get(col, col)} BEV + detections"}[kind]
+
+
+class Seg:
+    """Per-process sources of one promo segment."""
+
+    def __init__(self, s: dict) -> None:
+        import cv2
+        self.s, self.trace = s, s["trace"]
+        self.T = s["t0"] + np.arange(N) / D.FPS
+        self.fan = D.Fan()
+        self.base = self.fan.base(False, False)
+        self.base_fov = self.fan.base(True, False)
+        gt = D.DATA / "cache/lidar_bev/clean" / self.trace
+        self.gt_ts, self.occ = np.load(gt / "ts.npy"), np.load(gt / "occ.npy", mmap_mode="r")
+        rb = D.DATA / "cache/radar_bev/clean" / self.trace
+        self.grt_ts, self.prob = np.load(rb / "ts.npy"), np.load(rb / "prob.npy", mmap_mode="r")
+        r = np.load(D.WORK / s["name"] / "radar.npz")
+        self.r_ts, self.r_frames, self.cfar, self.ra = r["ts"], r["frames"], r["cfar"], r["ra"]
+        cdir = D.DATA / "iq1m" / self.trace / "camera"
+        self.cts = np.fromfile(cdir / "ts", "f8")
+        self.cap = cv2.VideoCapture(str(cdir / "video.avi"))
+        self.cam_idx = D.hold(self.cts, self.T)
+        self.cap.set(cv2.CAP_PROP_POS_FRAMES, int(self.cam_idx[0]))
+        self.pos, self.frame = int(self.cam_idx[0]) - 1, None
+        self.gamma = self._gamma()
+        self.lidar_h = self._lidar_h()
+        self.dets = {c: D.Dets(self.trace, c, self.lidar_h) for c in MODEL}
+        self.occ5 = {c: np.load(D.DET_STORE / "occ" / c / f"{self.trace.replace('/', '__')}.npz") for c in MODEL}
+        lts = np.fromfile(D.DATA / "iq1m" / self.trace / "lidar/ts", "f8")
+        self.lidar_raw_ts = lts
+        self.cache = {}
+        from detect import gt_views as V
+        from detect.camera_labels import LabelCamera
+        self.V, self.cam = V, LabelCamera()
+
+    def _gamma(self) -> float:
+        if self.s["batch"] == "A":
+            return float(json.load(open(D.DATA / "labels/det_gt/work/rows.json"))["gamma"].get(self.trace, 1.0))
+        return D.clip_gamma({"root": D.DATA, "trace": self.trace, "t0": self.s["t0"], "t1": self.s["t1"]})
+
+    def _lidar_h(self) -> float:
+        """Batch A: the label stage's LiDAR height. Batch B (no stage): the 5th percentile of -z of the middle scan's points 3-10 m ahead (the ground)."""
+        f = D.DATA / "cache/det3d/openbox_pilot_in" / self.trace / "rows.json"
+        if f.exists():
+            return float(json.load(open(f))["lidar_height_m"])
+        import detect.iq1m_lidar as IL
+        IL.DATA = D.DATA
+        lf = IL.LidarFrames(self.trace, with_rfl=False)
+        p = lf.points(int(np.clip(np.searchsorted(lf.ts, self.T[N // 2]), 0, len(lf) - 1)))
+        m = (p[:, 0] > 3) & (p[:, 0] < 10) & (np.abs(p[:, 1]) < 3)
+        return float(-np.percentile(p[m, 2], 5))
+
+    def camera(self, k: int) -> np.ndarray:
+        """RGB camera frame at output frame k (sequential reads)."""
+        import cv2
+        ci = int(self.cam_idx[k])
+        while self.pos < ci:
+            ok, fr = self.cap.read()
+            if not ok:
+                raise RuntimeError(f"{self.trace}: camera frame {self.pos + 1} unreadable")
+            self.pos += 1
+            self.frame = fr
+        return cv2.cvtColor(self.frame, cv2.COLOR_BGR2RGB)
+
+    def lifted(self, img: np.ndarray) -> np.ndarray:
+        if self.gamma == 1.0:
+            return img
+        lut = np.clip(255.0 * (np.arange(256) / 255.0) ** self.gamma, 0, 255).astype(np.uint8)
+        return lut[img]
+
+    def cam_dets(self, img: np.ndarray, col: str, t: float, k: int) -> np.ndarray:
+        """Detections of the same 5 Hz row the model's BEV tile holds at output frame k, moved to the camera time t."""
+        img = img.copy()
+        ts = self.occ5[col]["ts"]
+        row_t = float(ts[int(D.hold(ts, np.array([self.T[k]]))[0])])
+        for b in self.dets[col].at(t, row_t):
+            c = D.DET_PED if b["group"] == "vru" else D.DET_VEH
+            for ln in self.V.box_polylines(self.cam, b):
+                D.dashed(img, ln, c, 4, False, 18.0, 10.0)
+        return img
+
+    def bev(self, kind: str, k: int, col: str = "") -> np.ndarray:
+        """Full 1920 x 1080 BEV frame of a source at output frame k (cached per source frame)."""
+        import cv2
+        t = self.T[k]
+        fan = self.fan
+        if kind == "lidar":
+            i = int(D.hold(self.gt_ts, np.array([t]))[0])
+        elif kind == "grt":
+            i = int(D.hold(self.grt_ts, np.array([t]))[0])
+        elif kind in ("cfar", "ra"):
+            i = int(D.hold(self.r_ts, np.array([t]))[0])
+        else:
+            i = int(D.hold(self.occ5[col]["ts"], np.array([t]))[0])
+        key = (kind, col, i)
+        if key in self.cache:
+            return self.cache[key]
+        if kind == "bev_det":
+            img = self.base_fov.copy()
+        else:
+            img = self.base.copy()
+        if kind == "lidar":
+            g = np.unpackbits(np.asarray(self.occ[i]), axis=-1, count=D.N_RNG).astype(bool)
+            g = cv2.dilate(g.astype(np.uint8), np.ones((2, 2), np.uint8)) > 0
+            m = g[fan.j, fan.ir]
+            fan.paint(img, np.broadcast_to(np.array((235, 235, 235), np.uint8), (len(m), 3)), m)
+        elif kind == "grt":
+            p = np.clip(np.asarray(self.prob[i], np.float64) / 255.0, 1e-6, 1 - 1e-6)
+            v = D.logit_heat(np.log(p / (1 - p)), D.opoint("rgrt_CR"))[fan.j, fan.ir]
+            fan.paint(img, RED[(60 + 195 * v).astype(np.uint8)], v > 0)
+        elif kind == "cfar":
+            g = np.unpackbits(self.cfar[i], axis=-1, count=D.N_RNG).astype(bool)
+            g = cv2.dilate(g.astype(np.uint8), np.ones((4, 4), np.uint8)) > 0
+            m = g[fan.j, fan.ir]
+            fan.paint(img, np.broadcast_to(np.array(RED_RGB, np.uint8), (len(m), 3)), m)
+        elif kind == "ra":
+            from bev.ra_to_bev import to_polar
+            x = self.ra[i]
+            d = x.astype(np.float64) - np.median(x, axis=0, keepdims=True)
+            v = to_polar(np.rint(255 * np.clip((d - RA_FLOOR) / (D.RA_CONTRAST_LEVELS - RA_FLOOR), 0, 1)).astype(np.uint8))[fan.j, fan.ir]
+            fan.paint(img, RED[(255 * v).astype(np.uint8)], np.ones(len(v), bool))
+        else:
+            from scoreboard.defs import FOV_COLS
+            lg = np.full((D.N_AZ, D.N_RNG), -99.0)
+            lg[FOV_COLS] = self.occ5[col]["levels"][i].astype(np.float64) * 0.1 - 10.0 + 0.05
+            v = D.logit_heat(lg, D.V5_OCC_THR)[fan.j, fan.ir]
+            fan.paint(img, ramp(MODEL_COL[col])[(60 + 195 * v).astype(np.uint8)], v > 0)
+            for b in self.dets[col].at(float(self.occ5[col]["ts"][i])):
+                c = D.DET_PED if b["group"] == "vru" else D.DET_VEH
+                D.dashed(img, D.box_corners_bev(b), c, 4, True, 12.0, 7.0)
+        self.cache = {kk: vv for kk, vv in self.cache.items() if kk[0] != kind or kk[1] != col}
+        self.cache[key] = img
+        return img
+
+
+def fit(img: np.ndarray, tw: int, th: int, bev: bool, crop_w: int) -> np.ndarray:
+    """Crop to the tile's aspect (BEV: a window around the ego at the bottom centre; camera: centred), then resize; never stretched."""
+    import cv2
+    if bev:
+        h = crop_w * 9 // 16
+        w = int(round(h * tw / th))
+        x0, y0 = D.APEX[0] - w // 2, D.APEX[1] + 10 - h
+        img = img[y0:y0 + h, x0:x0 + w]
+    else:
+        H, W = img.shape[:2]
+        w = min(W, int(round(H * tw / th)))
+        h = int(round(w * th / tw))
+        img = img[(H - h) // 2:(H - h) // 2 + h, (W - w) // 2:(W - w) // 2 + w]
+    return cv2.resize(img, (tw, th), interpolation=cv2.INTER_AREA)
+
+
+def render(task) -> str:
+    s, grid = task
+    import cv2
+    from PIL import Image, ImageDraw, ImageFont
+    os.nice(19)
+    cv2.setNumThreads(1)
+    rows, cols, tiles = GRIDS[grid]
+    out = OUT / f"{s['name']}_{grid}.mp4"
+    if out.exists():
+        return f"{out}: exists"
+    seg = Seg(s)
+    tw, th = (D.W - GAP * (cols - 1)) // cols, (D.H - GAP * (rows - 1)) // rows
+    f_cap = ImageFont.truetype(D.FONT_B, 22 if cols == 3 else 19)
+    f_title, f_txt, f_mono = ImageFont.truetype(D.FONT_B, 30 if cols == 3 else 25), ImageFont.truetype(D.FONT, 18 if cols == 3 else 16), \
+        ImageFont.truetype(D.FONT_M, 21 if cols == 3 else 18)
+    lts = seg.lidar_raw_ts
+    tmp = OUT / f".{out.stem}.part.mp4"
+    enc = subprocess.Popen([D.ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{D.W}x{D.H}", "-r", str(D.FPS), "-i", "-",
+                            "-frames:v", str(N), "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
+                            "-threads", "2", "-movflags", "+faststart", str(tmp)], stdin=subprocess.PIPE)
+    start = time.perf_counter()
+    for k in range(N):
+        t = seg.T[k]
+        cam = seg.camera(k)
+        canvas = np.full((D.H, D.W, 3), BG, np.uint8)
+        caps = []
+        for n, tile in enumerate(tiles):
+            r, c = divmod(n, cols)
+            x0, y0 = c * (tw + GAP), r * (th + GAP)
+            kind, _, col = tile.partition(":")
+            if kind == "info":
+                caps.append(None)
+                continue
+            if kind == "cam_raw":
+                im = fit(cam, tw, th, False, 0)
+            elif kind == "cam_lift":
+                im = fit(seg.lifted(cam), tw, th, False, 0)
+            elif kind == "cam_det":
+                im = fit(seg.cam_dets(seg.lifted(cam), col, float(seg.cts[seg.cam_idx[k]]), k), tw, th, False, 0)
+            else:
+                im = fit(seg.bev(kind, k, col), tw, th, True, CROP_W[s["id"]])
+            canvas[y0:y0 + th, x0:x0 + tw] = im
+            caps.append((x0, y0, caption(tile, seg.gamma != 1.0)))
+        pil = Image.fromarray(canvas)
+        d = ImageDraw.Draw(pil, "RGBA")
+        for cp in caps:
+            if cp is None:
+                continue
+            x0, y0, txt = cp
+            w = d.textlength(txt, font=f_cap)
+            d.rectangle([x0, y0, x0 + w + 20, y0 + (34 if cols == 3 else 30)], fill=(0, 0, 0, 140))
+            d.text((x0 + 10, y0 + 5), txt, font=f_cap, fill=(255, 255, 255))
+        # info tile (top left)
+        x0, y0 = 0, 0
+        cond = s["condition"].capitalize()
+        lines = [("Camera + radar fusion", f_title, (255, 255, 255)),
+                 (f"{cond}, red-rover rig, batch {s['batch']}", f_txt, (200, 205, 212)),
+                 (f"{datetime.fromtimestamp(t, D.TZ):%Y-%m-%d %H:%M:%S %Z}", f_txt, (200, 205, 212))]
+        y = y0 + 16
+        for txt, f, col in lines:
+            d.text((x0 + 22, y), txt, font=f, fill=col)
+            y += 42 if f is f_title else 26
+        y += 6
+        ri = int(seg.r_frames[int(D.hold(seg.r_ts, np.array([t]))[0])])
+        li = int(D.hold(lts, np.array([t]))[0])
+        for lab, v in (("radar", ri), ("lidar", li), ("camera", int(seg.cam_idx[k]))):
+            d.text((x0 + 22, y), f"{lab:<7}{v:06d}", font=f_mono, fill=(235, 235, 235))
+            y += 26
+        y += 10
+        for sw, txt in ((D.DET_PED, "pedestrian"), (D.DET_VEH, "vehicle  (dashed: model detections)")):
+            d.rectangle([x0 + 22, y + 5, x0 + 38, y + 21], outline=sw, width=3)
+            d.text((x0 + 48, y), txt, font=f_txt, fill=(200, 205, 212))
+            y += 26
+        note = ("C+R-GRT = camera + GRT radar tokens. Demo-only forwards (fold fifth s0); box sizes nominal" if s["batch"] == "A" else
+                "C+R-GRT = camera + GRT radar tokens. Demo-only forwards (fold fifth s0); detections only, no ground truth; box sizes nominal")
+        wrapped, line = [], ""
+        for wd in note.split():
+            if d.textlength(line + " " + wd, font=f_txt) > tw - 40:
+                wrapped.append(line)
+                line = wd
+            else:
+                line = (line + " " + wd).strip()
+        wrapped.append(line)
+        y = y0 + th - 14 - 22 * len(wrapped)
+        for line in wrapped:
+            d.text((x0 + 22, y), line, font=f_txt, fill=(160, 166, 175))
+            y += 22
+        frame = np.asarray(pil)
+        enc.stdin.write(frame.tobytes())
+        if k == N // 2:
+            cv2.imwrite(str(OUT / f"{out.stem}.png"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+    enc.stdin.close()
+    if enc.wait():
+        raise RuntimeError(f"ffmpeg failed on {out}")
+    os.replace(tmp, out)
+    return f"{out}: {N} frames in {time.perf_counter() - start:.0f}s"
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--only", nargs="*")
+    p.add_argument("--grids", nargs="*", default=list(GRIDS))
+    p.add_argument("--jobs", type=int, default=3)
+    a = p.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    tasks = [(s, g) for s in PP.promo_segments() for g in a.grids if not a.only or s["id"] in a.only]
+    for s, _ in tasks:
+        s["name"] = f"{s['id']}_{s['slug']}"
+    with get_context("spawn").Pool(a.jobs) as pool:
+        for msg in pool.imap_unordered(render, tasks):
+            print(msg, flush=True)
+    print("PROMO DONE", flush=True)
+
+
+if __name__ == "__main__":
+    main()
