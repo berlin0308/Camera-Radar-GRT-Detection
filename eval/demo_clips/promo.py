@@ -77,9 +77,11 @@ FINAL_CAPTION = {"cam_det:c": "C", "bev_det:c": "C (BEV)", "lidar": "L", "ra": "
 FINAL_KEY = "Boxes: model predictions; GT: labels. C camera, L LiDAR, R radar. Demo only; C / C+L / C+R box sizes nominal"
 
 
-def caption(tile: str, lifted: bool, grid: str = "") -> str:
+def caption(tile: str, lifted: bool, grid: str = "", gt: bool = False) -> str:
     if grid == "final":
         return FINAL_CAPTION.get(tile, "")
+    if tile == "lidar" and gt:
+        return "LiDAR BEV + GT"
     kind, _, col = tile.partition(":")
     return {"info": "", "cam_raw": "Camera, as recorded", "cam_lift": "Camera (brightened)" if lifted else "Camera",
             "lidar": "LiDAR BEV", "ra": "Radar spectrum (range x azimuth)", "grt": "Radar occupancy (GRT)", "cfar": "Radar points (CFAR)",
@@ -124,6 +126,7 @@ class Seg:
         lts = np.fromfile(D.DATA / "iq1m" / self.trace / "lidar/ts", "f8")
         self.lidar_raw_ts = lts
         self.cache = {}
+        self.gt = D.Boxes(self.trace, s["t0"], s["t1"]) if s["batch"] == "B" else None   # det-gt-rw-B-v1, label frames only (strict)
         from detect import gt_views as V
         from detect.camera_labels import LabelCamera
         self.V, self.cam = V, LabelCamera()
@@ -336,6 +339,8 @@ def render(task) -> str:
     if out.exists():
         return f"{out}: exists"
     seg = Seg(s)
+    if seg.gt is not None:
+        s["gt_cov"] = (seg.gt.n_labelled, seg.gt.n_display)
     tw, th = (D.W - GAP * (cols - 1)) // cols, (D.H - GAP * (rows - 1)) // rows
     f_cap = ImageFont.truetype(D.FONT_B, 22)
     f_title, f_txt, f_mono = ImageFont.truetype(D.FONT_B, 30 if cols == 3 else 25), ImageFont.truetype(D.FONT, 18 if cols == 3 else 16), \
@@ -354,7 +359,7 @@ def render(task) -> str:
         t = seg.T[k]
         cam = seg.camera(k)
         canvas = np.full((D.H, D.W, 3), BG, np.uint8)
-        caps = []
+        caps, notes = [], []
         for n, tile in enumerate(tiles):
             r, c = divmod(n, cols)
             x0, y0 = c * (tw + GAP), r * (th + GAP)
@@ -368,14 +373,22 @@ def render(task) -> str:
                 im = fit(seg.lifted(cam), tw, th, False, 0)
             elif kind == "grt_front":
                 im = front_view(seg, k, tw, th)
-            elif kind == "gt":
-                im = gt_pending(tw, th) if s["batch"] == "B" else fit(seg.bev("lidar", k), tw, th, True, CROP_W[s["id"]])
+            elif kind == "gt" or (kind == "lidar" and seg.gt is not None and grid != "final"):
+                if seg.gt is None:
+                    im = fit(seg.bev("lidar", k), tw, th, True, CROP_W[s["id"]])
+                else:                                            # LiDAR BEV + the frozen labels, only while the shown 5 Hz row is a label frame
+                    base_img = seg.bev("lidar", k).copy()
+                    gt_now = seg.gt.at(float(t))
+                    D.draw_boxes_bev(base_img, gt_now or [])
+                    im = fit(base_img, tw, th, True, CROP_W[s["id"]])
+                    if gt_now is None:
+                        notes.append((x0, y0, "no label on this frame"))
             elif kind == "cam_det":
                 im = fit(seg.cam_dets(seg.lifted(cam), col, float(seg.cts[seg.cam_idx[k]]), k), tw, th, False, 0)
             else:
                 im = fit(seg.bev(kind, k, col), tw, th, True, CROP_W[s["id"]])
             canvas[y0:y0 + th, x0:x0 + tw] = im
-            caps.append((x0, y0, caption(tile, seg.gamma != 1.0, grid)))
+            caps.append((x0, y0, caption(tile, seg.gamma != 1.0, grid, seg.gt is not None)))
         pil = Image.fromarray(canvas)
         d = ImageDraw.Draw(pil, "RGBA")
         for cp in caps:
@@ -385,12 +398,17 @@ def render(task) -> str:
             w = d.textlength(txt, font=f_cap)
             d.rectangle([x0, y0, x0 + w + 20, y0 + 34], fill=(0, 0, 0, 150))
             d.text((x0 + 10, y0 + 5), txt, font=f_cap, fill=(255, 255, 255))
+        for x0, y0, txt in notes:
+            w = d.textlength(txt, font=f_txt)
+            d.rectangle([x0 + tw - w - 24, y0 + th - 34, x0 + tw - 4, y0 + th - 6], fill=(0, 0, 0, 170))
+            d.text((x0 + tw - w - 14, y0 + th - 31), txt, font=f_txt, fill=(220, 222, 228))
         # info tile (top left)
         x0, y0 = 0, 0
         cond = s["condition"].capitalize()
         lines = [("Camera + radar fusion", f_title, (255, 255, 255)),
-                 (f"{cond}, red-rover rig, batch {s['batch']}", f_txt, (200, 205, 212)),
-                 (f"{datetime.fromtimestamp(t, D.TZ):%Y-%m-%d %H:%M:%S %Z}", f_txt, (200, 205, 212))]
+                 (f"{cond}, batch {s['batch']}, {datetime.fromtimestamp(t, D.TZ):%Y-%m-%d %H:%M:%S %Z}", f_txt, (200, 205, 212))]
+        if seg.gt is not None:
+            lines.append((f"GT: det-gt-rw-B-v1, {seg.gt.n_labelled} of {seg.gt.n_display} frames labelled", f_txt, (200, 205, 212)))
         y = y0 + 16
         for txt, f, col in lines:
             d.text((x0 + 22, y), txt, font=f, fill=col)
@@ -407,7 +425,7 @@ def render(task) -> str:
             d.text((x0 + 48, y), txt, font=f_txt, fill=(200, 205, 212))
             y += 26
         note = FINAL_KEY if grid == "final" else (MODEL_KEY + ". Demo only; box sizes nominal" if s["batch"] == "A" else
-                                                  MODEL_KEY + ". Demo only; no ground truth for batch B; box sizes nominal")
+                                                  "C+R-GRT = camera + GRT radar tokens. Demo only; GT on label frames only; box sizes nominal")
         wrapped, line = [], ""
         for wd in note.split():
             if d.textlength(line + " " + wd, font=f_txt) > tw - 40:
@@ -448,7 +466,8 @@ def card(s: dict, which: str, j: int, nc: int) -> np.ndarray:
                  ("", small, None), (PROJECT, small, (150, 156, 166))]
     else:
         lines = [(PROJECT, ImageFont.truetype(D.FONT_B, 44), (255, 255, 255)), ("", small, None),
-                 ("demo only  \u00b7  no ground truth for batch B  \u00b7  box sizes nominal", mid, (205, 210, 218)), ("", small, None),
+                 (("demo only  \u00b7  GT: det-gt-rw-B-v1, " + (f"{s['gt_cov'][0]} of {s['gt_cov'][1]} frames labelled" if s.get("gt_cov") else "batch A labels")
+                   + "  \u00b7  box sizes nominal"), mid, (205, 210, 218)), ("", small, None),
                  ("C camera, L LiDAR, R radar; R-GRT = GRT radar foundation model; R-CFAR = classical CFAR points", small, (170, 176, 186)),
                  ("Fold fifth seed 0 checkpoints; thresholds and NMS from validation, not tuned on this footage.", small, (150, 156, 166)),
                  ("Simple-BEV starts from a nuScenes camera encoder (non-commercial terms): not for the Oshkosh deliverable.", small, (150, 156, 166))]

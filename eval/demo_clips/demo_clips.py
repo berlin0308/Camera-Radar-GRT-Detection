@@ -59,6 +59,8 @@ B_NOTE = "batch B, raw sensors, no detections yet"
 LABELS = DATA / "labels/det_gt/det-gt-rw-A-v1"
 LOGITS = DATA / "scoreboard_v4/logits/realworld/fifth/s0"
 OPOINTS = ROOT / "data_s4/scoreboard_v4/opoints.json"     # formal store, read only
+RW_B = ROOT / "data_s4/realworld_B"                             # batch B data root (realworld/rw_protocol.py), read only
+LABELS_B = RW_B / "labels/det_gt/det-gt-rw-B-v1"               # frozen batch B labels (PR #79), read only
 DET_STORE = ROOT / "data_s4/realworld_v4/explore/demo_v5det"   # eval/demo_clips/v5_demo_det.py: demo-only v5 forwards (not a formal result)
 DET_COLS = {"c": "C", "cr_grt": "C+R-GRT", "cr_cfar": "C+R-CFAR"}
 DET_PED, DET_VEH = (255, 70, 210), (255, 225, 0)           # RGB: model detections, magenta pedestrian, yellow vehicle (dashed)
@@ -221,19 +223,41 @@ def draw_boxes_bev(img: np.ndarray, boxes: list) -> None:
         cv2.polylines(img, [np.rint(box_corners_bev(b)).astype(np.int32)], True, col, 3, cv2.LINE_AA)
 
 
+def pose_file(trace: str) -> Path:
+    """The KISS-ICP pose of a capture: the data root's _radar/pose.npz, else the batch-B pose run (data/results/realworld/pose/<capture>)."""
+    f = DATA / "iq1m" / trace / "_radar/pose.npz"
+    return f if f.exists() else FULL_DATA / "results/realworld/pose" / trace.split("/")[1] / "pose.npz"
+
+
 class Boxes:
-    """det-gt-rw-A-v1 counted boxes per label row (deduplicated as the scorer does), moved into the frame of any time with the ego pose."""
+    """Counted label boxes per label row (deduplicated as the scorer does: detect.gt_build state S0 + dedup), moved into the frame of any time with the
+    ego pose. Batch A: det-gt-rw-A-v1, from the nearest label row (as the batch-A clips always did). Batch B: det-gt-rw-B-v1, strict: only while the
+    display's latest 5 Hz GT row is itself a label row (never carried to an unlabelled row); at() returns None there."""
 
     def __init__(self, trace: str, t0: float, t1: float) -> None:
         from detect.gt_build import dedup, state
-        recs = [b for b in json.load(open(LABELS / "boxes.json")) if b["trace"] == trace]
-        rows = [int(r) for r in json.load(open(LABELS / "rows.json"))["traces"][trace]]
+        b_rows = json.load(open(LABELS_B / "rows.json"))["traces"] if LABELS_B.exists() else {}
+        a_rows = json.load(open(LABELS / "rows.json"))["traces"] if LABELS.exists() else {}
+        self.strict = trace not in a_rows
+        labels = LABELS if not self.strict else LABELS_B
+        recs = [b for b in json.load(open(labels / "boxes.json")) if b["trace"] == trace] if (a_rows or b_rows) else []
+        rows = [int(r) for r in (a_rows if not self.strict else b_rows).get(trace, [])]
         gt = DATA / "cache/lidar_bev/clean" / trace
         ts, lts = np.load(gt / "ts.npy"), np.load(gt / "lidar_ts.npy")
+        if self.strict and rows:                                # label rows index batch B's GT cache: the same export, checked row for row
+            tsb = np.load(RW_B / "cache/lidar_bev/clean" / trace / "ts.npy")
+            if not np.array_equal(tsb, ts):
+                raise ValueError(f"{trace}: GT rows differ from batch B's root")
+        self.gt_ts = ts
+        self.label_set = set(rows)
+        self.n_display = int(((ts >= t0) & (ts <= t1)).sum())
+        self.n_labelled = int(sum(1 for r in rows if t0 <= ts[r] <= t1))
         rows = [r for r in rows if t0 - 1.0 <= ts[r] <= t1 + 1.0]
         self.rows = np.array(rows, int)
         self.rts, self.lts = ts[self.rows], lts[self.rows]
-        stage = json.load(open(DATA / "cache/det3d/openbox_pilot_in" / trace / "rows.json"))
+        stage_root = DATA if not self.strict else RW_B
+        sf = stage_root / "cache/det3d/openbox_pilot_in" / trace / "rows.json"
+        stage = json.load(open(sf)) if sf.exists() else {"lidar_height_m": 1.2}
         self.lidar_h = float(stage["lidar_height_m"])
         self.by_row = {}
         for r in rows:
@@ -245,7 +269,7 @@ class Boxes:
                         rs.append(b)
             kept = {id(t) for t in dedup(tr, rs)}
             self.by_row[r] = [{**b, "group": t.group} for t, b in zip(tr, rs) if id(t) in kept and t.kind == "counted"]
-        pose = np.load(DATA / "iq1m" / trace / "_radar/pose.npz")
+        pose = np.load(pose_file(trace))
         self.pt, self.pos, self.rot = pose["t"], pose["pos"], pose["rot"]
 
     def _pose(self, t: float):
@@ -253,8 +277,15 @@ class Boxes:
         w = float(np.clip((t - self.pt[i - 1]) / (self.pt[i] - self.pt[i - 1]), 0, 1))
         return self.rot[i if w > 0.5 else i - 1], (1 - w) * self.pos[i - 1] + w * self.pos[i]
 
-    def at(self, t: float, row_t: float | None = None) -> list:
-        """Boxes of the label row nearest t (or nearest row_t when given: the row another panel shows), in the LiDAR frame at time t."""
+    def at(self, t: float, row_t: float | None = None):
+        """Boxes of the label row nearest t (or nearest row_t when given: the row another panel shows), in the LiDAR frame at time t.
+        Strict (batch B labels): None unless the latest 5 Hz GT row at or before t (or row_t) is a label row."""
+        if type(self) is Boxes and self.strict:
+            q = t if row_t is None else row_t
+            g = int(np.searchsorted(self.gt_ts, q + 1e-6, side="right") - 1)
+            if g < 0 or g not in self.label_set:                 # before the first GT row, or an unlabelled row: no GT
+                return None
+            row_t = float(self.gt_ts[g])
         if not len(self.rows):
             return []
         k = int(np.argmin(np.abs(self.rts - (t if row_t is None else row_t))))
@@ -300,7 +331,7 @@ class Dets(Boxes):
                 l, w = size.get((x, y), (l, w))
                 out.append({"group": g, "score": sc, "x": x, "y": y, "z": -self.lidar_h + h / 2, "l": l, "w": w, "h": h, "yaw": yaw[(x, y)], "source": "v5"})
             self.by_row[int(r)] = out
-        pose = np.load(DATA / "iq1m" / trace / "_radar/pose.npz")
+        pose = np.load(pose_file(trace))
         self.pt, self.pos, self.rot = pose["t"], pose["pos"], pose["rot"]
 
 
@@ -332,6 +363,13 @@ def draw_dets_bev(img: np.ndarray, dets: list, scores: bool) -> None:
         dashed(img, c, col, 3, True, 10.0, 6.0)
         if scores:
             cv2.putText(img, f"{b['score']:.2f}", (int(c[:, 0].max()) + 4, int(c[:, 1].min()) + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, col, 1, cv2.LINE_AA)
+
+
+def b_gt_legend(boxes: "Boxes", gt_now) -> list:
+    """Batch B label legend: coverage, and whether this frame has a label frame (labels are never carried to unlabelled rows)."""
+    head = f"GT: det-gt-rw-B-v1, {boxes.n_labelled} of {boxes.n_display} frames labelled (5 Hz rows of this window)"
+    now = "label frame: solid boxes are the frozen labels" if gt_now is not None else "no label on this frame"
+    return [(None, head), (PED if gt_now is not None else None, now + ("  (cyan pedestrian, green vehicle)" if gt_now is not None else ""))]
 
 
 def det_legend(col: str, d: Dets) -> list:
@@ -446,8 +484,11 @@ def views_of(seg: dict, gamma: float) -> list:
     out = []
     if seg["batch"] == "B":
         for name, g in [("camera", 1.0)] + ([("camera_lifted", gamma)] if gamma != 1.0 else []):
-            out.append((name, "camera", {"gamma": g, "boxes": False}))
-        for name, src in (("bev_lidar", "lidar_raw"), ("ra_spectrum", "ra"), ("ra_spectrum_contrast", "ra_contrast")):
+            for boxes in (False, True):                          # boxes: det-gt-rw-B-v1, on label frames only (Boxes strict)
+                out.append((name + ("_boxes" if boxes else ""), "camera", {"gamma": g, "boxes": boxes}))
+        for boxes in (False, True):
+            out.append(("bev_lidar" + ("_boxes" if boxes else ""), "bev", {"src": "lidar_raw", "boxes": boxes}))
+        for name, src in (("ra_spectrum", "ra"), ("ra_spectrum_contrast", "ra_contrast")):
             out.append((name, "bev", {"src": src, "boxes": False}))
         return [(n + ("" if lab else "_bare"), fam, {**kw, "labels": lab}) for n, fam, kw in out for lab in (True, False)]
     cams = [("camera", 1.0)] + ([("camera_lifted", gamma)] if gamma != 1.0 else [])
@@ -520,8 +561,10 @@ def render_view(task) -> str:
                 img = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 if table is not None:
                     img = table[img]
+                gt_now = None
                 if cam is not None:
-                    for b in boxes.at(float(cts[ci])):
+                    gt_now = boxes.at(float(cts[ci]))
+                    for b in gt_now or []:
                         col = PED if b["group"] == "vru" else VEH
                         for ln in V.box_polylines(cam, V.drawn(b, boxes.lidar_h)):
                             cv2.polylines(img, [np.rint(ln).astype(np.int32)], False, col, 3, cv2.LINE_AA)
@@ -542,7 +585,7 @@ def render_view(task) -> str:
                 legend = ([(None, "boxes: det-gt-rw-A-v1 labels (1.25 Hz label rows, moved with the ego pose)"), (PED, "pedestrian"), (VEH, "vehicle")]
                           if kw["boxes"] else [(None, "30 Hz camera, the radar and LiDAR views share this clock")])
                 if seg["batch"] == "B":
-                    legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
+                    legend = [(None, B_NOTE + ": no model has been run on this clip")] + (b_gt_legend(boxes, gt_now) if kw["boxes"] else legend)
                 if dets is not None:
                     title = f"Camera with {DET_COLS[kw['det']]} detections" + ("" if g == 1.0 else f" (brightened, gamma {g:.2f})")
                     legend = det_legend(kw["det"], dets)
@@ -563,8 +606,10 @@ def render_view(task) -> str:
                 img = base.copy()
                 rgb, mask = get(int(i), fan)
                 fan.paint(img, rgb, mask)
+                gt_now = None
                 if boxes is not None:
-                    draw_boxes_bev(img, boxes.at(float(ts[i])))
+                    gt_now = boxes.at(float(ts[i]))
+                    draw_boxes_bev(img, gt_now or [])
                 if dets is not None:
                     draw_dets_bev(img, dets.at(float(ts[i])), kw["labels"])
                 last = i
@@ -574,9 +619,11 @@ def render_view(task) -> str:
                 legend = [(None, desc), (None, f"{rate}   |   orange lines: camera field of view   |   rings every 5 m")]
                 if seg["batch"] == "B":
                     legend = [(None, B_NOTE + ": no model has been run on this clip")] + legend
+                    if kw["boxes"]:
+                        legend = b_gt_legend(boxes, gt_now) + legend
                 if dets is not None:
                     legend = det_legend(kw["det"], dets) + legend
-                elif kw["boxes"]:
+                elif kw["boxes"] and seg["batch"] == "A":
                     legend = [(PED, "pedestrian"), (VEH, "vehicle  (det-gt-rw-A-v1 labels, 1.25 Hz label rows, moved with the ego pose)")] + legend
                 bar = {"lidar": None, "lidar_raw": None, "cfar": None, **{f"v5_{c}": (INFERNO, "logit -3.5", "logit +4") for c in DET_COLS}, "ra": (VIRIDIS, "103 dB", "151 dB"),
                        "ra_contrast": (VIRIDIS, "range median", "+11 dB")}.get(src, (INFERNO, "threshold", "logit +4"))
@@ -751,9 +798,14 @@ def cmd_readme(a) -> None:
           "camera-based maps are blank outside it. Every BEV view has the same geometry (ego at the bottom centre, 22.4 m radius, 40 px/m), "
           "so bare views can be stacked or cross-faded in a slide.", "",
           "## Batch B extras (06, 07): " + B_NOTE, "",
-          "Night-rain clips recorded 2026-11-15 (batch B, `data/iq1m/realworld/2026-11-15.*`). They have no labels and no stored model output, "
-          "and no model was run on them, so they have raw views only: `camera` (and `camera_lifted`), `bev_lidar` (every LiDAR return in GRT's "
-          "height band, 10 Hz: the recipe of the GT export, not the exported cache, which batch B does not have) and the two RA spectrum views.", "",
+          "**Ground truth coverage (det-gt-rw-B-v1, frozen, PR #79)**, 5 Hz rows of each window with a label frame: "
+          + "; ".join(f"`{s['name']}` {b.n_labelled} of {b.n_display}" for s in segs if s["batch"] == "B"
+                      for b in [Boxes(s["trace"], s["t0"], s["t1"])]) + ".", "",
+          "Night-rain clips recorded 2026-11-15 (batch B, `data/iq1m/realworld/2026-11-15.*`). No model was run on them. Views: `camera` (and "
+          "`camera_lifted`), `bev_lidar` (every LiDAR return in GRT's height band, 10 Hz: the recipe of the GT export), the two RA spectrum views, "
+          "and `camera_boxes`, `camera_lifted_boxes`, `bev_lidar_boxes`. These draw the frozen counted labels (solid cyan / green as batch A, ignore "
+          "regions not drawn) only while the shown 5 Hz row is a label frame, never carried to an unlabelled row. The labelled versions say "
+          "'no label on this frame' otherwise; the bare versions show no boxes there.", "",
           "## Model detections (v5, segments 01-05)", "",
           "Demo-only forwards of the v5 detection models C, C+R-GRT and C+R-CFAR (fold fifth, seed 0 checkpoints, never retrained or re-thresholded here) on every "
           "stride-4 row (5 Hz) of the five windows, by `eval/demo_clips/v5_demo_det.py` into `data_s4/realworld_v4/explore/demo_v5det` (not a formal result). "

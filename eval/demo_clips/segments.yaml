@@ -40,7 +40,7 @@
   start_s: 1.0
   dur_s: 10.0
   condition: night, rain
-  reason: "Batch B night rain at a lit crosswalk: two pedestrians walk towards and past the rig on wet pavement (raw sensors only)."
+  reason: "Batch B night rain at a lit crosswalk: two pedestrians walk towards and past the rig on wet pavement (raw sensors; frozen labels on label frames)."
 - id: "07"
   slug: night-rain_street-cars
   batch: B
@@ -48,4 +48,4 @@
   start_s: 9.5
   dur_s: 10.0
   condition: night, rain
-  reason: "Batch B night rain on a street with traffic lights: cars pass at 10-20 m with headlights on wet asphalt, one very close near the end (raw sensors only)."
+  reason: "Batch B night rain on a street with traffic lights: cars pass at 10-20 m with headlights on wet asphalt, one very close near the end (raw sensors; frozen labels on label frames)."
