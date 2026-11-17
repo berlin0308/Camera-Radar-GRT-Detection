@@ -2,7 +2,7 @@
 
 Real capture batch B consists of 18 clips recorded on 11/15 between 18:57 and 19:29. The sender cut them from 5 source traces; the index is `data/iq1m/realworld_incoming/2026-11-15_clipsA/clips.csv`. Each clip went through `realworld/curate.py` unchanged, as batch `B` in `configs/realworld_curate.yaml`.
 
-**Use (Po-Lin, 11/17 via main): demo material, and labelled for evaluation** ("當demo 素材 也要標注來評估"). It is labelled with batch A's pipeline as `det-gt-rw-B-v1` (`docs/designs/realworld-det-labels.md` §11, own dataset card). Nothing trains on it, and it is in no v5 table; how it enters a results table is decided later.
+**Use (Po-Lin, 11/17 via main): demo material, and labelled for evaluation** ("當demo 素材 也要標注來評估"). It is labelled with batch A's pipeline and frozen as `det-gt-rw-B-v1` (`docs/designs/realworld-det-labels.md` §11; card `docs/results/det-gt-rw-B-v1-card.md`). Nothing trains on it, and it is in no v5 table; how it enters a results table is decided later.
 
 **Final curation (11/17, re-curated; this is what the labels use).**
 - **Pitch limit for batch B only: −10° to +8°.** Po-Lin answered "可以" to relaxing the tilt limit (`tilt_by_batch: B` in `configs/realworld_curate.yaml`; `curate.batch_cfg`). Batch A still reads v4's −5° to +8°.

@@ -472,3 +472,16 @@ Po-Lin, 2026-11-17 via main: relax the tilt limit to −10° for batch B ("可�
 - Routes: owner 353, accepted 132 (Claude `high`, not on his page). Nothing pending, no extra page.
 - **Amendment 5** (`longbox`): 5 long OpenBox VRU boxes; refit 2, ignore 3 (far side not clearly denser 2, refit still 2.1 m long 1). Of the 5, 3 are counted pedestrians.
 - **Frame audit page** (`frame-page`): 30 night frames, 7 pedestrian boxes, 18 vehicle boxes and 3 ignore regions in the scored region. https://claude.ai/artifact/LtrTRoD9gNgPt1StCPkCrB, collection `frames`; probe row written and deleted.
+
+**Frame audit result (11/17; Po-Lin answered all 30 night frames, export `work/human/frame_export_2026-11-17/frames`; `frame-score` → `owner/frame_result.json`).** Report-only (det-v1 §3.6.2), as for batch A.
+- GT recall: pedestrian 7 / 9 = 0.78 [0.45, 0.94]; vehicle 18 / 26 = 0.69 [0.50, 0.83] (ignore regions as covered: 0.82, 0.70).
+- The same two kinds of miss as batch A: both pedestrian misses are det-v1's dedup removing a second person 0.6–0.8 m away (19:05 rows 68 and 104); 7 of the 8 vehicle misses are cars no source boxed; 1 is in a frame whose `unclear` vehicle is an ignore region (19:04 row 24).
+
+**Frozen: `det-gt-rw-B-v1` (11/17)**, as the brief from main asked ("ending in a frozen det-gt-rw-B-v1"), with det-v1's dedup unchanged and the frame audit disclosed, as Po-Lin decided for batch A ("Freeze and disclose").
+- Path: `data_s4/realworld_B/labels/det_gt/det-gt-rw-B-v1/`, from branch commit `843f25ca`; the manifest records `configs/det_protocol_rw_B.yaml`.
+  - `boxes.json`: sha256 `233fb158c8309af5ac9fadf8c9f9052b35659b459aa68f9731af93b1ce812211`
+  - `MANIFEST.json`: sha256 `49d20e1dfb37b095a7a30d2624276f35d61adf663b784151635d39d76eb05618`
+  - `rows.json`: sha256 `2d928159d0029c4cc097e1cbf3aac7989593845f86a0f648aa7e9b37eb79c9b6`
+- Records: owner 353, accepted 132, geometry 3. Label rows 353 (161 empty).
+- Truth under S0: counted pedestrian 115 (75 near), counted vehicle 207; ignore regions VRU 34, vehicle 2.
+- **Dataset card:** `docs/results/det-gt-rw-B-v1-card.md`.
