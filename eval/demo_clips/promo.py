@@ -37,9 +37,12 @@ import promo_prep as PP  # noqa: E402
 OUT = D.OUT / "promo"
 BG = (11, 12, 15)
 GAP = 2
-N = 300
-CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
-MODEL = {"c": "C (camera only)", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR"}
+CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120, "F1": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
+MODEL = {"c": "C", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR"}
+MODEL_KEY = "C = camera only;  C+R-GRT = camera + GRT radar tokens;  C+R-CFAR = camera + CFAR radar points"
+PROJECT = "MSCV Capstone: GRT radar fusion for adverse driving"
+CARD_S = 2.0                                                   # title and end card length of the final cut
+VEH_STYLE = os.environ.get("PROMO_VEH_STYLE", "box")           # "box" (nominal footprint) or "marker" (centre ring): display only, same detections
 MODEL_COL = {"c": "#1D68FF", "cr_tok": "#8B4DC3", "cr_cfar_1": "#8B4DC3"}      # eval/style.py: camera blue, radar + camera purple
 
 
@@ -78,7 +81,7 @@ class Seg:
     def __init__(self, s: dict) -> None:
         import cv2
         self.s, self.trace = s, s["trace"]
-        self.T = s["t0"] + np.arange(N) / D.FPS
+        self.T = s["t0"] + np.arange(int(round((s["t1"] - s["t0"]) * D.FPS))) / D.FPS
         self.fan = D.Fan()
         self.base = self.fan.base(False, False)
         self.base_fov = self.fan.base(True, False)
@@ -118,7 +121,7 @@ class Seg:
         import detect.iq1m_lidar as IL
         IL.DATA = D.DATA
         lf = IL.LidarFrames(self.trace, with_rfl=False)
-        p = lf.points(int(np.clip(np.searchsorted(lf.ts, self.T[N // 2]), 0, len(lf) - 1)))
+        p = lf.points(int(np.clip(np.searchsorted(lf.ts, self.T[len(self.T) // 2]), 0, len(lf) - 1)))
         m = (p[:, 0] > 3) & (p[:, 0] < 10) & (np.abs(p[:, 1]) < 3)
         return float(-np.percentile(p[m, 2], 5))
 
@@ -147,6 +150,15 @@ class Seg:
         row_t = float(ts[int(D.hold(ts, np.array([self.T[k]]))[0])])
         for b in self.dets[col].at(t, row_t):
             c = D.DET_PED if b["group"] == "vru" else D.DET_VEH
+            if b["group"] == "vehicle" and VEH_STYLE == "marker":
+                uv, ok = self.cam.pixels(np.array([[b["x"], b["y"], -self.lidar_h + h] for h in (0.0, 0.75, 1.5)]))
+                if ok.all():
+                    import cv2
+                    u, v = uv[1]
+                    rad = max(8, int(abs(uv[2, 1] - uv[0, 1]) / 2))
+                    cv2.circle(img, (int(u), int(v)), rad, c, 4, cv2.LINE_AA)
+                    cv2.circle(img, (int(u), int(v)), 5, c, -1, cv2.LINE_AA)
+                continue
             for ln in self.V.box_polylines(self.cam, b):
                 D.dashed(img, ln, c, 4, False, 18.0, 10.0)
         return img
@@ -199,6 +211,11 @@ class Seg:
             fan.paint(img, ramp(MODEL_COL[col])[(60 + 195 * v).astype(np.uint8)], v > 0)
             for b in self.dets[col].at(float(self.occ5[col]["ts"][i])):
                 c = D.DET_PED if b["group"] == "vru" else D.DET_VEH
+                if b["group"] == "vehicle" and VEH_STYLE == "marker":
+                    u, v = D.APEX[0] - b["y"] * D.PPM, D.APEX[1] - b["x"] * D.PPM
+                    cv2.circle(img, (int(u), int(v)), 26, c, 4, cv2.LINE_AA)
+                    cv2.circle(img, (int(u), int(v)), 6, c, -1, cv2.LINE_AA)
+                    continue
                 D.dashed(img, D.box_corners_bev(b), c, 4, True, 12.0, 7.0)
         self.cache = {kk: vv for kk, vv in self.cache.items() if kk[0] != kind or kk[1] != col}
         self.cache[key] = img
@@ -228,21 +245,28 @@ def render(task) -> str:
     os.nice(19)
     cv2.setNumThreads(1)
     rows, cols, tiles = GRIDS[grid]
-    out = OUT / f"{s['name']}_{grid}.mp4"
+    final = s["id"].startswith("F")
+    odir = OUT / "final" if final else OUT
+    odir.mkdir(parents=True, exist_ok=True)
+    out = odir / f"{s['name']}_{grid}{'' if VEH_STYLE == 'box' else '_' + VEH_STYLE}.mp4"
     if out.exists():
         return f"{out}: exists"
     seg = Seg(s)
     tw, th = (D.W - GAP * (cols - 1)) // cols, (D.H - GAP * (rows - 1)) // rows
-    f_cap = ImageFont.truetype(D.FONT_B, 22 if cols == 3 else 19)
+    f_cap = ImageFont.truetype(D.FONT_B, 22)
     f_title, f_txt, f_mono = ImageFont.truetype(D.FONT_B, 30 if cols == 3 else 25), ImageFont.truetype(D.FONT, 18 if cols == 3 else 16), \
         ImageFont.truetype(D.FONT_M, 21 if cols == 3 else 18)
     lts = seg.lidar_raw_ts
-    tmp = OUT / f".{out.stem}.part.mp4"
+    tmp = odir / f".{out.stem}.part.mp4"
+    n_frames = len(seg.T)
+    nc = int(round(CARD_S * D.FPS)) if final else 0
     enc = subprocess.Popen([D.ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{D.W}x{D.H}", "-r", str(D.FPS), "-i", "-",
-                            "-frames:v", str(N), "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
+                            "-frames:v", str(n_frames + 2 * nc), "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
                             "-threads", "2", "-movflags", "+faststart", str(tmp)], stdin=subprocess.PIPE)
     start = time.perf_counter()
-    for k in range(N):
+    for j in range(nc):
+        enc.stdin.write(card(s, "title", j, nc).tobytes())
+    for k in range(n_frames):
         t = seg.T[k]
         cam = seg.camera(k)
         canvas = np.full((D.H, D.W, 3), BG, np.uint8)
@@ -271,7 +295,7 @@ def render(task) -> str:
                 continue
             x0, y0, txt = cp
             w = d.textlength(txt, font=f_cap)
-            d.rectangle([x0, y0, x0 + w + 20, y0 + (34 if cols == 3 else 30)], fill=(0, 0, 0, 140))
+            d.rectangle([x0, y0, x0 + w + 20, y0 + 34], fill=(0, 0, 0, 150))
             d.text((x0 + 10, y0 + 5), txt, font=f_cap, fill=(255, 255, 255))
         # info tile (top left)
         x0, y0 = 0, 0
@@ -294,8 +318,8 @@ def render(task) -> str:
             d.rectangle([x0 + 22, y + 5, x0 + 38, y + 21], outline=sw, width=3)
             d.text((x0 + 48, y), txt, font=f_txt, fill=(200, 205, 212))
             y += 26
-        note = ("C+R-GRT = camera + GRT radar tokens. Demo-only forwards (fold fifth s0); box sizes nominal" if s["batch"] == "A" else
-                "C+R-GRT = camera + GRT radar tokens. Demo-only forwards (fold fifth s0); detections only, no ground truth; box sizes nominal")
+        note = (MODEL_KEY + ". Demo only; box sizes nominal" if s["batch"] == "A" else
+                MODEL_KEY + ". Demo only; no ground truth for batch B; box sizes nominal")
         wrapped, line = [], ""
         for wd in note.split():
             if d.textlength(line + " " + wd, font=f_txt) > tw - 40:
@@ -310,13 +334,44 @@ def render(task) -> str:
             y += 22
         frame = np.asarray(pil)
         enc.stdin.write(frame.tobytes())
-        if k == N // 2:
-            cv2.imwrite(str(OUT / f"{out.stem}.png"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+        if k == int(round(s.get("still_s", (s["t1"] - s["t0"]) / 2) * D.FPS)):
+            cv2.imwrite(str(odir / f"{out.stem}.png"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+    for j in range(nc):
+        enc.stdin.write(card(s, "end", j, nc).tobytes())
     enc.stdin.close()
     if enc.wait():
         raise RuntimeError(f"ffmpeg failed on {out}")
     os.replace(tmp, out)
-    return f"{out}: {N} frames in {time.perf_counter() - start:.0f}s"
+    return f"{out}: {n_frames} + {2 * nc} card frames in {time.perf_counter() - start:.0f}s"
+
+
+def card(s: dict, which: str, j: int, nc: int) -> np.ndarray:
+    """A 2 s title or end card on the dark background; the text fades in over the first 0.4 s and out over the last 0.4 s."""
+    from PIL import Image, ImageDraw, ImageFont
+    f = int(0.4 * D.FPS)
+    a = min(1.0, (j + 1) / f, (nc - j) / f)
+    im = Image.new("RGB", (D.W, D.H), BG)
+    d = ImageDraw.Draw(im)
+    big, mid, small = ImageFont.truetype(D.FONT_B, 66), ImageFont.truetype(D.FONT, 32), ImageFont.truetype(D.FONT, 24)
+    when = datetime.fromtimestamp(s["t0"], D.TZ)
+    if which == "title":
+        lines = [("Camera + radar at night", big, (255, 255, 255)), ("", small, None),
+                 (f"{s['condition'].capitalize()}, {when:%Y-%m-%d %H:%M %Z}, red-rover rig (batch {s['batch']})", mid, (205, 210, 218)),
+                 ("", small, None), (PROJECT, small, (150, 156, 166))]
+    else:
+        lines = [(PROJECT, ImageFont.truetype(D.FONT_B, 44), (255, 255, 255)), ("", small, None),
+                 ("demo only  \u00b7  no ground truth for batch B  \u00b7  box sizes nominal", mid, (205, 210, 218)), ("", small, None),
+                 (MODEL_KEY, small, (170, 176, 186)),
+                 ("Fold fifth seed 0 checkpoints; thresholds and NMS from validation, not tuned on this footage.", small, (150, 156, 166)),
+                 ("Simple-BEV starts from a nuScenes camera encoder (non-commercial terms): not for the Oshkosh deliverable.", small, (150, 156, 166))]
+    hs = [(fn.getbbox("Ag")[3] + 14) for _, fn, _ in lines]
+    y = (D.H - sum(hs)) // 2
+    for (txt, fn, col), h in zip(lines, hs):
+        if txt:
+            w = d.textlength(txt, font=fn)
+            d.text(((D.W - w) / 2, y), txt, font=fn, fill=tuple(int(BG[i] + (col[i] - BG[i]) * a) for i in range(3)))
+        y += h
+    return np.asarray(im)
 
 
 def main() -> None:

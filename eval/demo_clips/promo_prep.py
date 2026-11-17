@@ -42,8 +42,11 @@ def promo_segments() -> list:
     for s in yaml.safe_load(open(HERE / "promo.yaml")):
         r = win[(s["capture"], int(s["window"]))]
         assert r["batch"] == s["batch"], s
-        out.append({**s, "trace": f"realworld/{s['capture']}", "t0": float(r["t0"]), "t1": float(r["t1"]), "name": f"{s['id']}_{s['slug']}",
-                    "condition": r["condition"]})
+        t0, t1 = float(r["t0"]), float(r["t1"])
+        if "start_s" in s:                                   # a custom span: seconds from the capture's first radar frame (the window gives batch / condition)
+            r0 = float(np.fromfile(FULL_DATA / "iq1m/realworld" / s["capture"] / "radar/ts", "f8")[0])
+            t0, t1 = r0 + float(s["start_s"]), r0 + float(s["start_s"]) + float(s["dur_s"])
+        out.append({**s, "trace": f"realworld/{s['capture']}", "t0": t0, "t1": t1, "name": f"{s['id']}_{s['slug']}", "condition": r["condition"]})
     return out
 
 

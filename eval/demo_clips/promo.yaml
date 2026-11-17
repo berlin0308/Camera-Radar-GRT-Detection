@@ -19,3 +19,12 @@
   capture: 2026-11-15.19-10-22
   window: 0
   batch: B
+# Final promo cut (Po-Lin, 2026-11-17: "P3 3x4"): the longest useful continuous stretch of the same clip. The clip has 21.6 s of radar; before 5 s the rig
+# faces a wall, 6-9 s it pans to the intersection, 9-21 s cars cross close in front.
+- id: F1
+  slug: night_intersection-cars_final
+  capture: 2026-11-15.19-13-54
+  window: 1
+  batch: B
+  start_s: 5.0
+  dur_s: 15.5
