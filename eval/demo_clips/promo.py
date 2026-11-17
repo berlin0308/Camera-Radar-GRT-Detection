@@ -69,10 +69,10 @@ GRIDS = {"3x3": (3, 3, ["info", "ra", "grt", "cam_lift", "lidar", "cfar", "cam_d
                         "bev_det:cr_tok"]),
          # Po-Lin's final layout (2026-11-17): rows = camera / CFAR / GRT families, columns = sensor view, single sensor, fusion, LiDAR reference
          "final": (3, 4, ["info", "cam_det:c", "bev_det:c", "lidar",
-                          "ra", "rbev_det:r_cfar_1", "bev_det:cr_cfar_1", "bev_det:c_l",
+                          "ra", "rbev_det:r_cfar_1", "bev_det:cr_cfar_1", "bev_feat:c_l",
                           "grt_front", "rbev_det:r_grt", "bev_det:cr_tok", "gt"])}
 FINAL_CAPTION = {"cam_det:c": "C", "bev_det:c": "C (BEV)", "lidar": "L", "ra": "R (range x azimuth)", "rbev_det:r_cfar_1": "R-CFAR",
-                 "bev_det:cr_cfar_1": "C+R-CFAR", "bev_det:c_l": "C+L", "grt_front": "R-GRT (front view)", "rbev_det:r_grt": "R-GRT",
+                 "bev_det:cr_cfar_1": "C+R-CFAR", "bev_feat:c_l": "C+L", "grt_front": "R-GRT (front view)", "rbev_det:r_grt": "R-GRT",
                  "bev_det:cr_tok": "C+R-GRT", "gt": "GT"}
 FINAL_KEY = "Boxes: model predictions; GT: labels. C camera, L LiDAR, R radar. Demo only; C / C+L / C+R box sizes nominal"
 
@@ -113,6 +113,12 @@ class Seg:
         tag = self.trace.replace("/", "__")
         self.dets = {c: D.Dets(self.trace, c, self.lidar_h) for c in MODEL if (D.DET_STORE / "det" / c / f"{tag}.npz").exists()}
         self.occ5 = {c: np.load(D.DET_STORE / "occ" / c / f"{tag}.npz") for c in SBEV if (D.DET_STORE / "occ" / c / f"{tag}.npz").exists()}
+        ff = D.DET_STORE / "feat/c_l" / f"{tag}.npz"
+        self.feat = np.load(ff) if ff.exists() else None             # C+L's BEV feature map (promo_extra.stage_cl_feat), Cartesian 0.1 m grid
+        u, v = self.fan.pix % D.W, self.fan.pix // D.W
+        X, Y = (u - D.APEX[0]) / D.PPM, (D.APEX[1] - v) / D.PPM
+        self.cix, self.ciz = np.floor((X + 19.2) / 0.1).astype(int), np.floor(Y / 0.1).astype(int)
+        self.cok = (self.cix >= 0) & (self.cix < 384) & (self.ciz >= 0) & (self.ciz < 224)
         g3 = D.DATA / "cache/grt3d_depth" / self.trace
         self.depth = (np.load(g3 / "ts.npy"), np.load(g3 / "depth.npy")) if (g3 / "ts.npy").exists() else None
         lts = np.fromfile(D.DATA / "iq1m" / self.trace / "lidar/ts", "f8")
@@ -188,6 +194,8 @@ class Seg:
             i = int(D.hold(self.grt_ts, np.array([t]))[0])
         elif kind in ("cfar", "ra"):
             i = int(D.hold(self.r_ts, np.array([t]))[0])
+        elif kind == "bev_feat":
+            i = int(D.hold(self.feat["ts"], np.array([t]))[0])
         elif kind == "rbev_det":                                 # the head's 5 Hz row: its input map at that row, and its detections
             i = int(D.hold(self.dets[col].rts, np.array([t]))[0])
         else:
@@ -195,6 +203,21 @@ class Seg:
         key = (kind, col, i)
         if key in self.cache:
             return self.cache[key]
+        if kind == "bev_feat":                                   # PCA of the 128 feature channels as RGB, inside the model's Cartesian grid
+            img = self.base.copy()
+            pca = self.feat["pca"][i]
+            rgb = np.zeros((len(self.fan.pix), 3), np.uint8)
+            rgb[self.cok] = pca[self.ciz[self.cok], self.cix[self.cok]]
+            out_fov = (self.fan.az < D.FOV[0]) | (self.fan.az > D.FOV[1])          # LiDAR-only cells outside the camera view: dimmed (display only)
+            rgb[out_fov] = (rgb[out_fov] * 0.35).astype(np.uint8)
+            fan.paint(img, rgb, self.cok)
+            for b in self.dets[col].at(float(self.feat["ts"][i])):
+                c = D.DET_PED if b["group"] == "vru" else D.DET_VEH
+                D.dashed(img, D.box_corners_bev(b), (255, 255, 255), 6, True, 12.0, 7.0)
+                D.dashed(img, D.box_corners_bev(b), c, 4, True, 12.0, 7.0)
+            self.cache = {kk: vv for kk, vv in self.cache.items() if kk[0] != kind or kk[1] != col}
+            self.cache[key] = img
+            return img
         if kind == "rbev_det":
             img = self.base.copy()
             rt = float(self.dets[col].rts[i])

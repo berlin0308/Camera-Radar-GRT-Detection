@@ -199,6 +199,66 @@ def stage_cl() -> None:
     book("c_l", time.time() - t0, n)
 
 
+def stage_cl_feat() -> None:
+    """C+L's BEV feature map: the output of Simple-BEV's bev_compressor (camera features lifted to BEV, fused with the LiDAR input), captured by a forward
+    hook in the same forward as stage_cl, on the final cut's clip only. Stored per row as a 3-component PCA (fit on the clip's cells, each component
+    clipped to its 1-99 % range) -> uint8 [n, Z, X, 3], and the per-cell L2 norm -> uint8 [n, Z, X]: <store>/feat/c_l/<trace>.npz (Cartesian grid of
+    sbev/model.py: rows Z forward 0-22.4 m, columns X right -19.2-19.2 m, 0.1 m)."""
+    import torch
+    from torch.utils.data import DataLoader
+
+    from iq1m_paths import DATA
+    from sbev.data import CLEAN
+    from sbev.data_v5xl import RowSetV5xl
+    from sbev.model_v5xl import SimpleBEVDetL
+    from sbev.train_v5xl import COLUMNS_V5XL, RADAR_OF_KIND, weight_hashes_v5xl
+    from sbev.v5x_equiv import check_weight_code
+    from v5_demo_det import demo_rows
+    import promo_prep as PP
+    run = RUNS_V5X / "c_l_fifth_s0"
+    cfg = json.load(open(run / "run_config.json"))
+    check_weight_code(cfg["code"], weight_hashes_v5xl(), "v5xl")
+    kind = COLUMNS_V5XL["c_l"][1]
+    torch.cuda.set_per_process_memory_fraction(0.5, torch.device("cuda:0"))
+    model = SimpleBEVDetL(RADAR_OF_KIND[kind]).to("cuda:0")
+    model.load_state_dict(torch.load(run / "final.pt", map_location="cuda:0", weights_only=True))
+    model.eval()
+    grab = {}
+    model.net.bev_compressor.register_forward_hook(lambda m, i, o: grab.__setitem__("f", o.float()))
+    spec = {**CLEAN, "lidar": "u_clean"}
+    t0, n = time.time(), 0
+    traces = sorted({s["trace"] for s in PP.promo_segments() if s["id"].startswith("F")})
+    for t in traces:
+        rr = demo_rows()[t]
+        ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
+        feats = []
+        with torch.no_grad():
+            for img, rad, _, kc, kr in DataLoader(RowSetV5xl([(t, int(r), spec) for r in rr], kind, targets=False), batch_size=4, num_workers=4):
+                radar = None if model.kind == "none" else rad.to("cuda:0").float()
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    model(img.to("cuda:0"), radar, None, kc.float().to("cuda:0"), kr.float().to("cuda:0"))
+                feats.append(grab["f"].cpu().numpy().astype(np.float16))       # [B, C, Z, X]
+        f = np.concatenate(feats).astype(np.float32)
+        N, C, Z, X = f.shape
+        cells = f.transpose(0, 2, 3, 1).reshape(-1, C)
+        rng = np.random.default_rng(0)
+        sample = cells[rng.choice(len(cells), min(200000, len(cells)), replace=False)]
+        mu = sample.mean(0)
+        _, _, vt = np.linalg.svd(sample - mu, full_matrices=False)
+        proj = (cells - mu) @ vt[:3].T
+        lo, hi = np.percentile(proj, 1, axis=0), np.percentile(proj, 99, axis=0)
+        pca = np.clip((proj - lo) / (hi - lo) * 255, 0, 255).astype(np.uint8).reshape(N, Z, X, 3)
+        nrm = np.linalg.norm(cells, axis=1)
+        nlo, nhi = np.percentile(nrm, 1), np.percentile(nrm, 99)
+        norm = np.clip((nrm - nlo) / (nhi - nlo) * 255, 0, 255).astype(np.uint8).reshape(N, Z, X)
+        p = STORE / "feat/c_l" / f"{t.replace('/', '__')}.npz"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(p, rows=rr, ts=ts, pca=pca, norm=norm, channels=C)
+        n += N
+        print(f"c_l features {t}: {N} frames, [{C}, {Z}, {X}]", flush=True)
+    book("c_l_feat", time.time() - t0, n)
+
+
 def stage_cl_opoint() -> None:
     """C+L's operating point: NMS radius and 0.1 FP/frame threshold on fifth validation, as v5_demo_det.cmd_opoints (IQ1M_DATA = data_s4)."""
     from eval import det_score as S
@@ -216,5 +276,6 @@ def stage_cl_opoint() -> None:
 
 if __name__ == "__main__":
     for st in sys.argv[1:]:
-        {"grt3d": stage_grt3d, "heads": stage_heads, "ulidar": stage_ulidar, "c_l": stage_cl, "cl_opoint": stage_cl_opoint}[st]()
+        {"grt3d": stage_grt3d, "heads": stage_heads, "ulidar": stage_ulidar, "c_l": stage_cl, "cl_opoint": stage_cl_opoint,
+         "c_l_feat": stage_cl_feat}[st]()
     print("PROMO EXTRA DONE", flush=True)
