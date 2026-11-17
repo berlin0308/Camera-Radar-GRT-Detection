@@ -439,3 +439,49 @@ Po-Lin, via main: "算了，我直接标好了，不用给yihao", then "Only uns
 - `grounding-dino-base` must be re-downloaded (about 0.9 GB). The download has not been tried.
 - **The keep / drop evidence is a COCO detector on 3 frames per window.** A window whose people appear only between those frames, or only beyond the camera detector's reach at night, is dropped as `empty`. 21 windows were dropped that way. The sheets show each one, and 6 of them have VoxelNeXt boxes (§1a).
 - Ranging uses the I/Q-1M camera–LiDAR calibration, as all real-world work here does. A person at the image edge with no LiDAR points in the box core is not counted.
+
+## 11. Batch B (11/15 night clips): same pipeline, its own label set
+
+Po-Lin, 2026-11-17 via main: relax the tilt limit to −10° for batch B ("可以"); all 18 clips are outdoor ("batch B都是戶外"); batch B is "當demo 素材 也要標注來評估" (demo material, and labelled for evaluation). No training on it and no v5 table yet. Curation: `docs/results/batch-B-curation.md`.
+
+**What is the same as batch A.** Every det-v1 rule and every step of §4 and the owner-review amendment: VoxelNeXt + OpenBox candidates (det-v1 §3.1), Claude's Batches pre-pass with the frozen prompts, routing (Claude `high` accepted, every non-high item to Po-Lin, his label final), det-v1 A2's night `high` rule, the box audit (30 per stratum, at most 1 error), the frame audit, Amendment 5, dedup, freeze. Code: the same `realworld/det_*.py`, unchanged in behaviour for batch A.
+
+**How a batch is selected.** `realworld/rw_protocol.py`: every `det_*` module reads `configs/det_protocol_rw.yaml` (batch A, frozen) unless `RW_PROTOCOL=configs/det_protocol_rw_B.yaml`; each command refuses an `IQ1M_DATA` that is not the batch's own root (`data_s4/realworld_B`). `rw_protocol.py prepare` builds that root with batch A's functions (`v4_prepare.make_root`, `export_lidar_bev`, `write_rows`) and runs VoxelNeXt on every test row (GPU 0–1, any "Error!" fails, ledger `rwdet_B`).
+
+**What differs, and why** (`configs/det_protocol_rw_B.yaml`; Po-Lin "同意，照做", 11/17 via main):
+- (a) **Pilot on his page, blind.** 20 night items (the pilot's draw rule, its own seed) go on his owner page with the other items instead of a separate pilot page first; the A2 rule (2 or more errors among Claude's night `high` answers → every night `high` item to him) is read from his page's labels. One round fewer.
+- (b) **Audit strata:** VRU night 30 and vehicles 30 (batch B has no day/dusk).
+- (c) **Frame audit:** 30 night frames, one per 10 s block where the pool allows (batch A: 15 + 15).
+- Claude API cap USD 10 (estimate before the run USD 4.5); new seeds; caches `voxelnext_rw_B`, `openbox_rw_B`.
+- A capture with no label row (all its kept windows static) is left out of `rows.json`.
+
+**Run record (11/17).**
+- Label rows 353 in 15 clips (32 kept non-static windows, 33 blocks); one display gamma per clip (all night, 0.32–0.53).
+- GPU 0.60 GPU-h on GPU 1 (ledger `rwdet_B`, stop 1.0): VoxelNeXt on 516 test rows, OpenBox on the 353 label rows (most of the time is model loading per clip).
+- Candidates: 485 items (OpenBox VRU 200, vehicle 193; VoxelNeXt-only VRU 64, vehicle 28), all rendered.
+- Claude pass: 50 requests, estimate USD 1.75, **spent USD 1.56** (488k input, 58k output tokens); 485 answers, none missing. Confidence: high 198, medium 194, low 93.
+- Plan (`det_build.py plan`, `owner/plan.json`): **one page of 353 items** = 273 non-high + 60 audit (VRU night 30 of 65 Claude-high pedestrians, vehicles 30 of 102 Claude-high vehicles; one per 10 s block where the pool allows) + 20 pilot items (5 per source × range band; Claude high 6, medium 8, low 6). Frame audit: 30 night label rows drawn now, labelled after the page.
+- His page: https://claude.ai/artifact/G1xPmceuM1DWB7xixKAyTp (`Batch B Box Labels, Page 1 of 1`, blind, rows `polin__<id>` in `rw_owner_labels`). Probe row written, read back and deleted.
+
+**His page read (11/17; `rw_owner_labels` export `work/human/owner_export_2026-11-17/page1`, 353 of 353 labelled; matches the JSON Po-Lin pasted, 353 answered).**
+- Time: first answer 01:17:12Z, last 01:29:38Z, 12.4 min, 2.1 s per item.
+- His labels: vehicle 146, pedestrian 143, other 37, unclear 14, depiction 11, reflection 2; rider 2 (`84a957`, `3f827d`).
+- **Pilot (A2): 0 errors** among Claude's 6 night `high` answers (state change, det-v1 §2.3), so the night `high` items stay accepted. Label agreement on the 20 pilot items: 13. The one `high` disagreement, `b322e1` (Claude unclear, Po-Lin pedestrian), is no state change: e = 0.21 m, so both labels make it an ignore region.
+- **Box audit: both strata pass.** VRU night 0 errors in 30, vehicles 0 in 30; all 60 labels agree with Claude.
+- Non-high items (273): same label as Claude 188 (medium 152 of 186, low 36 of 87). Most disagreements are Claude `unclear` where he named the object: unclear → vehicle 31, unclear → pedestrian 15, unclear → other 10.
+- Routes: owner 353, accepted 132 (Claude `high`, not on his page). Nothing pending, no extra page.
+- **Amendment 5** (`longbox`): 5 long OpenBox VRU boxes; refit 2, ignore 3 (far side not clearly denser 2, refit still 2.1 m long 1). Of the 5, 3 are counted pedestrians.
+- **Frame audit page** (`frame-page`): 30 night frames, 7 pedestrian boxes, 18 vehicle boxes and 3 ignore regions in the scored region. https://claude.ai/artifact/LtrTRoD9gNgPt1StCPkCrB, collection `frames`; probe row written and deleted.
+
+**Frame audit result (11/17; Po-Lin answered all 30 night frames, export `work/human/frame_export_2026-11-17/frames`; `frame-score` → `owner/frame_result.json`).** Report-only (det-v1 §3.6.2), as for batch A.
+- GT recall: pedestrian 7 / 9 = 0.78 [0.45, 0.94]; vehicle 18 / 26 = 0.69 [0.50, 0.83] (ignore regions as covered: 0.82, 0.70).
+- The same two kinds of miss as batch A: both pedestrian misses are det-v1's dedup removing a second person 0.6–0.8 m away (19:05 rows 68 and 104); 7 of the 8 vehicle misses are cars no source boxed; 1 is in a frame whose `unclear` vehicle is an ignore region (19:04 row 24).
+
+**Frozen: `det-gt-rw-B-v1` (11/17)**, as the brief from main asked ("ending in a frozen det-gt-rw-B-v1"), with det-v1's dedup unchanged and the frame audit disclosed, as Po-Lin decided for batch A ("Freeze and disclose").
+- Path: `data_s4/realworld_B/labels/det_gt/det-gt-rw-B-v1/`, from branch commit `843f25ca`; the manifest records `configs/det_protocol_rw_B.yaml`.
+  - `boxes.json`: sha256 `233fb158c8309af5ac9fadf8c9f9052b35659b459aa68f9731af93b1ce812211`
+  - `MANIFEST.json`: sha256 `49d20e1dfb37b095a7a30d2624276f35d61adf663b784151635d39d76eb05618`
+  - `rows.json`: sha256 `2d928159d0029c4cc097e1cbf3aac7989593845f86a0f648aa7e9b37eb79c9b6`
+- Records: owner 353, accepted 132, geometry 3. Label rows 353 (161 empty).
+- Truth under S0: counted pedestrian 115 (75 near), counted vehicle 207; ignore regions VRU 34, vehicle 2.
+- **Dataset card:** `docs/results/det-gt-rw-B-v1-card.md`.

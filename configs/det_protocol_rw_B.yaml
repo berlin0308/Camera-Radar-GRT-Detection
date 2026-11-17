@@ -1,0 +1,43 @@
+# Real-world detection labels, real capture batch B (11/15 night clips; docs/designs/realworld-det-labels.md §11). Po-Lin 2026-11-17 via main:
+# "當demo 素材 也要標注來評估": label batch B for evaluation with batch A's pipeline and rules. Read through realworld/rw_protocol.py with
+# RW_PROTOCOL=configs/det_protocol_rw_B.yaml. Batch A's configs/det_protocol_rw.yaml is frozen with det-gt-rw-A-v1 and is not edited.
+# Every value equals batch A's unless its comment says why it differs. Change this file only with a dated line in docs/experiments.md.
+version: det-gt-rw-B-v1
+batch: B
+data_root: realworld_B             # under data_s4: batch B's own capture root (realworld/rw_protocol.py prepare)
+vxn_cache: voxelnext_rw_B          # cache/det/<name>/<trace>/det.npz: every test row of every batch-B capture (rw_protocol.py vxn)
+openbox_cache: openbox_rw_B
+rows:
+  exclude_static: true
+  frame_tolerance_s: 0.001
+  drop_sparse_scans: true
+brightness:
+  lift_below_luma: 60
+  target_luma: 90
+bev_band_above_ground_m: [0.8, 1.7]
+owner_review:
+  scope: nonhigh
+  blind: true
+  rater: polin
+  collection: rw_owner_labels
+  page_size: 400
+  seed: 171                        # batch A + 100: a new batch draws anew
+audit:
+  strata: [high_vru_night, high_vehicle]   # batch B is all night: no day/dusk stratum
+  per_stratum: 30
+  max_errors: 1
+  frames: {night: 30}              # all night (batch A: 15 day/dusk + 15 night); one label row per 10 s block where the pool allows
+  seed: 173
+pilot:
+  n: 20                            # night only (batch A: 20 day/dusk + 20 night)
+  per_condition: {night: 20}
+  seed: 167
+  max_high_errors_night: 1         # det-v1 A2, as batch A
+  on_owner_pages: true             # the pilot items go blind on his page instead of a pilot page first (one round fewer); the rule is
+                                   # read from his page's labels. Po-Lin 2026-11-17 via main: "同意，照做"
+claude:
+  cap_usd: 10.0                    # estimate USD 4.5 (batch A: USD 9.37 for 2,893 items). Po-Lin 2026-11-17 via main: "同意，照做"
+gpu:
+  ledger: rwdet_B                  # data_s4/scoreboard_v4/ledger/rwdet_B.jsonl
+  stop_h: 1.0
+  compute_cap: "8.6"               # GPUs 0-1 only (A6000); never 2-3

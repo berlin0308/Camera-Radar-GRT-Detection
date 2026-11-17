@@ -1546,6 +1546,14 @@ The first table above, extended to C+R-CFAR and C+R-CFAR-1 (radar-only heads R-C
   - Power, with fifth as the variance proxy: 95 % half-width of the paired C+R − C difference on near VRU, overall 0.037 (count-matched, optimistic) to 0.087 (block-matched, conservative); night 0.067 to 0.15; dusk 0.12 (count-matched only).
   - Batch B targets per condition: about 400 near VRU, at least 2 sessions; vehicles from outside the 15:49 lot and at dusk.
 - **Batch B curated (11/17, main; curation only, nothing labelled or scored).** 18 night clips of 11/15 (18:57–19:29), `docs/results/batch-B-curation.md`. 52 windows (7.42 min) → kept 12 (1.95 min), 9 not static (1.43 min, 10 blocks). Drops: tilted 36, short 3, empty 1. The rig was pitched down (median −5.8°, outside v4's [−5°, +8°]); a −10° envelope would keep 29 blocks (not applied, Po-Lin's call). Against the night targets: about 38 more minutes are needed. Batch B adds a second night session and a new route; no rain is visible. Faults (`realworld/sensor_faults.py`): radar zero fill 33 / 8,906 frames, none flagged by `radar/valid`; LiDAR missing 1.3 % (worst 19:10 at 7.9 %). Batch A's files and index rows are unchanged.
+- **Batch B labelled and frozen as `det-gt-rw-B-v1` (11/17; Po-Lin via main: tilt −10° for B "可以", "batch B都是戶外", "當demo 素材 也要標注來評估", protocol "同意，照做").** Eval and demo only, no training, no v5 table. `docs/results/det-gt-rw-B-v1-card.md`; design §11.
+  - Re-curated at pitch −10°…+8° for batch B only: 42 kept windows (6.7 min), 32 labelled (5.0 min). Batch A's files and index rows are byte-identical.
+  - 353 label rows in 15 clips; GPU 0.60 GPU-h (GPU 1, ledger `rwdet_B`); Claude USD 1.56; 485 items; Po-Lin 353 items in 12.4 min.
+  - Pilot 0 night-high errors; box audit 0/30 (VRU night) and 0/30 (vehicles).
+  - Truth: 115 pedestrians (75 near), 207 vehicles in 353 frames (34 blocks; 161 empty).
+  - Frame audit (report-only): pedestrian 0.78 [0.45, 0.94], vehicle 0.69 [0.50, 0.83]; misses are dedup neighbours (2 pedestrians) and cars no source boxed (7 or 8 of 8).
+  - Power (fifth proxy): C+R − C half-width 0.12–0.17 on B alone; about 0.06 if pooled with batch A's night (not decided).
+
 ### v5 extra 1: C+R-tok pre-registration (2026-11-15, Eng, branch `eng/v5x-crtok`; Po-Lin "我覺得值得試 幫我新增v5 extra 第一個就測這個" and "同意 15 GPU-h", via main). Written before any C+R-tok weight or score
 Design: `docs/designs/v5-extra-rtok.md`. It is exploratory and descriptive: no bar and no outcome word. D1 to D3, the v5 columns and `configs/v5_detection.yaml` (sha256 `ceca7e99…`) are unchanged. No registered v5 file is edited, so the running v5 columns' weight hashes do not move.
 - **The column.** C+R-tok is C+R-GRT with GRT's occ2d decoder tokens (same frame) in place of the probability map.
@@ -1577,3 +1585,26 @@ Pre-registered above. Full table and counts: `docs/results/v5x-crtok-fifth-s0.md
 - **Vehicle near.** C+R-tok − C+R-GRT: CI above 0 on 12 of 20 camera-degraded rows and on 9 of 16 rows with both sensors degraded. CI below 0 on mud S3 and S4 and on radar absent (0.727 against C+R-GRT 0.820). Camera absent: 0.776.
 - **Checks.** The 310 shared AP values of C, C+R-GRT, C+R-CFAR and C+R-CFAR-1 equal the CFAR interim table's exactly. The front-end AP was recomputed on its own.
 - **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`. Extra 1 used 19.63 GPU-h, against Po-Lin's hard stop of 24. Final folds were not read.
+
+### v5 extra 2: run notes for C+L and C+L+R, fold fifth seed 0 (2026-11-16/17, Eng; Po-Lin's approvals via main)
+- **C+L forwards and the 35 GB bound.** The first val forward ran out of memory under our own 35 GiB bound (17:05). It was re-run with expandable segments (an allocator setting; outputs unchanged). The test forward then ran at about 0.1 frames/s, 1 of 25 passes in 7.3 h: a batch of 16 needs about 38 GB, so the allocator released and remapped memory on every batch. With main's approval it was restarted at a 45 GB bound for that forward only (11/17 02:48, beside a 4.5 GB tenant). The other 24 passes took 29 min; finished passes were kept. The C+L+R forwards may use 45 GB too (main, 11/17 03:25); training stays at 35 GB.
+- **GPU time booked after the fact (slip).** Stopping a driver at the shell also stopped its booking step. Two stages were therefore booked by hand with `sbev.budget add` on 11/17 at about 04:10, and their stage names say so:
+  - the slow C+L test forward, 18:37:37 to 02:44:30 (8.1 GPU-h);
+  - the first C+L+R training segment, 03:43 to 04:05 (0.37 GPU-h).
+  Later planned stops kill only the trainer, so the driver books the segment itself.
+- **C+L+R budget (Po-Lin via main).** C+L+R trains beside other tenants on GPU 3 ("可以共用沒問題", 11/17 04:01): rate floor 0.55 → 0.30 steps/s, extra 2 budget 27 → about 34 GPU-h. Line stop 53 → 60, then 63 after the booking above ("调到 63"), so extra 2's hard stop is about 43.
+- **C+L+R rate guard.** One validation of about 17 min inside the driver's fixed 30-min window read 0.19 steps/s and stopped the run at step 3,150 (11/17 06:37); training between validations runs at 0.41–0.47 steps/s. Main's decision (06:40): the chain runs the same `sbev.v5x_guard` over a 2 h window (floor 0.30, training stop 62.3 on the line), the driver's in-run guard is disarmed, and its pre-checks keep the line stop 63.
+
+### v5 extra 2: C+L alone, fifth seed 0 (2026-11-17, Eng, branch `eng/v5x-cl-score`). Interim: one fold, one seed, descriptive, AP points only
+Scored before C+L+R at Po-Lin's request (via main). Full tables: `docs/results/v5x-cl-fifth-s0-descriptive.md`; script `scripts/v5x_cl_descriptive.py` (CPU only, server5). No contrast, CI or outcome word: the pre-registered C+L+R − C+L cells come after C+L+R. Clean and night rows are reference only (rule 1).
+- **Clean (reference only), near.** C+L: VRU 0.887, vehicle 0.902. Against C (0.792, 0.881), C+R-GRT (0.854, 0.914), C+R-CFAR-1 (0.878, 0.910) and C+R-tok (0.850, 0.903).
+- **Mean over the 19 LiDAR-degraded rows, S0.** The camera-radar columns read clean on full_dropout and the sector rows, so this mean is not a contrast.
+  - VRU near: C+L 0.526, C 0.559, C+R-GRT 0.648, C+R-CFAR-1 0.636, C+R-tok 0.660.
+  - Vehicle near: C+L 0.688, C 0.619, C+R-GRT 0.634, C+R-CFAR-1 0.649, C+R-tok 0.682.
+  - The far and all buckets are in the results file.
+- **Rows that stand out (VRU near).**
+  - full_dropout: C+L 0.117 (vehicle 0.733).
+  - sector60: 0.505.
+  - smoke S4: 0.024, against C+R-tok 0.399.
+  - rain S4: 0.585, against C+R-CFAR-1 0.571 and C 0.409.
+- **Checks and provenance.** The 370 near reference values equal the C+R-tok score's exactly. Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`. No GPU; final folds were not read.

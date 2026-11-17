@@ -24,6 +24,31 @@ class Config(unittest.TestCase):
         self.assertTrue(rw["rows"]["exclude_static"])                                  # D8
         self.assertEqual(sum(rw["pilot"]["per_condition"].values()), rw["pilot"]["n"])
 
+    def test_batch_b_differs_only_where_stated(self):
+        a = yaml.safe_load(open(REPO / "configs/det_protocol_rw.yaml"))
+        b = yaml.safe_load(open(REPO / "configs/det_protocol_rw_B.yaml"))
+        self.assertEqual((b["version"], b["batch"], b["data_root"]), ("det-gt-rw-B-v1", "B", "realworld_B"))
+        for k in ("rows", "brightness", "bev_band_above_ground_m"):
+            self.assertEqual(b[k], a[k], k)
+        for k in ("scope", "blind", "rater", "collection", "page_size"):
+            self.assertEqual(b["owner_review"][k], a["owner_review"][k], k)
+        self.assertEqual((b["audit"]["per_stratum"], b["audit"]["max_errors"]), (a["audit"]["per_stratum"], a["audit"]["max_errors"]))
+        self.assertEqual(b["audit"]["strata"], ["high_vru_night", "high_vehicle"])        # all night
+        self.assertEqual(b["pilot"]["max_high_errors_night"], a["pilot"]["max_high_errors_night"])
+        self.assertEqual(sum(b["pilot"]["per_condition"].values()), b["pilot"]["n"])
+        self.assertEqual(b["gpu"]["compute_cap"], "8.6")
+        self.assertNotEqual(b["gpu"]["ledger"], a["gpu"]["ledger"])
+        self.assertTrue(set(b["vxn_cache"].split("_")) & {"B"} and set(b["openbox_cache"].split("_")) & {"B"})
+
+    def test_protocol_loader_defaults_to_batch_a(self):
+        from realworld import det_build as DB, rw_protocol as P
+        self.assertEqual(P.rel(), "configs/det_protocol_rw.yaml")
+        self.assertEqual(DB.RW["batch"], "A")
+        self.assertFalse(DB.PILOT_ON_PAGES)                                             # batch A had its own pilot page
+        self.assertEqual(DB.conditions_text(), ("day and night", "day/dusk and night"))
+        with self.assertRaises(SystemExit):
+            P.check_root(P.load(), REPO)                                                # not batch A's data root
+
 
 class Brightness(unittest.TestCase):
     def test_gamma(self):
