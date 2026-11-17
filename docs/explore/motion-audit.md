@@ -1,0 +1,156 @@
+**Verdict: the registered v5 6.1 bar passes for vehicles (23/25 = 0.92, Wilson lower bound 0.7503 ≥ 0.75, by a hair) and FAILS for VRU (18/24 = 0.75, lower bound 0.55).** Under the registered rule `motion-v5` therefore adds vehicle labels only, and Table v5-5 (VRU near) is unchanged from the automatic labels. Six of the eight misses look like Yihao's errors, not the models' (4 of 6 VRU misses are cyclists riding ahead of the bike rig, which Yihao called stopped or unsure). That rests on my own look at the images; I am the same model family as the labellers, so Po-Lin has to adjudicate. VRU passes only if 5 of the 6 VRU misses are overturned. Exploratory; dev folds only.
+
+# Motion audit (Yihao, 11/17): score, usable motion labels, what the labels make possible
+
+Explore lane, branch `explore/motion-audit`, 2026-11-18. **EXPLORATORY.** It uses development folds only (fifth, central, ptbreeze). Final folds, Tartan and AOP data were never opened. No GPU, no API.
+Inputs (read only): Yihao's export `labels/motion_v5/audit_yihao/motion_audit_yihao-zhao_export_2026-11-17.json`, `sheet/audit_key.json`, `key.json`, `consensus.json`, the Amendment A labels `results/v4_amend/motion_labels/*.json`, `labels/det_gt/det-gt-v1-dev/boxes.json`, and the stage-1 match tables of explore/standing-vru.
+Code: `explore/motion_audit.py` (about 2 s on CPU) and `detect/motion_score.py` (unchanged). Full tables: [motion-audit-assets/tables.md](motion-audit-assets/tables.md), the scorer's report: [score_report.md](motion-audit-assets/score_report.md), numbers: `results.json`.
+
+## 1. Score
+
+**Checks.** The export has 200 audit ids, and they equal the audit key's 200 ids exactly (0 missing, 0 extra). The gate shows 10/10 passed, and all ten gold answers match `docs/designs/motion-rubric/gold/CONFIRMED.md`. Yihao left no comments. Yihao's answers: 105 stopped, 61 moving, 27 ignore, 7 unsure. The motion tests pass (4 files, 24 tests).
+
+**A. The registered bar** (v5 §6.1: agreement with Claude on items *both models call moving or stopped* ≥ 0.85, Wilson 95 % lower bound ≥ 0.75, per class):
+
+| class | agreement [Wilson 95 %] | bar | weighted to the pass | consensus moving → Yihao moving | consensus stopped → Yihao stopped | Yihao's unsure / ignore dropped |
+|---|---|---|---|---|---|---|
+| VRU | 18/24 = 0.750 [0.551, 0.880] | **FAIL** | 0.721 | 6/12 = 0.50 | 12/12 = 1.00 | 18/21 = 0.857 |
+| vehicle | 23/25 = 0.920 [0.750, 0.978] | **PASS** (lower bound 0.7503) | 0.921 | 11/12 = 0.92 | 12/13 = 0.92 | 23/25 = 0.920 |
+
+The scorer's headline "all" row, consensus 60/200 = 0.30, is **not** the bar. It counts every item where the consensus is `unsure` (125 of 200, because the sample oversamples disagreements), and Yihao almost never answers unsure (7 of 200).
+
+**The 8 misses on definite consensus labels** (d = the models' displacement estimate over 2 s; n = automatic track samples). I viewed the camera crops of all 8:
+
+| id | class | consensus | Yihao | fold | range | n | Opus / Fable d (m) | what the crops show (my reading, not a rater's) |
+|---|---|---|---|---|---|---|---|---|
+| pd01954 | VRU | moving | stopped | ptbreeze | 6.5 | 1 | 11 / 5 | cyclist riding ahead of the bike rig at the rig's speed: moving |
+| p055f50 | VRU | moving | stopped | ptbreeze | 7.8 | 1 | 8 / 7 | cyclist ahead in the bike lane: moving |
+| p66ed80 | VRU | moving | unsure | ptbreeze | 4.5 | 1 | 5 / 9 | road cyclist ahead, pulling away: moving |
+| pced05b | VRU | moving | unsure | ptbreeze | 4.5 | 2 | 10 / 3 | same road cyclist: moving |
+| p4be16b | VRU | moving | unsure | ptbreeze | 6.2 | 2 | 6 / 3 | same road cyclist: moving |
+| p497673 | VRU | moving | stopped | central | 8.5 | 6 | 2.5 / 2.4 | two people crossing the street; the boxed one appears mid-stride: probably moving |
+| p8b5678 | vehicle | moving | stopped | ptbreeze | 8.6 | 6 | 4 / 4 | bus in traffic ahead of the rig: unclear from stills |
+| p22da2a | vehicle | stopped | moving | ptbreeze | 1.6 | 7 | 0.1 / 0.1 | car hidden behind a cyclist at a light (automatic speed 0.002 m/s): stopped, or ignore |
+
+This is the "walks alongside the rig" trap of rubric v1, here met on the bike rig. Gold items g01 and g10 tested it and Yihao got both right. If Po-Lin overturns k of the 6 VRU misses, the VRU agreement is (18 + k)/24. **The bar passes only at k ≥ 5** (23/24 = 0.958 [0.798, 0.993]); at k = 4 it is 22/24 = 0.917 [0.742, 0.977], which fails on the lower bound.
+
+**B. Agreement over all 200 items** (the scorer's rows; Wilson 95 %):
+
+| items | consensus | Opus | Fable |
+|---|---|---|---|
+| all | 60/200 = 0.30 [0.24, 0.37] | 97/200 = 0.49 | 91/200 = 0.46 |
+| VRU | 31/92 = 0.34 [0.25, 0.44] | 43/92 = 0.47 | 43/92 = 0.47 |
+| vehicle | 29/108 = 0.27 [0.19, 0.36] | 54/108 = 0.50 | 48/108 = 0.44 |
+| models agreed | 58/100 = 0.58 [0.48, 0.67] | same | same |
+| models disagreed | 2/100 = 0.02 [0.01, 0.07] | 39/100 = 0.39 | 33/100 = 0.33 |
+| weighted to the pass | 0.270 | 0.300 | 0.468 |
+
+Per stratum, the only cells near the bar are the definite-agreement strata: VRU agree/stopped 12/12 (lower bound 0.758), vehicle agree/stopped 12/13 and agree/moving 11/12. VRU agree/moving is 6/12, and agree/unsure is 1/12 (VRU) and 0/13 (vehicle): where both models say unsure, Yihao gives a definite answer. Every stratum: `tables.md` B and the scorer's report.
+
+**C. Confusion, consensus × Yihao** (sample counts):
+
+| class | consensus \ Yihao | moving | stopped | unsure | ignore |
+|---|---|---|---|---|---|
+| VRU | moving | 6 | 3 | 3 | 0 |
+| VRU | stopped | 0 | 12 | 0 | 0 |
+| VRU | unsure | 9 | 35 | 3 | 8 |
+| VRU | ignore | 0 | 3 | 0 | 10 |
+| vehicle | moving | 11 | 1 | 0 | 0 |
+| vehicle | stopped | 1 | 12 | 0 | 0 |
+| vehicle | unsure | 32 | 35 | 0 | 3 |
+| vehicle | ignore | 2 | 4 | 1 | 6 |
+
+**D. Opus vs Fable, where they disagree** (100 audited):
+
+| class | audited | Yihao = Opus only | = Fable only | neither | Opus, weighted | Fable, weighted |
+|---|---|---|---|---|---|---|
+| VRU | 43 | 14 | 14 | 15 | 0.18 | 0.49 |
+| vehicle | 57 | 25 | 19 | 13 | 0.08 | 0.66 |
+
+The raw counts are even because the sample takes six items per answer pair. Weighted to the pass, Yihao sides with **Fable**. The biggest disagreement strata are Opus unsure / Fable stopped (vehicle 649, VRU 98), where Yihao says stopped in 5 of 6 for each class. Where one model is unsure and the other definite, Yihao takes the definite answer in 17/24 (VRU) and 21/24 (vehicle). Opus's caution is the main source of consensus `unsure`. Each model's own definite answers against Yihao (weighted): VRU stopped Opus 1.00, Fable 0.90; VRU moving Opus 0.50, Fable 0.50; vehicle moving 0.93 / 0.88; vehicle stopped 0.92 / 0.87.
+
+**E. Yihao's 27 ignore and 7 unsure.** Under 6.1, Yihao-unsure and disagreement items go to Po-Lin; ignore is not a motion label.
+- *Ignore* (VRU 18, vehicle 9) falls mainly in strata where at least one model also said ignore: VRU agree/ignore 10, ignore-stopped 2, ignore-unsure 2, unsure-ignore 2, agree/unsure 1, unsure-stopped 1; vehicle agree/ignore 6, ignore-unsure 2, agree/unsure 1. **All 27 are candidate boxes that det-v1 did not make an S0 counted truth.** The same holds for 319 of the 320 VRU and 219 of the 232 vehicle boxes the models call ignore (sampled reasons: shop-window reflections, mannequins, shrubs, sidewalk signs). The motion pass and the det-v1 labelling, done separately, agree on what is not a real object. For AP strata, ignore barely matters.
+- *Unsure* (7): 3 are VRU agree/moving (the ptbreeze cyclists above), 1 VRU agree/unsure, 1 VRU unsure-moving, 1 VRU moving-ignore, and 1 vehicle agree/ignore.
+- *What a human says about consensus-unsure boxes* (weighted to the pass): VRU 0.22 moving / 0.60 stopped / 0.07 unsure / 0.11 ignore (764 items); vehicle 0.37 / 0.58 / 0.00 / 0.05 (1,957). A human resolves about 80 % (VRU) to 95 % (vehicle) of what the models leave unsure.
+
+## 2. What it means for motion GT
+
+- **Vehicle: usable as is**, under the registered rule: consensus moving and stopped (564 boxes in the pass) join `motion-v5`, and consensus unsure and ignore stay unknown. The margin is thin: one more miss would have failed the bar. No registered table uses vehicle motion (Table v5-5 is VRU only), so this adds labels without changing a planned number.
+- **VRU: not usable under the registered rule.** The consensus *stopped* label looks sound: 12/12, and Opus's own stopped answers are 18/18. The *moving* label is what fails, at 6/12, and almost all of the failure is the bike-rig cyclist. If Po-Lin adjudicates the misses and overturns at least 5 of the 6, VRU passes. Reading the bar after adjudication is a decision about procedure, and the report would have to state it. A *stopped-only* VRU subset (agree/stopped, Wilson lower bound 0.758 on its own) is a post-hoc subset and also needs his OK.
+- **Distance:** the pass labelled near boxes only (< 10 m). Far boxes keep their automatic labels.
+
+**Usable counts** (moving / stopped / unknown; det-v1-dev **S0 counted truths** of the same class, which is what an AP stratum scores; before the evaluation-region filter; final folds excluded). The candidate-box counts that the plan's Table v5-5 quotes are in `tables.md` F1.
+
+| fold | class | range | automatic only | registered 6.1 (vehicle adopted) | if VRU is upheld too |
+|---|---|---|---|---|---|
+| fifth | VRU | near | 141 / 60 / 76 | 141 / 60 / 76 | 154 / 73 / 50 |
+| fifth | VRU | far | 171 / 25 / 72 | same | same |
+| fifth | vehicle | near | 247 / 39 / 192 | 340 / 46 / 92 | 340 / 46 / 92 |
+| fifth | vehicle | far | 121 / 30 / 262 | same | same |
+| central | VRU | near | 416 / 188 / 275 | 416 / 188 / 275 | 431 / 237 / 211 |
+| central | VRU | far | 292 / 63 / 213 | same | same |
+| central | vehicle | near | 1,285 / 664 / 612 | 1,294 / 862 / 405 | 1,294 / 862 / 405 |
+| central | vehicle | far | 127 / 228 / 585 | same | same |
+| ptbreeze | VRU | near | 379 / 197 / 438 | 379 / 197 / 438 | 487 / 211 / 316 |
+| ptbreeze | VRU | far | 92 / 11 / 323 | same | same |
+| ptbreeze | vehicle | near | 1,384 / 314 / 621 | 1,448 / 362 / 509 | 1,448 / 362 / 509 |
+| ptbreeze | vehicle | far | 282 / 142 / 735 | same | same |
+
+**Effect on H_M eligibility** (near-VRU unknown share ≤ 0.40, on the plan's candidate counts): fifth 0.37 → 0.29, central 0.50 → 0.43 (still ineligible), **ptbreeze 0.49 → 0.38 (would become eligible on the share rule)**. This happens only if VRU is upheld, and the ≥ 40 boxes in ≥ 15 blocks rule was not checked.
+
+**Fold fifth rows with v5 detector outputs.** Test rows: all 2,725 labelled rows of `outdoor/fifth` have stored `det.npz` for the v5 columns. Their near S0 truths are VRU 141 moving + 60 stopped automatic, plus consensus 13 moving / 13 stopped / 50 unsure; vehicle 247 + 39 automatic, plus consensus 93 moving / 7 stopped / 89 unsure / 3 ignore. Fold fifth's validation rows (central 462, ptbreeze.back 316) carry **no** motion labels: Amendment A labelled the det-v1 test-label rows only.
+
+## 3. What the labels make possible (ranked; ★ = top 3)
+
+| # | exploration | question | needs | cost | would change | main risk |
+|---|---|---|---|---|---|---|
+| ★1 | **Po-Lin adjudicates the 8 misses** | Are the VRU moving misses rater errors (bike-rig cyclists)? Does VRU `motion-v5` exist? | the 8 cards (`sheet/motion_sheet.html`, ids in §1); his decision on reading the bar after adjudication | Po-Lin 10 min; CPU 0; $0 | Whether Table v5-5 gets the audited VRU labels; H_M eligibility on ptbreeze; the paper's motion-GT sentence | A post-hoc rescue of a failed bar; disclose it. VRU needs 5 of 6 overturned. |
+| ★2 | **Table v5-5 on all 2,725 fifth test rows** (fusion pair C vs C+R-GRT; radar-only pair R-GRT vs R-CFAR-5), reported twice: automatic, and automatic + `motion-v5` | Does Doppler or radar help movers more than stopped people (H_M, DiD_M)? It also gives standing-vru's walking/standing contrast with up to 60 to 73 standing truths before the region filter, against standing-vru's 33 | stored v5 `det.npz` of fifth; `eval/v5_score` Fold with a motion demote filter; a stratum-filter script | CPU about 0.5 to 1 h; code half an Eng session; GPU 0 | Fills Table v5-5 (fifth); can firm up or weaken slides 22–24 | Fifth may fail the ≥ 40 boxes / ≥ 15 blocks rule (standing is 5 to 6 episodes in 985 rows; more in 2,725, not counted); descriptive only |
+| ★3 | **Learned vs classical radar on stopped objects, 3 folds, radar-only heads** (R-GRT vs R-CFAR-5, moving vs stopped; vehicles under the adopted labels, VRU under automatic labels) | Is GRT worth it where Doppler has nothing (stopped)? This is "when is learned radar worth it" | standing-vru stage-1 tables (R-GRT and R-CFAR-5 exist for all 3 folds); this repo's `svru_lib` | CPU about 0.2 h; $0 | A paper paragraph for Amendment A P1; uses the only motion labels that passed | Single seed; the radar-only heads are weak on stopped people (0.02 to 0.12 recall), so the VRU difference may be floor vs floor; vehicles are the informative class |
+| 4 | Yihao labels fifth's remaining near-VRU unsure truths (50, test rows), with a rubric reminder about cyclists alongside the rig | Fifth VRU motion fully human-labelled | `motion_sheet.py` with an item list; the gold gate again | Yihao about 30 min; Po-Lin 5 min; CPU 0.1 h | Removes "unknown" from fifth's near-VRU cell (50 → 0) for ★2 | One rater; the trap he missed here; it adds about 1 episode's worth of standing people at most |
+| 5 | Rubric v2 calibration from the disagreements | Is Opus's caution (unsure at 0.5–1.0 m) the problem? Would a Fable-primary rule pass? | the audit only | Po-Lin 15 min reading; CPU minutes; $0 now (a re-run of all 4,081 items cost about $36 with Opus and $61 with Fable) | Rubric for any future motion labelling (real-world sets); not v5 (labels are frozen before the first AP) | Tuned on the audit sample; cannot be re-validated without a new audit |
+| 6 | Label-noise bound for stratified results | How far does a moving/stopped cell move if consensus labels are wrong at the audited rate? | the counts above | CPU minutes | One caveat sentence | Small: on fifth, consensus adds 13 moving of 154 and 13 stopped of 73 (VRU, if upheld); at VRU-moving agreement 0.5, about 6 to 7 of 154 moving truths could be wrong, a recall shift of at most about 0.03 |
+| 7 | Motion labels for the real-world sets (det-gt-rw-A-v1 / B-v1) | A real-world moving / stopped row | tracks and ego pose on red-rover captures (not built), renders, a two-model pass, an audit | Eng about 1 day; API about $0.024 per box for both models; Yihao about 1 h; GPU 0 | A motion row in the real-world benchmark (paper) | Short captures and few people; pose and track pipeline not built for red-rover; not before 11/20 |
+
+Dropped: "which scenes are ambiguous" as a standalone study. It is answered above: Opus's unsure band, plus the bike-rig alongside trap for the human. Also dropped: oral changes before 11/20 beyond the sentence in §4, because nothing here changes slides 22–24.
+
+## 4. The cheapest option, run (DESCRIPTIVE, not a formal result)
+
+The standing-vru fifth recall table, with the motion strata re-drawn using the VRU consensus. Same 985 model-next rows, thresholds (0.1 FP/frame), matching and 10 s block bootstrap (2,000 draws). **The VRU consensus failed the bar, so this is a sensitivity.** ep. = episodes.
+
+| column | walking, auto (n=95, 19 ep.) | standing, auto (n=33, 5 ep.) | walking, + consensus (n=103, 20 ep.) | standing, + consensus (n=42, 6 ep.) | still unknown (n=39) |
+|---|---|---|---|---|---|
+| C | 0.93 [0.86, 0.98] | 0.88 [0.72, 1.00] | 0.93 [0.87, 0.98] | 0.88 [0.71, 1.00] | 0.54 [0.33, 0.71] |
+| C+R-GRT | 1.00 [1.00, 1.00] | 0.88 [0.73, 1.00] | 1.00 [1.00, 1.00] | 0.86 [0.70, 0.97] | 0.59 [0.41, 0.84] |
+| C+R-CFAR-1 | 0.97 [0.93, 1.00] | 0.88 [0.69, 1.00] | 0.97 [0.94, 1.00] | 0.88 [0.71, 0.98] | 0.67 [0.52, 0.82] |
+| R-GRT head | 0.61 [0.46, 0.74] | 0.09 [0.00, 0.20] | 0.56 [0.41, 0.70] | 0.12 [0.03, 0.20] | 0.08 [0.00, 0.19] |
+| R-CFAR-5 head | 0.59 [0.47, 0.71] | 0.03 [0.00, 0.09] | 0.56 [0.44, 0.68] | 0.02 [0.00, 0.07] | 0.08 [0.00, 0.20] |
+| R-tok | 0.89 [0.83, 0.95] | 0.06 [0.00, 0.19] | 0.85 [0.77, 0.93] | 0.07 [0.00, 0.17] | 0.18 [0.00, 0.41] |
+
+Paired differences on the re-drawn strata: C+R-GRT − C, walking +0.07 [+0.02, +0.13], standing −0.02 [−0.23, +0.20]; R-GRT − R-CFAR-5, walking +0.00 [−0.19, +0.16], standing +0.10 [−0.04, +0.20]. C+R-GRT-5 and the added-only cells are in `tables.md` H.
+
+**Reading.** The audited-style labels do not change the standing-vru picture: the camera columns find standing people (0.86–0.88), the radar-only heads do not (0.02–0.12), and the fusion gain sits on walking people. They add 9 standing truths but only 1 episode, so the bottleneck is people, not labels. **Slides 22–24 hold** under the consensus labels; the safe sentence stays "standing people are found by the camera, not the radar; fusion keeps the camera's detection".
+
+## 5. Recommendation
+
+1. Po-Lin adjudicates the 8 misses (★1), and decides beforehand whether adjudication may change the VRU verdict.
+2. Then run ★2 and ★3 together (about 1 CPU-h, no GPU, no API): Table v5-5 on fifth's 2,725 rows, and GRT vs CFAR on stopped objects over 3 folds with vehicles as the clean case.
+3. If VRU stays failed, report Table v5-5 on automatic labels only (the registered fallback), and state in the paper that the VRU motion audit failed on human misreadings of cyclists alongside the rig, with the numbers in §1.
+
+## 6. Not done, caveats
+
+- My reading of the 8 misses is a Claude reading (same family as Opus and Fable), not an independent rater. It is a hint for adjudication, not a verdict.
+- Wilson bounds are per class over the sample. Weighted rates are point estimates without an interval: the strata hold 1 to 13 items.
+- The ≥ 40 boxes / ≥ 15 blocks eligibility rule was not computed. No evaluation-region (FOV) filter is applied in the count tables (it is applied in §4).
+- `sbev.gate_v5.val_rows_v5` needs the nrdk submodule, which this worktree lacks, so it was run once from the main checkout's code (read-only). The row lists are saved as `labels/motion_v5/audit_yihao/val_rows_v5.json`.
+- Nothing frozen was edited: the export, `consensus.json`, `audit_key.json`, `key.json`, det-v1 label sets and the scoreboard were read only. New files outside git: `labels/motion_v5/audit_yihao/{score_report.md, score_report.json, val_rows_v5.json}`. NAS reads: 8 item images (about 0.8 MB) and the small label and match tables; no caches.
+
+## Reproduce
+
+```bash
+export IQ1M_DATA=/home/nas/Personal/Andy/data_s4 IQ1M_STRIDE=4
+A=$IQ1M_DATA/labels/motion_v5/audit_yihao
+nice -n 19 /home/nas/Personal/Andy/envs/grt/bin/python detect/motion_score.py $A/motion_audit_yihao-zhao_export_2026-11-17.json --key $IQ1M_DATA/labels/motion_v5/sheet/audit_key.json --out $A/score_report.md
+nice -n 19 /home/nas/Personal/Andy/envs/grt/bin/python explore/motion_audit.py --export $A/motion_audit_yihao-zhao_export_2026-11-17.json --out docs/explore/motion-audit-assets --val-rows $A/val_rows_v5.json
+```
