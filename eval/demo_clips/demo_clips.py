@@ -62,7 +62,8 @@ OPOINTS = ROOT / "data_s4/scoreboard_v4/opoints.json"     # formal store, read o
 RW_B = ROOT / "data_s4/realworld_B"                             # batch B data root (realworld/rw_protocol.py), read only
 LABELS_B = RW_B / "labels/det_gt/det-gt-rw-B-v1"               # frozen batch B labels (PR #79), read only
 DET_STORE = ROOT / "data_s4/realworld_v4/explore/demo_v5det"   # eval/demo_clips/v5_demo_det.py: demo-only v5 forwards (not a formal result)
-DET_COLS = {"c": "C", "cr_grt": "C+R-GRT", "cr_cfar": "C+R-CFAR"}
+DET_COLS = {"c": "C", "cr_grt": "C+R-GRT", "cr_cfar": "C+R-CFAR", "cr_tok": "C+R-GRT (tokens)"}   # cr_grt: the map fusion these clips were made with;
+                                                                                                    # cr_tok: "C+R-GRT" in the 11/17 naming
 DET_PED, DET_VEH = (255, 70, 210), (255, 225, 0)           # RGB: model detections, magenta pedestrian, yellow vehicle (dashed)
 NOMINAL = {"vru": (0.6, 0.6, 1.7), "vehicle": (4.5, 1.9, 1.5)}   # l, w, h (m): the v5 heads predict a centre and a class, not a size
 V5_OCC_THR = -3.5                                          # display threshold of the v5 occupancy channel (Track A's cd_min; v5 has no occupancy point)
@@ -221,6 +222,13 @@ def draw_boxes_bev(img: np.ndarray, boxes: list) -> None:
     for b in boxes:
         col = PED if b["group"] == "vru" else VEH
         cv2.polylines(img, [np.rint(box_corners_bev(b)).astype(np.int32)], True, col, 3, cv2.LINE_AA)
+
+
+def b_coverage(trace: str, t0: float, t1: float) -> tuple:
+    """(label frames, 5 Hz GT rows) of a batch B window, read from batch B's own root (whatever IQ1M_DATA is)."""
+    ts = np.load(RW_B / "cache/lidar_bev/clean" / trace / "ts.npy")
+    rows = json.load(open(LABELS_B / "rows.json"))["traces"].get(trace, [])
+    return int(sum(1 for r in rows if t0 <= ts[r] <= t1)), int(((ts >= t0) & (ts <= t1)).sum())
 
 
 def pose_file(trace: str) -> Path:
@@ -799,8 +807,7 @@ def cmd_readme(a) -> None:
           "so bare views can be stacked or cross-faded in a slide.", "",
           "## Batch B extras (06, 07): " + B_NOTE, "",
           "**Ground truth coverage (det-gt-rw-B-v1, frozen, PR #79)**, 5 Hz rows of each window with a label frame: "
-          + "; ".join(f"`{s['name']}` {b.n_labelled} of {b.n_display}" for s in segs if s["batch"] == "B"
-                      for b in [Boxes(s["trace"], s["t0"], s["t1"])]) + ".", "",
+          + "; ".join(f"`{s['name']}` " + "{} of {}".format(*b_coverage(s["trace"], s["t0"], s["t1"])) for s in segs if s["batch"] == "B") + ".", "",
           "Night-rain clips recorded 2026-11-15 (batch B, `data/iq1m/realworld/2026-11-15.*`). No model was run on them. Views: `camera` (and "
           "`camera_lifted`), `bev_lidar` (every LiDAR return in GRT's height band, 10 Hz: the recipe of the GT export), the two RA spectrum views, "
           "and `camera_boxes`, `camera_lifted_boxes`, `bev_lidar_boxes`. These draw the frozen counted labels (solid cyan / green as batch A, ignore "

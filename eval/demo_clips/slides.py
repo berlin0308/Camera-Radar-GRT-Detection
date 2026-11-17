@@ -44,9 +44,12 @@ def bev_crop(w: int) -> tuple:
 
 
 def beats(seg: str, cfg: dict) -> dict:
-    return {"beat2": [(cfg["cam_truth"], False), ("bev_lidar_boxes_bare", True)],
-            "beat3": [(cfg["cam_det"].format("c"), False), (cfg["cam_det"].format("cr_grt"), False)],
-            "beat3_bev": [("bev_v5_c_det_bare", True), ("bev_v5_cr_grt_det_bare", True)]}
+    out = {"beat2": [(cfg["cam_truth"], False), ("bev_lidar_boxes_bare", True)],
+           "beat3": [(cfg["cam_det"].format("c"), False), (cfg["cam_det"].format("cr_grt"), False)],
+           "beat3_bev": [("bev_v5_c_det_bare", True), ("bev_v5_cr_grt_det_bare", True)]}
+    if seg.startswith("04"):        # Po-Lin 2026-11-18: beat 3 on the camera as recorded (not brightened), boxes kept, C+R-GRT = the token model (11/17 naming)
+        out["beat3_raw"] = [("camera_det_c_bare", False), ("camera_det_cr_tok_bare", False)]
+    return out
 
 
 def read_all(path: Path) -> "cv2.VideoCapture":
