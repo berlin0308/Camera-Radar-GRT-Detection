@@ -438,3 +438,13 @@ With a seed standard deviation of 0.02 AP the NOT DECIDED column is 0.86 at 0.00
 ### 17.7 For Eng (no constant changes)
 
 The four-pairing score on fifth reuses the four-series resampling written for DiD_M (4.6). The regime table is a regrouping of rows the scorer already produces. Neither needs a key in `configs/v5_detection.yaml`; the regime lists and the seed rule live in this section.
+
+### 17.8 Phase 1c deferred (dated line, 2026-11-15; Po-Lin "可以改先C+R-tok 训练完成嗎？其他的s1 先不用吧", via main; docs only, no constant changes)
+
+- **Phase 1c is deferred, not cancelled.** Phase 1c is seed 1 of C+R-GRT and C+R-CFAR on fifth.
+  - Main stopped C+R-CFAR s1 on GPU 2 at step 4,200 of 25,000 (06:55 Taipei, booked on `v5`).
+  - Eng blocked the chained C+R-GRT s1 before it started: `phase1_go` was set aside as `phase1_go.held`, see `$V5_ROOT/PHASE1_GO_HELD.txt`.
+  - GPU 2 goes to v5 extra 1 (C+R-tok, `docs/designs/v5-extra-rtok.md`).
+- **Consequence 1, D1 on fifth.** D1's seed requirement (4.3: fifth's seed 1 must agree with seed 0) is unmet until seed 1 exists. So D1 cannot read PASS or KILL and reads NOT DECIDED, with the reason "fifth seed 1 missing" (`eval/v5_score.d1_verdict`).
+- **Consequence 2, the seed term of 17.3.** The seed term `s` comes from the four seed pairings on fifth, so it is unavailable. 17.3 reports the sampling interval only, and says that it carries no seed variation: an even narrower lower limit on the uncertainty than 17.3 already states.
+- **Re-run.** Seed 1 can run after the oral, within the remaining approved Phase 1 budget (`v5` line, stop 124; 75.14 GPU-h booked at this line). Restore the gate with `mv phase1_go.held phase1_go`.

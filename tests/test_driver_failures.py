@@ -21,7 +21,7 @@ echo "${STUB_OUTPUT:-warn: only noise}"
 """
 STUB_NVIDIA_SMI = ('#!/bin/bash\n[ -n "${STUB_NO_GPU:-}" ] && exit 9\n'
                    'if [[ "$*" == *compute_cap* ]]; then echo "0, 8.6, 10, 0"; echo "2, 12.0, 10, 0"; exit 0; fi\n'
-                   'echo "0, 10, 0"\necho "1, 10, 0"\n')
+                   'echo "0, 10, 0"\necho "1, 10, 0"\necho "2, 10, 0"\n')
 
 # driver -> (arguments, done line, a step to fail)
 DRIVERS = {
@@ -53,6 +53,8 @@ DRIVERS = {
     "run_v5_phase0": (["grt", "0", "rain"], "V5 grt 0 DONE", "grt_to_bev.py --variant rain_s2 --degrade rain:2 --traces bike/ptbreeze.back"),
     "run_v5_s5": (["tail", "cfar", "fifth", "ptbreeze"], "V5 S5 tail cfar DONE", "cfar_to_bev.py .*--degrade rain_s1 .*--traces outdoor/fifth"),
     "run_v5_phase1": (["phase", "1a", "2"], "V5 phase 1a DONE", "sbev.forward_v5 --column cr_grt --fold fifth --seed 0 --split test"),
+    "run_v5x_tok": (["all", "2"], "V5X all DONE", "sbev.forward_v5x --column cr_tok --fold fifth --seed 0 --split test"),
+    "run_v5x_lidar": (["cl", "2"], "V5X cl DONE", "sbev.forward_v5xl --column c_l --fold fifth --seed 0 --split test"),
 }
 
 
@@ -116,6 +118,10 @@ class DriverCase(unittest.TestCase):
         (self.repo / "LIST").write_text("bike/a\nbike/b\nbike/c\n")
         (self.s4 / "scoreboard_v5").mkdir(parents=True, exist_ok=True)   # run_v5_phase1.sh starts only after main's go
         (self.s4 / "scoreboard_v5/phase1_go").touch()
+        (self.s4 / "scoreboard_v5/v5x/runs/cr_tok_fifth_s0").mkdir(parents=True)   # run_v5x_tok.sh all: the training stage was run before
+        (self.s4 / "scoreboard_v5/v5x/runs/cr_tok_fifth_s0/trained.ok").touch()
+        (self.s4 / "scoreboard_v5/v5x/runs/c_l_fifth_s0").mkdir(parents=True)        # run_v5x_lidar.sh cl: likewise
+        (self.s4 / "scoreboard_v5/v5x/runs/c_l_fifth_s0/trained.ok").touch()
         self.memstat = self.tmp / "memory.stat"   # run_cosmos_q3.sh waits on real memory use otherwise
         self.memstat.write_text("anon 0\n")
 

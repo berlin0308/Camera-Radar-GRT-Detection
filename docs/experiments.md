@@ -1553,3 +1553,58 @@ The first table above, extended to C+R-CFAR and C+R-CFAR-1 (radar-only heads R-C
   - Truth: 115 pedestrians (75 near), 207 vehicles in 353 frames (34 blocks; 161 empty).
   - Frame audit (report-only): pedestrian 0.78 [0.45, 0.94], vehicle 0.69 [0.50, 0.83]; misses are dedup neighbours (2 pedestrians) and cars no source boxed (7 or 8 of 8).
   - Power (fifth proxy): C+R − C half-width 0.12–0.17 on B alone; about 0.06 if pooled with batch A's night (not decided).
+
+### v5 extra 1: C+R-tok pre-registration (2026-11-15, Eng, branch `eng/v5x-crtok`; Po-Lin "我覺得值得試 幫我新增v5 extra 第一個就測這個" and "同意 15 GPU-h", via main). Written before any C+R-tok weight or score
+Design: `docs/designs/v5-extra-rtok.md`. It is exploratory and descriptive: no bar and no outcome word. D1 to D3, the v5 columns and `configs/v5_detection.yaml` (sha256 `ceca7e99…`) are unchanged. No registered v5 file is edited, so the running v5 columns' weight hashes do not move.
+- **The column.** C+R-tok is C+R-GRT with GRT's occ2d decoder tokens (same frame) in place of the probability map.
+  - Adapter: LayerNorm(512), then a 1 × 1 conv 512 → 16 × 4 × 16, then R-tok's depth-to-space to a 256 × 256 polar map, then C+R-GRT's bilinear warp to the Cartesian grid.
+  - Entry: Segnet's metaradar path (16 channels; C+R-CFAR's `bev_compressor` shape).
+  - Recipe: identical to C+R-GRT, because `sbev/train_v5x.py` runs `sbev/train_v5.main` itself.
+  - Scope: fold fifth, seed 0, trained on GPU 2.
+- **Inputs.**
+  - Training and validation: all 44,793 frames already had clean tokens (T2 `scale/clean` plus the dev traces' full caches), so no extraction.
+  - Rain, snow and mud test rows reuse eng-det-protocol's v5 weather tokens.
+  - Smoke radar is not clean (path attenuation; up to 204 of 255 levels on a smoke S4 map), so smoke S1–S4 tokens of the 2,725 test rows were extracted (`occ2d_small/v5x`).
+  - The token check passes on every source (≤ 1.02 of 255 levels).
+- **Report.** The interim table's 39 rows, VRU and vehicle near. Per row: C+R-tok − C+R-GRT, − C+R-CFAR, − C+R-CFAR-1 and − C, paired block bootstrap, S0 to S3.
+- **Budget.** Ledger line `v5x` (new in `sbev/budget.py` `OWN_LINES`): 15 GPU-h, stop 20, ESTIMATE about 12.5 to 13.5. 0.16 used by the tokens and the smoke run.
+
+
+### v5 extra 1: C+R-tok regime contrast, fifth seed 0 (2026-11-17, Eng, branch `eng/v5x-crtok`). Interim: one fold, one seed, descriptive
+Pre-registered above. Full table and counts: `docs/results/v5x-crtok-fifth-s0.md`; script `scripts/v5x_tok_contrast.py` (CPU only, server5). **No bar and no outcome word**, and D1 to D3 are not read from it. "CI above / below 0" means under every scoring S0 to S3.
+- **Clean (VRU near).** C+R-tok 0.850, C+R-GRT 0.854, C+R-CFAR 0.854, C+R-CFAR-1 0.878, C 0.792. C+R-tok − C+R-GRT = −0.004 [−0.033, +0.023].
+- **Front-end rule for C+L+R.** 0.850 ≤ 0.854, so C+L+R uses the GRT map (`cl_r_grt`; `frontend.json`, 2026-11-17 03:42).
+- **Camera degraded, radar clean (20 rows, VRU).**
+  - C+R-tok − C+R-GRT: point above 0 on 18 rows, CI above 0 on 7, below 0 on none.
+  - Night S4: C+R-tok 0.613 against C+R-GRT 0.481.
+- **Camera and radar degraded (16 rows, VRU).**
+  - C+R-tok − C+R-GRT: point above 0 on 12 rows, CI above 0 on 2, below 0 on smoke S3 (0.460 against 0.534).
+  - Smoke S4: 0.399 against C+R-GRT 0.234.
+  - Mud S3: 0.116, near C+R-GRT's 0.106 and under C+R-CFAR's 0.354.
+- **One sensor absent (VRU).** Camera absent: C+R-tok 0.543, where the other fusion columns are near 0. Radar absent: 0.150, against C 0.792 and C+R-GRT 0.284.
+- **Vehicle near.** C+R-tok − C+R-GRT: CI above 0 on 12 of 20 camera-degraded rows and on 9 of 16 rows with both sensors degraded. CI below 0 on mud S3 and S4 and on radar absent (0.727 against C+R-GRT 0.820). Camera absent: 0.776.
+- **Checks.** The 310 shared AP values of C, C+R-GRT, C+R-CFAR and C+R-CFAR-1 equal the CFAR interim table's exactly. The front-end AP was recomputed on its own.
+- **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`. Extra 1 used 19.63 GPU-h, against Po-Lin's hard stop of 24. Final folds were not read.
+
+### v5 extra 2: run notes for C+L and C+L+R, fold fifth seed 0 (2026-11-16/17, Eng; Po-Lin's approvals via main)
+- **C+L forwards and the 35 GB bound.** The first val forward ran out of memory under our own 35 GiB bound (17:05). It was re-run with expandable segments (an allocator setting; outputs unchanged). The test forward then ran at about 0.1 frames/s, 1 of 25 passes in 7.3 h: a batch of 16 needs about 38 GB, so the allocator released and remapped memory on every batch. With main's approval it was restarted at a 45 GB bound for that forward only (11/17 02:48, beside a 4.5 GB tenant). The other 24 passes took 29 min; finished passes were kept. The C+L+R forwards may use 45 GB too (main, 11/17 03:25); training stays at 35 GB.
+- **GPU time booked after the fact (slip).** Stopping a driver at the shell also stopped its booking step. Two stages were therefore booked by hand with `sbev.budget add` on 11/17 at about 04:10, and their stage names say so:
+  - the slow C+L test forward, 18:37:37 to 02:44:30 (8.1 GPU-h);
+  - the first C+L+R training segment, 03:43 to 04:05 (0.37 GPU-h).
+  Later planned stops kill only the trainer, so the driver books the segment itself.
+- **C+L+R budget (Po-Lin via main).** C+L+R trains beside other tenants on GPU 3 ("可以共用沒問題", 11/17 04:01): rate floor 0.55 → 0.30 steps/s, extra 2 budget 27 → about 34 GPU-h. Line stop 53 → 60, then 63 after the booking above ("调到 63"), so extra 2's hard stop is about 43.
+- **C+L+R rate guard.** One validation of about 17 min inside the driver's fixed 30-min window read 0.19 steps/s and stopped the run at step 3,150 (11/17 06:37); training between validations runs at 0.41–0.47 steps/s. Main's decision (06:40): the chain runs the same `sbev.v5x_guard` over a 2 h window (floor 0.30, training stop 62.3 on the line), the driver's in-run guard is disarmed, and its pre-checks keep the line stop 63.
+
+### v5 extra 2: C+L alone, fifth seed 0 (2026-11-17, Eng, branch `eng/v5x-cl-score`). Interim: one fold, one seed, descriptive, AP points only
+Scored before C+L+R at Po-Lin's request (via main). Full tables: `docs/results/v5x-cl-fifth-s0-descriptive.md`; script `scripts/v5x_cl_descriptive.py` (CPU only, server5). No contrast, CI or outcome word: the pre-registered C+L+R − C+L cells come after C+L+R. Clean and night rows are reference only (rule 1).
+- **Clean (reference only), near.** C+L: VRU 0.887, vehicle 0.902. Against C (0.792, 0.881), C+R-GRT (0.854, 0.914), C+R-CFAR-1 (0.878, 0.910) and C+R-tok (0.850, 0.903).
+- **Mean over the 19 LiDAR-degraded rows, S0.** The camera-radar columns read clean on full_dropout and the sector rows, so this mean is not a contrast.
+  - VRU near: C+L 0.526, C 0.559, C+R-GRT 0.648, C+R-CFAR-1 0.636, C+R-tok 0.660.
+  - Vehicle near: C+L 0.688, C 0.619, C+R-GRT 0.634, C+R-CFAR-1 0.649, C+R-tok 0.682.
+  - The far and all buckets are in the results file.
+- **Rows that stand out (VRU near).**
+  - full_dropout: C+L 0.117 (vehicle 0.733).
+  - sector60: 0.505.
+  - smoke S4: 0.024, against C+R-tok 0.399.
+  - rain S4: 0.585, against C+R-CFAR-1 0.571 and C 0.409.
+- **Checks and provenance.** The 370 near reference values equal the C+R-tok score's exactly. Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`. No GPU; final folds were not read.
