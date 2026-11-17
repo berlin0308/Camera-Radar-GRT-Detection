@@ -462,3 +462,13 @@ Po-Lin, 2026-11-17 via main: relax the tilt limit to −10° for batch B ("可�
 - Claude pass: 50 requests, estimate USD 1.75, **spent USD 1.56** (488k input, 58k output tokens); 485 answers, none missing. Confidence: high 198, medium 194, low 93.
 - Plan (`det_build.py plan`, `owner/plan.json`): **one page of 353 items** = 273 non-high + 60 audit (VRU night 30 of 65 Claude-high pedestrians, vehicles 30 of 102 Claude-high vehicles; one per 10 s block where the pool allows) + 20 pilot items (5 per source × range band; Claude high 6, medium 8, low 6). Frame audit: 30 night label rows drawn now, labelled after the page.
 - His page: https://claude.ai/artifact/G1xPmceuM1DWB7xixKAyTp (`Batch B Box Labels, Page 1 of 1`, blind, rows `polin__<id>` in `rw_owner_labels`). Probe row written, read back and deleted.
+
+**His page read (11/17; `rw_owner_labels` export `work/human/owner_export_2026-11-17/page1`, 353 of 353 labelled; matches the JSON Po-Lin pasted, 353 answered).**
+- Time: first answer 01:17:12Z, last 01:29:38Z, 12.4 min, 2.1 s per item.
+- His labels: vehicle 146, pedestrian 143, other 37, unclear 14, depiction 11, reflection 2; rider 2 (`84a957`, `3f827d`).
+- **Pilot (A2): 0 errors** among Claude's 6 night `high` answers (state change, det-v1 §2.3), so the night `high` items stay accepted. Label agreement on the 20 pilot items: 13. The one `high` disagreement, `b322e1` (Claude unclear, Po-Lin pedestrian), is no state change: e = 0.21 m, so both labels make it an ignore region.
+- **Box audit: both strata pass.** VRU night 0 errors in 30, vehicles 0 in 30; all 60 labels agree with Claude.
+- Non-high items (273): same label as Claude 188 (medium 152 of 186, low 36 of 87). Most disagreements are Claude `unclear` where he named the object: unclear → vehicle 31, unclear → pedestrian 15, unclear → other 10.
+- Routes: owner 353, accepted 132 (Claude `high`, not on his page). Nothing pending, no extra page.
+- **Amendment 5** (`longbox`): 5 long OpenBox VRU boxes; refit 2, ignore 3 (far side not clearly denser 2, refit still 2.1 m long 1). Of the 5, 3 are counted pedestrians.
+- **Frame audit page** (`frame-page`): 30 night frames, 7 pedestrian boxes, 18 vehicle boxes and 3 ignore regions in the scored region. https://claude.ai/artifact/LtrTRoD9gNgPt1StCPkCrB, collection `frames`; probe row written and deleted.
