@@ -1546,6 +1546,14 @@ The first table above, extended to C+R-CFAR and C+R-CFAR-1 (radar-only heads R-C
   - Power, with fifth as the variance proxy: 95 % half-width of the paired C+R − C difference on near VRU, overall 0.037 (count-matched, optimistic) to 0.087 (block-matched, conservative); night 0.067 to 0.15; dusk 0.12 (count-matched only).
   - Batch B targets per condition: about 400 near VRU, at least 2 sessions; vehicles from outside the 15:49 lot and at dusk.
 - **Batch B curated (11/17, main; curation only, nothing labelled or scored).** 18 night clips of 11/15 (18:57–19:29), `docs/results/batch-B-curation.md`. 52 windows (7.42 min) → kept 12 (1.95 min), 9 not static (1.43 min, 10 blocks). Drops: tilted 36, short 3, empty 1. The rig was pitched down (median −5.8°, outside v4's [−5°, +8°]); a −10° envelope would keep 29 blocks (not applied, Po-Lin's call). Against the night targets: about 38 more minutes are needed. Batch B adds a second night session and a new route; no rain is visible. Faults (`realworld/sensor_faults.py`): radar zero fill 33 / 8,906 frames, none flagged by `radar/valid`; LiDAR missing 1.3 % (worst 19:10 at 7.9 %). Batch A's files and index rows are unchanged.
+- **Batch B labelled and frozen as `det-gt-rw-B-v1` (11/17; Po-Lin via main: tilt −10° for B "可以", "batch B都是戶外", "當demo 素材 也要標注來評估", protocol "同意，照做").** Eval and demo only, no training, no v5 table. `docs/results/det-gt-rw-B-v1-card.md`; design §11.
+  - Re-curated at pitch −10°…+8° for batch B only: 42 kept windows (6.7 min), 32 labelled (5.0 min). Batch A's files and index rows are byte-identical.
+  - 353 label rows in 15 clips; GPU 0.60 GPU-h (GPU 1, ledger `rwdet_B`); Claude USD 1.56; 485 items; Po-Lin 353 items in 12.4 min.
+  - Pilot 0 night-high errors; box audit 0/30 (VRU night) and 0/30 (vehicles).
+  - Truth: 115 pedestrians (75 near), 207 vehicles in 353 frames (34 blocks; 161 empty).
+  - Frame audit (report-only): pedestrian 0.78 [0.45, 0.94], vehicle 0.69 [0.50, 0.83]; misses are dedup neighbours (2 pedestrians) and cars no source boxed (7 or 8 of 8).
+  - Power (fifth proxy): C+R − C half-width 0.12–0.17 on B alone; about 0.06 if pooled with batch A's night (not decided).
+
 ### v5 extra 1: C+R-tok pre-registration (2026-11-15, Eng, branch `eng/v5x-crtok`; Po-Lin "我覺得值得試 幫我新增v5 extra 第一個就測這個" and "同意 15 GPU-h", via main). Written before any C+R-tok weight or score
 Design: `docs/designs/v5-extra-rtok.md`. It is exploratory and descriptive: no bar and no outcome word. D1 to D3, the v5 columns and `configs/v5_detection.yaml` (sha256 `ceca7e99…`) are unchanged. No registered v5 file is edited, so the running v5 columns' weight hashes do not move.
 - **The column.** C+R-tok is C+R-GRT with GRT's occ2d decoder tokens (same frame) in place of the probability map.

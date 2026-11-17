@@ -28,20 +28,39 @@ sys.path.insert(0, str(REPO))
 
 import numpy as np  # noqa: E402
 
-VERSION = "det-gt-rw-A-v1"
+from realworld.rw_protocol import load as load_protocol  # noqa: E402
+
+VERSION = load_protocol()["version"]          # det-gt-rw-A-v1 unless RW_PROTOCOL names another batch (det-gt-rw-B-v1)
 OUT = REPO / "docs/results"
-CONDITION = {"2026-10-29": "day", "2026-11-03": "dusk", "2026-11-05": "night"}     # docs/designs/realworld-det-labels.md §3
+CONDITION = {"2026-10-29": "day", "2026-11-03": "dusk", "2026-11-05": "night",    # docs/designs/realworld-det-labels.md §3
+             "2026-11-15": "night"}                                             # batch B (sun 22-28 deg below the horizon)
 PLACE = {"2026-10-29.15-49-40": "parking lot (after an indoor start)",
          "2026-10-29.16-12-38": "campus walkways and plaza (walking-figures sculpture lawn, dropped)",
          "2026-10-29.16-27-55": "campus walkways (rig held high, LiDAR 1.37 m)",
          "2026-11-03.17-11-37": "campus walkways and building entrances",
-         "2026-11-05.19-11-08": "campus streets and sidewalks (a route not used by day)"}
+         "2026-11-05.19-11-08": "campus streets and sidewalks (a route not used by day)",
+         # batch B (11/15 night clips): from the sender's clip notes (clips.csv) and the frames; no GPS
+         "2026-11-15.18-57-12": "arterial road and intersection", "2026-11-15.18-58-16": "street with traffic lights",
+         "2026-11-15.19-01-04": "sidewalk to the shopping street", "2026-11-15.19-02-00": "shopping street, crosswalk",
+         "2026-11-15.19-04-00": "shopping street sidewalk", "2026-11-15.19-05-04": "side street with restaurants",
+         "2026-11-15.19-07-00": "shopping street sidewalk", "2026-11-15.19-08-36": "cross street",
+         "2026-11-15.19-10-22": "bank corner, crosswalk", "2026-11-15.19-11-20": "bank-corner intersection (rig stationary)",
+         "2026-11-15.19-13-54": "bank-corner intersection (rig low, stationary)", "2026-11-15.19-14-56": "street with moving cars",
+         "2026-11-15.19-18-38": "commercial street (person close to the rig)", "2026-11-15.19-19-42": "commercial street sidewalk",
+         "2026-11-15.19-21-03": "commercial street sidewalk", "2026-11-15.19-25-15": "4-lane arterial",
+         "2026-11-15.19-26-49": "signalized arterial intersection", "2026-11-15.19-28-17": "arterial"}
 NEAR_M = 10.0
 GROUPS = ("vru", "vehicle")
 
 
 def cond_of(trace: str) -> str:
     return CONDITION[trace.split("/")[1][:10]]
+
+
+def conds(traces) -> tuple:
+    """The conditions present, in day, dusk, night order (batch A: all three; batch B: night)."""
+    have = {cond_of(t) for t in traces}
+    return tuple(c for c in ("day", "dusk", "night") if c in have)
 
 
 def rider_of(b: dict) -> bool:
@@ -108,7 +127,7 @@ def cmd_stats(a) -> None:
         hh, mm = cap[11:13], cap[14:16]
         per[cap] = {"date": cap[:10], "start": f"{hh}:{mm}", "condition": cond_of(t), "place": PLACE.get(cap, "CMU campus"),
                     **windows(t, rows[t]), **tally(truths, recs, blocks, [k for k in keys if k[0] == t])}
-    by = {c: tally(truths, recs, blocks, [k for k in keys if cond_of(k[0]) == c]) for c in ("day", "dusk", "night")}
+    by = {c: tally(truths, recs, blocks, [k for k in keys if cond_of(k[0]) == c]) for c in conds(traces)}
     by["all"] = tally(truths, recs, blocks, keys)
     for c in by:
         caps = [p for p in per.values() if c == "all" or p["condition"] == c]
@@ -159,7 +178,7 @@ def cmd_figures(a) -> None:
     mx = max(max(v) for v in st["counted_per_frame"].values())
     b = np.arange(0, mx + 2) - 0.5
     cc = {"day": "#e39b2d", "dusk": "#8a63b8", "night": "#2b4a7a"}
-    for c in ("day", "dusk", "night"):
+    for c in [c for c in ("day", "dusk", "night") if c in st["counted_per_frame"]]:
         v = st["counted_per_frame"][c]
         ax.hist(v, bins=b, histtype="step", lw=2, color=cc[c], label=f"{c} ({len(v)} frames, mean {np.mean(v):.1f})")
     ax.set_xlabel("counted GT boxes in the frame (pedestrian + vehicle)")
@@ -171,7 +190,7 @@ def cmd_figures(a) -> None:
     plt.close(fig)
     # (c) class x condition
     fig, ax = plt.subplots(figsize=(6.4, 3.4))
-    cs = ("day", "dusk", "night")
+    cs = tuple(c for c in ("day", "dusk", "night") if c in st["by_condition"])
     x = np.arange(len(cs))
     for j, g in enumerate(GROUPS):
         v = [st["by_condition"][c].get(f"counted_{g}", 0) for c in cs]
@@ -197,7 +216,7 @@ def examples(A: Path) -> None:
     d, recs, rows, truths = load_frozen()
     rows_by = defaultdict(list)
     cam = LabelCamera()
-    for c in ("day", "dusk", "night"):
+    for c in conds(rows):
         keys = [(t, r) for t in rows if cond_of(t) == c for r in rows[t]]
         score = lambda k: (all(any(x.group == g and x.kind == "counted" for x in truths[k]) for g in GROUPS),          # noqa: E731
                            sum(x.kind == "counted" for x in truths[k]))

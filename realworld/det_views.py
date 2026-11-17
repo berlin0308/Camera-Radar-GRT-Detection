@@ -128,6 +128,9 @@ def cmd_render(a) -> None:
 
 
 def main() -> None:
+    from iq1m_paths import DATA as _DATA
+    from realworld.rw_protocol import check_root, load as _load
+    check_root(_load(), _DATA)
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("cmd", choices=["items", "render"])
     p.add_argument("--jobs", type=int, default=5)

@@ -98,6 +98,19 @@ class ConfigMatchesV4(unittest.TestCase):
         self.assertEqual(c["objects"]["vxn_thresh"], det["candidates"]["vxn_thresh"])
 
 
+class BatchTilt(unittest.TestCase):
+    def test_batch_b_pitch_only(self):
+        c = C.cfg()
+        a, b = C.batch_cfg(c, "A"), C.batch_cfg(c, "B")
+        self.assertEqual(a["tilt"], c["tilt"])                           # batch A: v4's envelope, unchanged
+        self.assertEqual(a["tilt"]["pitch_range_deg"], [-5.0, 8.0])
+        self.assertEqual(b["tilt"]["pitch_range_deg"], [-10.0, 8.0])
+        self.assertEqual(b["tilt"]["roll_range_deg"], c["tilt"]["roll_range_deg"])
+        self.assertEqual(C.decide(win(pitch=-7.0), b, True), "")
+        self.assertEqual(C.decide(win(pitch=-7.0), a, True), "tilted")
+        self.assertEqual(C.decide(win(pitch=-14.7), b, True), "tilted")
+
+
 class SensorFaults(unittest.TestCase):
     def test_zero_fill(self):
         from realworld import sensor_faults as F
