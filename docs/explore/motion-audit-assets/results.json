@@ -1049,6 +1049,70 @@
    0.1
   ]
  ],
+ "bar_adjudicated": {
+  "vru": {
+   "agree": 24,
+   "n": 24,
+   "wilson": [
+    0.862023793448672,
+    0.9999999999999999
+   ],
+   "pass": true,
+   "adjudicated": {
+    "p497673": [
+     "stopped",
+     "moving",
+     "moving"
+    ],
+    "pd01954": [
+     "stopped",
+     "moving",
+     "moving"
+    ],
+    "p66ed80": [
+     "unsure",
+     "moving",
+     "moving"
+    ],
+    "p055f50": [
+     "stopped",
+     "moving",
+     "moving"
+    ],
+    "pced05b": [
+     "unsure",
+     "moving",
+     "moving"
+    ],
+    "p4be16b": [
+     "unsure",
+     "moving",
+     "moving"
+    ]
+   }
+  },
+  "vehicle": {
+   "agree": 24,
+   "n": 25,
+   "wilson": [
+    0.8045593608838223,
+    0.9929037665766179
+   ],
+   "pass": true,
+   "adjudicated": {
+    "p8b5678": [
+     "stopped",
+     "unsure",
+     "moving"
+    ],
+    "p22da2a": [
+     "moving",
+     "stopped",
+     "stopped"
+    ]
+   }
+  }
+ },
  "yihao_by_stratum": {
   "vru/disagree/unsure-moving": {
    "moving": 3,

@@ -22,6 +22,15 @@ Misses on definite consensus labels (to adjudicate; d = the models' displacement
 | p4be16b | vru | moving | unsure | ptbreeze | 6.2 | 2 | 6.0 | 3.0 |
 | p22da2a | vehicle | stopped | moving | ptbreeze | 1.6 | 7 | 0.1 | 0.1 |
 
+### A2. POST-HOC: the bar after adjudication by po-lin (2026-11-18) of the misses above
+
+Po-Lin chose to let adjudication change the bar verdict (post-hoc; decided after the raw FAIL and after reading the session's own reading of these 8 misses). Cards shown blind to model and Yihao answers (camera +-1 s and BEV track; rubric v1 thresholds on the page).
+
+| class | agreement [Wilson 95 %] | bar | items adjudicated | adjudicator = consensus |
+|---|---|---|---|---|
+| vru | 24/24 = 1.000 [0.862, 1.000] | **PASS** | 6 | 6 |
+| vehicle | 24/25 = 0.960 [0.805, 0.993] | **PASS** | 2 | 1 |
+
 ### B. Yihao's answers per stratum (stratum = class / agree or disagree / Opus-Fable answer pair; pop = items in the pass)
 
 | stratum | pop | audited | moving | stopped | unsure | ignore |
@@ -92,9 +101,9 @@ Unsure against a definite answer (moving or stopped): Yihao takes the definite o
 
 ### F1. det-v1 candidate boxes with a motion label (Amendment A 'counted': not in a vehicle, not occluded; the basis of the plan's Table v5-5 counts): moving / stopped / unknown, final folds excluded, near [0, 10) m, far [10, 22.37) m
 
-Automatic = Amendment A only. Registered 6.1 = automatic + consensus moving / stopped for the class that passes (vehicle). If VRU upheld = also the VRU consensus. Unknown includes consensus unsure and ignore. The Claude pass covered near boxes only, so far cells never change. No evaluation-region (FOV) filter.
+Automatic = Amendment A only. Registered 6.1 (raw) = automatic + consensus moving / stopped for the class that passes raw (vehicle). After adjudication = both classes (A2). Unknown includes consensus unsure and ignore. The Claude pass covered near boxes only, so far cells never change. No evaluation-region (FOV) filter.
 
-| fold | class | range | automatic | registered 6.1 (vehicle only) | if VRU upheld |
+| fold | class | range | automatic | 6.1 raw (vehicle only) | 6.1 after adjudication (VRU + vehicle) |
 |---|---|---|---|---|---|
 | fifth | vru | near | 142 / 61 / 119 | 142 / 61 / 119 | 155 / 74 / 93 |
 | fifth | vru | far | 180 / 30 / 308 | 180 / 30 / 308 | 180 / 30 / 308 |
@@ -111,9 +120,9 @@ Automatic = Amendment A only. Registered 6.1 = automatic + consensus moving / st
 
 ### F2. Only candidates that are det-v1-dev S0 counted truths of the same class (what an AP stratum scores): moving / stopped / unknown, final folds excluded, near [0, 10) m, far [10, 22.37) m
 
-Automatic = Amendment A only. Registered 6.1 = automatic + consensus moving / stopped for the class that passes (vehicle). If VRU upheld = also the VRU consensus. Unknown includes consensus unsure and ignore. The Claude pass covered near boxes only, so far cells never change. No evaluation-region (FOV) filter.
+Automatic = Amendment A only. Registered 6.1 (raw) = automatic + consensus moving / stopped for the class that passes raw (vehicle). After adjudication = both classes (A2). Unknown includes consensus unsure and ignore. The Claude pass covered near boxes only, so far cells never change. No evaluation-region (FOV) filter.
 
-| fold | class | range | automatic | registered 6.1 (vehicle only) | if VRU upheld |
+| fold | class | range | automatic | 6.1 raw (vehicle only) | 6.1 after adjudication (VRU + vehicle) |
 |---|---|---|---|---|---|
 | fifth | vru | near | 141 / 60 / 76 | 141 / 60 / 76 | 154 / 73 / 50 |
 | fifth | vru | far | 171 / 25 / 72 | 171 / 25 / 72 | 171 / 25 / 72 |
@@ -137,7 +146,7 @@ Automatic = Amendment A only. Registered 6.1 = automatic + consensus moving / st
 | fifth val | vru | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | fifth val | vehicle | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-### H. DESCRIPTIVE: fifth clean near-VRU recall at 0.1 FP/frame, motion strata re-drawn with the VRU consensus (which FAILED the 6.1 bar raw)
+### H. DESCRIPTIVE: fifth clean near-VRU recall at 0.1 FP/frame, motion strata re-drawn with the VRU consensus (FAILED the 6.1 bar raw, PASSES after Po-Lin's adjudication, A2)
 
 Same 985 rows, thresholds, matching and 10 s block bootstrap (2,000 draws) as explore/standing-vru section 2.1; ep. = episodes (rows <= 12 apart).
 
