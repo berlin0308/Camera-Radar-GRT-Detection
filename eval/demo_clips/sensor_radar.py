@@ -1,9 +1,9 @@
 """Sensor comparison radar charts (deck `dt-sensors`, video shot03) as PNGs for slides, with no title, legend or caption.
 
 Scores are the deck's, copied from video/shots/shot03_radar_chart.py (design scores out of 10, ASSUMED, not measured).
-Change of 2026-11-18 (Po-Lin): the "Frame rate" axis becomes "Already on the car" (installed base), and a "Low cost" axis
+Change of 2026-11-18 (Po-Lin): the "Frame rate" axis becomes "Deployment" (already on the car: installed base), and a "Low cost" axis
 is added to the right chart. The two new scores per sensor are ASSUMED too:
-  - Already on the car: camera 9 (US rear-view cameras mandatory since 2018, forward ADAS cameras common),
+  - Deployment: camera 9 (US rear-view cameras mandatory since 2018, forward ADAS cameras common),
     radar 8 (front radar on most new cars for AEB / ACC), LiDAR 1 (a few premium models).
   - Low cost: camera 10 (a few tens of USD), radar 8 (tens of USD per unit), LiDAR 2 (hundreds of USD or more).
 
@@ -24,7 +24,7 @@ from eval.style import SENSORS  # noqa: E402
 SERIES = (("Camera", SENSORS["C"], "s"), ("LiDAR", SENSORS["L"], "^"), ("Radar", SENSORS["R"], "o"))
 # axis, camera, LiDAR, radar
 LEFT = [("Metric range\naccuracy", 3, 10, 8), ("Angular\nresolution", 10, 8, 3), ("Spatial\nresolution", 9, 8, 3),
-        ("Semantic\nrichness", 10, 5, 2), ("Radial velocity\nobservability", 2, 3, 10), ("Already on\nthe car", 9, 1, 8),
+        ("Semantic\nrichness", 10, 5, 2), ("Radial velocity\nobservability", 2, 3, 10), ("Deployment", 9, 1, 8),
         ("Ego-speed\ninvariance", 9, 10, 5), ("Maximum\nrange", 7, 8, 8)]
 RIGHT = [("Low light", 2, 10, 10), ("Rain", 5, 6, 7), ("Snowfall", 4, 5, 8), ("Fog / smoke", 2, 3, 9), ("Dust", 3, 4, 9),
          ("Sun glare", 3, 7, 10), ("Ecosystem\nmaturity", 10, 8, 3), ("Privacy\npreservation", 3, 7, 9), ("Low cost", 10, 2, 8)]
