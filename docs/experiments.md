@@ -1614,6 +1614,36 @@ Scored before C+L+R at Po-Lin's request (via main). Full tables: `docs/results/v
   - C's VRU near AP: 0.59 (A day), 0.17 (A night), 0.04 (B night), against 0.79 on fifth. Every C+R column is above C on VRU near in every row set.
   - GPU 0.90 GPU-h on GPU 2 (ledger `rwdet`), API USD 0. Limits: dedup neighbours, frame-audit GT recall, 3.5° radar offset on 10/29, `radar/valid`, tilt, one fold one seed, out of domain.
 
+### v5 extra 2: run notes for C+L+R, final segment (2026-11-17/18, Eng; Po-Lin's approvals via main)
+- **Stops after 11/17 06:40.**
+  - 10:53, chain guard (rate below 0.30 over 2 h). Po-Lin "调到 66 续训": line stop 66, training stop 65.3.
+  - 11:48, neighbour guard on GPU 3, a real stop; 30 min off that card.
+  - 13:18, planned stop at a checkpoint. Main, 12:47: no shared compute.
+  - 13:25, GPU 2's tenant burst to 68 % and the driver refused the start. From then on a card must be quiet for 15 min first.
+  - 17:59, chain guard on GPU 2 at step 14,000.
+- **Option B (Po-Lin via main, 11/18 ~03:15, "B：限速预热再训").**
+  - Line stop 68 (training stop 67.3), rate floor 0.25, no shared compute. Caps: 35 GB training, 45 GB forwards.
+  - One throttled warm of the fold's training files: 44.0 GB in 14.7 min (50 MB/s), stopped at the cap. It covered the LiDAR maps, then part of the GRT maps.
+  - Resumed on GPU 2 at 03:37 (tenant 1.8 GB, quiet). It ran to step 25,000 at about 0.33–0.34 steps/s with no guard stop.
+- **Forwards at 45 GB.** Validation: 778 frames in 518 s. Test: 114,450 frames (42 passes × 2,725) in 2,789 s. "V5X clr DONE" at 11/18 14:01.
+- **GPU time.** C+L+R-GRT training 22.10 GPU-h and forwards 0.98, against the pre-registration's estimate of 11.6 to 12.6 for training. The cause was the slow, shared and restarted segments. Line `v5x` closed at 64.36 GPU-h, inside 68. Extra 2 in total (C+L, C+L+R and their smoke runs): about 44.7 GPU-h.
+
+### v5 extra 2: C+L+R-GRT (occupancy-map variant) − C+L, fifth seed 0 (2026-11-18, Eng, branch `eng/v5x-clr-score`). Interim: one fold, one seed, descriptive outcome words
+Pre-registered in `docs/designs/v5-extra-lidar.md`. Full table: `docs/results/v5x-clr-fifth-s0.md`. Script `scripts/v5x_lidar_contrast.py` (CPU only, server5, 14:01–19:29 CST, exit 0).
+- **Front end.** C+L+R is **C+L+R-GRT, the occupancy-map variant**: GRT's probability map, chosen by the §2.3 rule (C+R-tok 0.850 ≤ C+R-GRT 0.854) on the same development fold.
+- **Words.** v5's cell rule, margin 0.05, S0–S3 agree. These are descriptive words on one fold and one seed, not a claim. Claim rows: rain, snow, smoke and mud S1–S4, full_dropout, sector30, sector60.
+- **VRU near (19 claim rows).**
+  - "radar needed" on 2: full_dropout +0.379 [+0.269, +0.492] (C+L 0.117 → 0.496) and sector60 +0.128 [+0.072, +0.193].
+  - "C+L good enough" on 6, unresolved on 10, no skill on 1 (mud S4).
+  - CI above 0 on 6 rows, below 0 on 1.
+- **Vehicle near (19 claim rows).** "C+L good enough" on 18 and unresolved on 1 (full_dropout +0.081 [+0.035, +0.128]).
+  - C+L+R-GRT is **below C+L on 12 rows** (CI below 0 under every scoring).
+  - The largest drops: smoke S3 −0.246 [−0.314, −0.195], smoke S2 −0.172, smoke S4 −0.158, snow S4 −0.133.
+- **Mean over the claim rows (S0).** VRU near: C+L 0.526, C+L+R-GRT 0.572, C+R-GRT 0.648, C+R-tok 0.660. Vehicle near: 0.688, 0.633, 0.634, 0.682. The camera-radar columns read clean on the dropout and sector rows, so this mean is not a contrast.
+- **Reference only (rule 1).** Clean: VRU +0.002, vehicle −0.006.
+- **Not tested.** Whether the clean-only, no-dropout recipe makes C+L+R lean on the LiDAR channel (hypothesis only).
+- **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`; results sha256 `d5005559…` (json) and `3ec59156…` (md). No GPU for the score. Final folds were not read.
+
 ### v5 motion series on the frozen motion-v5, dev folds, seed 0 (2026-11-18, Eng, branch `eng/motion-v5-ap`; Po-Lin "好，重算" via main)
 The formal Phase 1 re-derivation of `docs/explore/motion-audit.md` §4b. Full tables are in `docs/results/v5-motion-series.md`; the script is `scripts/v5_motion_series.py` (CPU, about 13 min). Inputs:
 - labels `det-gt-v1-dev` and `motion-v5` (hash-checked, `5460969c…`)
