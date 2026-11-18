@@ -11,10 +11,10 @@ Scores are design scores out of 10 (ASSUMED, not measured). They come from the d
   - spatial resolution is dropped.
 
 Second chart, `sensor_conditions_*.png` (2026-11-18): how much of its own clear-weather performance each sensor keeps,
-per condition (6 axes). Deck scores where the deck has the axis; fog / smoke / dust = the deck's fog / smoke and dust axes
+per condition (7 axes; Clear daytime = the reference, 10 for every sensor by definition; Po-Lin 2026-11-18). Deck scores where the deck has the axis; fog / smoke / dust = the deck's fog / smoke and dust axes
 (camera 2 / 3, LiDAR 3 / 4, radar 9 / 9 -> 2, 3, 9). Soiling (mud or dirt on the sensor) is new, ASSUMED:
-camera 2 (a covered lens is blind), LiDAR 3 (a covered window blanks that sector), radar 6 (behind the bumper; a thin film
-costs little, thick wet mud or ice blocks it and cars report "radar blocked").
+camera 2 (a covered lens is blind), LiDAR 3 (a covered window blanks that sector), radar 4 (Po-Lin 2026-11-18; behind the
+bumper, a thin film costs little, but thick wet mud or ice blocks it and cars report "radar blocked").
 
   python eval/demo_clips/sensor_radar.py --out <dir>      # writes sensor_{radar,conditions}_{labels,bare}.png (transparent)
 """
@@ -36,8 +36,8 @@ SERIES = (("Camera", SENSORS["C"], "s"), ("LiDAR", SENSORS["L"], "^"), ("Radar",
 AXES = [("range resolution", 3, 10, 8), ("angular\nresolution", 10, 8, 3), ("environmental\nrobustness", 3, 6, 9),
         ("semantic", 10, 5, 2), ("velocity", 2, 3, 10), ("deployment\ncost", 9, 2, 8),
         ("ego-speed\ninvariance", 9, 10, 5), ("max.\nrange", 7, 8, 8)]
-CONDITIONS = [("Low light", 2, 10, 10), ("Rain", 5, 6, 7), ("Snow", 4, 5, 8), ("Fog / smoke /\ndust", 2, 3, 9),
-              ("Soiling\n(mud on sensor)", 2, 3, 6), ("Sun glare", 3, 7, 10)]
+CONDITIONS = [("Clear daytime", 10, 10, 10), ("Sun glare", 3, 7, 10), ("Rain", 5, 6, 7), ("Snow", 4, 5, 8),
+              ("Fog / smoke /\ndust", 2, 3, 9), ("Soiling\n(mud on sensor)", 2, 3, 4), ("Low light", 2, 10, 10)]
 INK, GRID, R0 = "#1B2430", "#C9C3B6", 0.62
 
 
