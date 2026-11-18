@@ -1661,3 +1661,6 @@ The 6.1 audit bar passed only after Po-Lin's post-hoc adjudication (raw VRU 18/2
 **H_M** is supported on no eligible cell. It is contradicted on 3 under motion (ptbreeze VRU, fifth vehicle, ptbreeze vehicle) and on 1 under auto (ptbreeze vehicle). Central reads unresolved.
 
 **Against the exploratory run:** identical on S0, every point, eligibility and word. S1 to S3 agree with S0 on every word; the largest spread of a delta over the scorings is 0.016. Not possible: a seed check (fifth seed 1 deferred, §17.8).
+
+### v5 robust training: pre-registration draft (2026-11-19, Eng, branch `eng/v5r-prereg`; Po-Lin "好，写估算" via main). Draft, not approved, no run started
+Options A (modality dropout, UniBEV recipe), B (degradation augmentation with held-out conditions) and C (both); columns, data, cost (minimum pair: A 25.2–46.4, B or C 28.8–56.1 GPU-h) and scoring plan in `docs/designs/v5-robust-train.md`. The clean-trained table stays primary.
