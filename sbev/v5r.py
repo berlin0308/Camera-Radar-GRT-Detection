@@ -147,6 +147,8 @@ def rowset_class(seed: int, n_items: int, n_draws: int):
             return super().prob(t, row, v)
 
     class RowSetV5r(RowSetV5xl):
+        Sources = SourcesV5r
+
         def __init__(self, items: list, kind: str, order=None, images: bool = True, targets: bool = True, grt5_set: str | None = None) -> None:
             super().__init__(items, kind, order, images, targets, grt5_set)
             self.training = order is not None
@@ -168,7 +170,7 @@ def rowset_class(seed: int, n_items: int, n_draws: int):
 
         def __getitem__(self, j: int):
             if self.src is None:
-                self.src, self.tg = SourcesV5r(self.kind), Targets()
+                self.src, self.tg = self.Sources(self.kind), Targets()
             i, spec = self.spec_of(j)
             t, row, _ = self.items[i]
             img = torch.from_numpy(self.src.image(t, row, spec["camera"])).permute(2, 0, 1) if self.images else torch.zeros(1)

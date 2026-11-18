@@ -15,7 +15,8 @@ def bound_gb(cmdline: list, env: dict) -> float | None:
 
 def _cmdline() -> list:
     try:
-        return open("/proc/self/cmdline", "rb").read().decode(errors="replace").split("\0")
+        with open("/proc/self/cmdline", "rb") as f:
+            return f.read().decode(errors="replace").split("\0")
     except OSError:
         return []
 

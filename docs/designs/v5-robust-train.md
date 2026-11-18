@@ -1,6 +1,70 @@
-# v5 robust training: modality dropout and degradation augmentation (pre-registration draft, 2026-11-19)
+# v5 robust training: modality dropout and degradation augmentation (pre-registration, frozen 2026-11-19)
 
-**Status: draft, not approved, no run started.** Po-Lin approved this document only ("好，写估算", via main, 11/19 ~01:25 CST). No training, forward, checkpoint or GPU data build is approved. Writing it used only CPU reads and counts. Every cost below is an ESTIMATE built from the measured ledger numbers named next to it.
+**Status: approved and frozen, option C, before any training.** Po-Lin, 2026-11-19, via main, answering "要批准方案 C 的 v5r 预算线（56 GPU-h，硬停 62）吗": "好" and "現在一邊跑" (start now, beside the other work; the 52 GPU-h item is not approved and does not come first). Main merged the draft (PR #86, master `f61cbe9b`). Section 0 is the frozen plan. Where sections 1 to 8 (the draft) differ from it, section 0 wins.
+
+## 0. Frozen plan (2026-11-19 ~03:00 CST = 11/18 14:00 EST, before any v5r training)
+- **Option C** (section 2): degradation augmentation with held-out conditions, then modality dropout on top.
+- **Columns:** C+L (`c_l_v5r`) and C+L+R-GRT, the occupancy map (`cl_r_grt_v5r`). Fold fifth, seed 0. The extended set (C, C+R-tok), L-only and the final folds are out.
+- **Training setup.** Unchanged from the clean-trained `c_l` and `cl_r_grt` runs:
+  - the same networks, inputs and recipe (`sbev/train_v5.py` through `sbev/train_v5xl.py`);
+  - 25,000 steps, final weights;
+  - the same released init;
+  - the same 1,000,000 frame draws (`default_rng(0)`). Only what each draw reads changes.
+- **Seen conditions:** rain S1, rain S2, snow S1 and snow S2. Camera, LiDAR (`u_*`) and radar are degraded together, by the test rows' own simulators. Camera and LiDAR use `configs/degradation.yaml`; radar uses `configs/degradation_v5.yaml`.
+- **Assignment.** Every training frame (43,680) gets one seen condition, balanced at exactly 10,920 frames each. The assignment is `default_rng((0, 101))`.
+  - This corrects the draft's §4 "75 % of frames": that figure gave the share of draws, not of frames.
+- **Mixture.** Per draw, the frame is used clean with p = 0.25 (`default_rng((0, 102))`); otherwise it is used under its assigned condition.
+- **Modality dropout.** Per draw, after the mixture: p_md = 0.5 (`default_rng((0, 103))`), dropping one of the column's modalities chosen uniformly (`default_rng((0, 104))`).
+  - Dropped camera: `keep_cam = 0`.
+  - Dropped LiDAR: the empty map of the full_dropout row.
+  - Dropped radar: `keep_rad = 0`.
+  - C+L: 50 % both, 25 % LiDAR only, 25 % camera only (UniBEV). C+L+R: 50 % all three, 1/6 each with one modality dropped.
+- **Validation** (logged only; it selects nothing) stays clean.
+- **Rows for scoring, under option C.** Words for C+L+R_r − C+L_r are given on held-out rows only.
+
+| Class | Rows |
+|---|---|
+| seen | rain S1, S2; snow S1, S2; full_dropout |
+| held out, severity | rain S3, S4; snow S3, S4 |
+| held out, near family | smoke S1–S4; sector30, sector60 |
+| held out, far family | mud S1–S4 |
+| descriptive | the `_rc` rows |
+| reference only (rule 1) | clean, night S1–S4 |
+
+  Smoke and the sector rows share a mechanism with seen conditions: the LiDAR weather model for smoke, LiDAR absence for the sectors. They are a weak hold-out (section 2).
+- **Scoring:** section 6, unchanged. The rows, the NMS radius chosen on `val_clean`, margin 0.05 (sensitivities 0.025 and 0.10), S0–S3 must agree, the skill guard, the paired 10 s block bootstrap, VRU near and vehicle near.
+  - Contrasts 1–3 of section 6. Contrast 4 is out, since the extended set is out.
+  - The clean-trained table stays primary. This table is labelled "interim: one fold, one seed, robust-trained (v5r option C)".
+- **Budget and stops (ledger line `v5r`; approved 56 GPU-h, hard stop 62).** It covers the build, the smoke test, both trainings and the forwards.
+  - Every GPU stage checks the line first.
+  - **The second training starts only if** `sbev.v5r_guard` projects the line within 56. It starts after the first training has logged ≥ 300 steps. The projection is booked + both runs' elapsed and remaining time at their measured rates + 1.6 GPU-h of forwards.
+  - During training, `sbev.v5r_guard` stops a run below 0.25 steps/s (measured over 2 h of wall time) or when the projection passes 61.3, which is the hard stop minus a forward margin. The line never passes 62.
+  - After any stop other than the end, the run is not retried automatically, and main is told.
+- **Neighbour safety (it outranks speed and budget).**
+  - Training and forwards run on a Blackwell card (GPUs 2–3) only after it has been quiet for 15 min: ≥ 50 GB free and ≤ 10 % utilization in 30 samples. There is no shared compute.
+  - Memory bounds: 35 GB for training and 45 GB for forwards. A forward starts only if 25 GB stays free.
+  - The neighbour guard stops our process below 15 GB free, or when the tenant grows by more than 10 GB (confirmed on 3 samples).
+  - The contention watchdog stops a run on 4 rows under 0.40 steps/s while the card's utilization is ≥ 90 %.
+  - The build uses the A6000s (GPUs 0–1) under a 16 GB bound and the same guard. CPU work runs on server5 at nice 19, one thread per process, ≤ 8 processes per job, with raw reads throttled to 25 MB/s per job.
+- **Data build** (section 4, as done): rows only, in `$V5_ROOT/v5r/cache`.
+  - **The camera check promised in §4 came out "re-extract, but cheaply."** The degradations act on the 640 × 360 pinhole image before the cylinder warp (`camnet.data.CamBevSet`), so the training traces' `camera_frames/cyl` cache cannot be used. Pinhole frames exist only for the 7 held-out traces.
+    - The 38 traces' pinhole frames are therefore re-extracted from the raw video. Only the 45,635 frames needed are read, each by seek: the training rows plus the 60 rows the camera degrader samples for its depth scale. The estimated NAS read is about 15 GB (0.33 MB per MJPEG frame), not the draft's 0.5–0.8 TB, which assumed decoding whole videos.
+  - **Checked bit for bit** against the existing caches of `outdoor/shadyside.central` before the build:
+    - pinhole frames, 30 rows, 0 differing;
+    - camera rain S2 frames, the first 12 rows of v4's group, 0 differing;
+    - LiDAR `u_rain_s1`, 30 rows, 0 cells differing.
+    - The radar check against v5's rebuilt rows is in `docs/experiments.md`.
+- **Code** (new files): `sbev/v5r.py`, `sbev/train_v5r.py`, `sbev/forward_v5r.py`, `sbev/v5r_build.py`, `sbev/v5r_guard.py`, `scripts/run_v5r.sh`, `scripts/v5r_memcap/sitecustomize.py`, `scripts/v5r_contrast.py`. One-word edit: `v5r` added to `sbev.budget.OWN_LINES`.
+- **§5 totals reconciled (main, 11/19).** By the draft's own rule (training 22.1 each, plus forwards, plus a 0.2 smoke test, plus the build), the high totals are:
+
+| Option | Draft | Corrected | Formula |
+|---|---|---|---|
+| A pair | 46.4 | **45.9** | 44.2 + 1.5 + 0.2 |
+| A + C+R-tok | 71.0 | **70.5** | 66.3 + 3.96 + 0.2 |
+| B / C pair | 56.1 | **55.6** | 45.9 + 9.7 |
+| B / C extended | 103.8 | **102.6** | 88.4 + 4.27 + 0.2 + 9.7 |
+
+  The draft carried an unlisted 0.5 GPU-h in every high total (1.2 on B / C extended); it could not be traced, so it is removed. Main's figure for B / C extended was 103.1; the formula above gives 102.6. The low totals were right. The approved 56 is above the corrected 55.6.
 
 - **v5 addendum.** Protocol v5's claims D1 to D3, its columns, `configs/v5_detection.yaml` (sha256 `ceca7e99…`) and the clean-trained tables are unchanged. **The clean-trained table stays the primary table.** Everything here is a second, labelled table beside it.
 - **Final folds** (edgewood, shadyside.west) are never opened.
@@ -128,12 +192,12 @@ Per run, from the ledger (`data_s4/scoreboard_v4/ledger/v5.jsonl`, `v5x.jsonl`):
 
 | Option | Columns | Trainings | GPU-h low | GPU-h high |
 |---|---|---|---|---|
-| A | C+L, C+L+R-GRT | 2 | **25.2** | **46.4** |
-| A | + C+R-tok (C not retrained under A) | 3 | 39.8 | 71.0 |
-| B | C+L, C+L+R-GRT | 2 | **28.8** | **56.1** |
-| B | + C, C+R-tok (needs the non-goal lifted) | 4 | 54.5 | 103.8 |
-| C | C+L, C+L+R-GRT | 2 | **28.8** | **56.1** |
-| C | + C (B only), C+R-tok | 4 | 54.5 | 103.8 |
+| A | C+L, C+L+R-GRT | 2 | **25.2** | **45.9** (draft 46.4) |
+| A | + C+R-tok (C not retrained under A) | 3 | 39.8 | 70.5 (draft 71.0) |
+| B | C+L, C+L+R-GRT | 2 | **28.8** | **55.6** (draft 56.1) |
+| B | + C, C+R-tok (needs the non-goal lifted) | 4 | 54.5 | 102.6 (draft 103.8) |
+| C | C+L, C+L+R-GRT | 2 | **28.8** | **55.6** (draft 56.1) |
+| C | + C (B only), C+R-tok | 4 | 54.5 | 102.6 (draft 103.8) |
 
 B and C include the data build: 3.6 GPU-h low (depth 3.2, radar 0.4), 9.7 high. Dropout adds no compute, so C costs the same as B.
 
