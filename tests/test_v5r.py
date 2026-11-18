@@ -175,6 +175,20 @@ class WrapperTest(unittest.TestCase):
         import sbev.train_v5xl as TL
         self.assertIn("c_l", TL.COLUMNS_V5XL)
 
+    def test_forward_checks_todays_hashes_exactly(self):
+        """A v5r run records today's hashes; v5x_equiv's audited map (for the older v5x runs) must not rewrite them (the 11/19 smoke failure)."""
+        import sbev.v5x_equiv as EQ
+        from sbev.forward_v5r import v5r_forward_names
+        from sbev.v5r import weight_hashes_v5r
+        h = weight_hashes_v5r()
+        with v5r_forward_names():
+            from sbev.v5x_equiv import check_weight_code       # as forward_v5xl.main imports it
+            check_weight_code(dict(h), h, "v5xl")
+            bad = {**h, "sbev/v5r.py": "0" * 64}
+            with self.assertRaises(SystemExit):
+                check_weight_code(bad, h, "v5xl")
+        self.assertIsNot(EQ.check_weight_code, check_weight_code)  # restored
+
     def test_trainer_refuses_other_columns_folds_and_seeds(self):
         from sbev.train_v5r import main
         for argv in (["--column", "c_l", "--fold", "fifth"], ["--column", "c_l_v5r", "--fold", "central"],
