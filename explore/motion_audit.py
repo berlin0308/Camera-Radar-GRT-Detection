@@ -41,7 +41,24 @@ def wfmt(k, n):
     return f"{k}/{n} = {k / n:.3f} [{lo:.3f}, {hi:.3f}]"
 
 
-def audit_tables(exp: dict, akey: dict, key: dict, M: list, R: dict) -> None:
+def adjudicated_bar(y: dict, items: dict, adj: dict, M: list, R: dict) -> None:
+    """The bar re-read with Po-Lin's adjudication replacing Yihao's answer on the adjudicated items (a post-hoc reading; the raw bar above stays the registered one)."""
+    ya = {**y, **adj["answers"]}
+    rows, R["bar_adjudicated"] = [], {}
+    for g in GROUPS:
+        ids = [i for i, k in items.items() if k["group"] == g and k["consensus"] in ("moving", "stopped")]
+        k_ = sum(ya[i] == items[i]["consensus"] for i in ids)
+        lo, hi = wilson(k_, len(ids))
+        ok = k_ / len(ids) >= BAR_RATE and lo >= BAR_LOWER
+        changed = [i for i in ids if i in adj["answers"]]
+        R["bar_adjudicated"][g] = {"agree": k_, "n": len(ids), "wilson": [lo, hi], "pass": ok,
+                                   "adjudicated": {i: [y[i], adj["answers"][i], items[i]["consensus"]] for i in changed}}
+        rows.append([g, wfmt(k_, len(ids)), "**PASS**" if ok else "**FAIL**", len(changed), sum(adj["answers"][i] == items[i]["consensus"] for i in changed)])
+    M += [f"### A2. POST-HOC: the bar after adjudication by {adj['adjudicator']} ({adj['date']}) of the misses above", "",
+          adj["procedure"], "", *md(rows, ["class", "agreement [Wilson 95 %]", "bar", "items adjudicated", "adjudicator = consensus"]), ""]
+
+
+def audit_tables(exp: dict, akey: dict, key: dict, M: list, R: dict, adj: dict | None = None) -> None:
     items, strata = akey["items"], akey["strata"]
     y = {i: v["answer"] for i, v in exp["audit"].items()}
     assert set(y) == set(items), "audit ids differ from the key"
@@ -79,6 +96,8 @@ def audit_tables(exp: dict, akey: dict, key: dict, M: list, R: dict) -> None:
     R["definite_misses"] = miss
     M += ["Misses on definite consensus labels (to adjudicate; d = the models' displacement estimate in m over 2 s, n = automatic track samples):", "",
           *md(miss, ["id", "class", "consensus", "Yihao", "fold", "range m", "n", "Opus d", "Fable d"]), ""]
+    if adj:
+        adjudicated_bar(y, items, adj, M, R)
     # ---- 2. what Yihao answered, per stratum (where the 27 ignore and 7 unsure fall)
     rows = []
     by = defaultdict(Counter)
@@ -207,9 +226,9 @@ def _usable_table(key, con, ix, base, M, R):
     title = {"candidates": "F1. det-v1 candidate boxes with a motion label (Amendment A 'counted': not in a vehicle, not occluded; the basis of the plan's Table v5-5 counts)",
              "truths": "F2. Only candidates that are det-v1-dev S0 counted truths of the same class (what an AP stratum scores)"}[base]
     M += [f"### {title}: moving / stopped / unknown, final folds excluded, near [0, 10) m, far [10, 22.37) m", "",
-          "Automatic = Amendment A only. Registered 6.1 = automatic + consensus moving / stopped for the class that passes (vehicle). If VRU upheld = also the VRU consensus. "
+          "Automatic = Amendment A only. Registered 6.1 (raw) = automatic + consensus moving / stopped for the class that passes raw (vehicle). After adjudication = both classes (A2). "
           "Unknown includes consensus unsure and ignore. The Claude pass covered near boxes only, so far cells never change. No evaluation-region (FOV) filter.", "",
-          *md(rows, ["fold", "class", "range", "automatic", "registered 6.1 (vehicle only)", "if VRU upheld"]), ""]
+          *md(rows, ["fold", "class", "range", "automatic", "6.1 raw (vehicle only)", "6.1 after adjudication (VRU + vehicle)"]), ""]
 
 
 def _fifth_rows(con, ix, val_rows, M, R):
@@ -297,7 +316,7 @@ def fifth_recall(key: dict, con: dict, M: list, R: dict) -> None:
         R.setdefault("fifth_diffs", {})[f"{a_}-{b_}"] = {k: list(v) for k, v in d.items()}
         drows.append([f"{names[a_]} - {names[b_]}"] + [L.fmtd(d[k]) for k in d])
     hdr = [f"{k} (n={int(m.sum())}, {ep[k]} ep.)" for k, m in strata.items()]
-    M += ["### H. DESCRIPTIVE: fifth clean near-VRU recall at 0.1 FP/frame, motion strata re-drawn with the VRU consensus (which FAILED the 6.1 bar raw)", "",
+    M += ["### H. DESCRIPTIVE: fifth clean near-VRU recall at 0.1 FP/frame, motion strata re-drawn with the VRU consensus (FAILED the 6.1 bar raw, PASSES after Po-Lin's adjudication, A2)", "",
           "Same 985 rows, thresholds, matching and 10 s block bootstrap (2,000 draws) as explore/standing-vru section 2.1; ep. = episodes (rows <= 12 apart).", "",
           *md(rows, ["column", "threshold"] + hdr), "",
           "Paired recall differences:", "", *md(drows, ["difference", "walking, auto", "standing, auto", "walking, auto + consensus", "standing, auto + consensus"]), ""]
@@ -308,6 +327,7 @@ def main() -> None:
     ap.add_argument("--export", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--val-rows", default=None, help="json {fold: {'val': {trace: rows}}} from sbev.gate_v5.val_rows_v5 (needs the nrdk submodule; written once)")
+    ap.add_argument("--adjudication", default=None, help="json {adjudicator, date, procedure, answers: {id: answer}}: adds the post-hoc bar A2")
     ap.add_argument("--no-recall", action="store_true")
     a = ap.parse_args()
     out = Path(a.out)
@@ -317,7 +337,7 @@ def main() -> None:
     key = json.load(open(MV / "key.json"))["items"]
     con = json.load(open(MV / "consensus.json"))
     R, M = {"scorer": score(exp, akey)}, ["# Motion audit tables (generated by explore/motion_audit.py)", ""]
-    audit_tables(exp, akey, key, M, R)
+    audit_tables(exp, akey, key, M, R, json.load(open(a.adjudication)) if a.adjudication else None)
     usable_counts(key, con, json.load(open(a.val_rows)) if a.val_rows else None, M, R)
     if not a.no_recall:
         fifth_recall(key, con, M, R)

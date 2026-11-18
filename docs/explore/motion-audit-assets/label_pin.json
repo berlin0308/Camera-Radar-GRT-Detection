@@ -1,0 +1,15 @@
+{
+ "purpose": "explore/motion-audit: hashes of the motion labels used, pinned BEFORE any motion-stratified AP was computed (not the formal motion-v5 freeze, which is main's)",
+ "time": "2026-11-18 04:36:03 CST",
+ "rule": "motion-v5 (exploratory) = Amendment A automatic label; where unknown, consensus.json moving/stopped for VRU and vehicle (bar passed after adjudication); unsure and ignore stay unknown",
+ "sha256": {
+  "labels/motion_v5/consensus.json": "3fbb23c38897ada31e9fffe076f1f1a7a0048dd1380b3e9f45ee8b68196dc458",
+  "labels/motion_v5/audit_yihao/adjudication_polin_2026-11-18.json": "bce550392eaa52301569cdc9195bfca2b094bceae548d74f357e1f52eaee90c1",
+  "labels/motion_v5/audit_yihao/motion_audit_yihao-zhao_export_2026-11-17.json": "f1a2f0da346dc268abd47c45eb15297c53848ee051e2c8954872a838716c1ca1",
+  "labels/motion_v5/sheet/audit_key.json": "872b72c46bce839c1009da89011369876dc6912b5cdd82b6bc56f273a894df95",
+  "results/v4_amend/motion_labels/fifth.json": "b68373342511dd4b1e9eaad34ea8b401d26934d511c0c3d738a4f7f4067b8e48",
+  "results/v4_amend/motion_labels/central.json": "31f373416b9b64e334e994fbffd43f70984106834ecb03280ecb00ee3147d4d2",
+  "results/v4_amend/motion_labels/ptbreeze.json": "599cf30dbeccd9ca4125f60c12db7502cfb605a4497ccde6b96286f5fafbecb1",
+  "labels/det_gt/det-gt-v1-dev/MANIFEST.json": "8c3c3f452da14c1f02aa9d373d83825069b09a4cfe5f24f3546c1c1ca913162e"
+ }
+}
