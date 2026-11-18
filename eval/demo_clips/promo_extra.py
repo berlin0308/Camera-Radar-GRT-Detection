@@ -25,6 +25,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(HERE))
 from iq1m_paths import ROOT, env_python  # noqa: E402
+from promo_prep import covered  # noqa: E402
 
 STORE = ROOT / "data_s4/realworld_v4/explore/demo_v5det"
 HEADS = ROOT / "data_s4/scoreboard_v5/heads"                  # formal radar-only heads, read only
@@ -100,7 +101,7 @@ def stage_heads() -> None:
         model.eval()
         mp = Maps(m)
         for t, rr in rows.items():
-            if t not in promo_traces() or (STORE / "det" / m / f"{t.replace('/', '__')}.npz").exists():
+            if t not in promo_traces() or covered(STORE / "det" / m / f"{t.replace('/', '__')}.npz", rr):
                 continue
             from iq1m_paths import DATA
             ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
@@ -168,7 +169,7 @@ def stage_cl() -> None:
     spec = {**CLEAN, "lidar": "u_clean"}
     t0, n = time.time(), 0
     for t, rr in demo_rows().items():
-        if t not in promo_traces() or (STORE / "det" / "c_l" / f"{t.replace('/', '__')}.npz").exists():
+        if t not in promo_traces() or covered(STORE / "det" / "c_l" / f"{t.replace('/', '__')}.npz", rr):
             continue
         ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
         lv, det, j = [], {k: [] for k in ("det_row", "group", "score", "x", "y", "yaw")}, 0
@@ -229,9 +230,9 @@ def stage_cl_feat() -> None:
     t0, n = time.time(), 0
     traces = sorted({s["trace"] for s in PP.promo_segments() if s["id"].startswith("F")})
     for t in traces:
-        if (STORE / "feat/c_l" / f"{t.replace('/', '__')}.npz").exists():
-            continue
         rr = demo_rows()[t]
+        if covered(STORE / "feat/c_l" / f"{t.replace('/', '__')}.npz", rr):
+            continue
         ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]
         feats = []
         with torch.no_grad():

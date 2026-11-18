@@ -37,7 +37,8 @@ import promo_prep as PP  # noqa: E402
 OUT = D.OUT / "promo"
 BG = (11, 12, 15)
 GAP = 2
-CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120, "F1": 1120, "F2": 960, "F3": 960, "F4": 1120, "F5": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
+CROP_W = {"P1": 960, "P2": 960, "P3": 1120, "P4": 1120, "F1": 1120, "F2": 960, "F3": 960, "F4": 1120, "F5": 1120,
+          "F6": 1120, "F7": 960, "F8": 960, "F9": 1120}        # BEV window width in BEV-frame pixels (40.2 px/m), per segment; ego at the bottom centre
 MODEL = {"c": "C", "cr_tok": "C+R-GRT", "cr_cfar_1": "C+R-CFAR", "c_l": "C+L", "r_grt": "R-GRT", "r_cfar_1": "R-CFAR"}
 SBEV = ("c", "cr_tok", "cr_cfar_1", "c_l")                     # Simple-BEV models (own occupancy channel, nominal box sizes); r_*: radar-only heads
 MODEL_KEY = "C = camera only;  C+R-GRT = camera + GRT radar tokens;  C+R-CFAR = camera + CFAR radar points"
@@ -126,7 +127,8 @@ class Seg:
         lts = np.fromfile(D.DATA / "iq1m" / self.trace / "lidar/ts", "f8")
         self.lidar_raw_ts = lts
         self.cache = {}
-        self.gt = D.Boxes(self.trace, s["t0"], s["t1"]) if s["batch"] == "B" else None   # det-gt-rw-B-v1, label frames only (strict)
+        final_a = s["batch"] == "A" and s["id"].startswith("F")            # batch A final cuts: det-gt-rw-A-v1, strict like batch B
+        self.gt = D.Boxes(self.trace, s["t0"], s["t1"], strict=True) if s["batch"] == "B" or final_a else None   # label frames only
         from detect import gt_views as V
         from detect.camera_labels import LabelCamera
         self.V, self.cam = V, LabelCamera()
@@ -343,6 +345,7 @@ def render(task) -> str:
     seg = Seg(s)
     if seg.gt is not None:
         s["gt_cov"] = (seg.gt.n_labelled, seg.gt.n_display)
+        s["gt_version"] = seg.gt.version
     tw, th = (D.W - GAP * (cols - 1)) // cols, (D.H - GAP * (rows - 1)) // rows
     f_cap = ImageFont.truetype(D.FONT_B, 22)
     f_title, f_txt, f_mono = ImageFont.truetype(D.FONT_B, 30 if cols == 3 else 25), ImageFont.truetype(D.FONT, 18 if cols == 3 else 16), \
@@ -410,7 +413,7 @@ def render(task) -> str:
         lines = [("Camera + radar fusion", f_title, (255, 255, 255)),
                  (f"{cond}, batch {s['batch']}, {datetime.fromtimestamp(t, D.TZ):%Y-%m-%d %H:%M:%S %Z}", f_txt, (200, 205, 212))]
         if seg.gt is not None:
-            lines.append((f"GT: det-gt-rw-B-v1, {seg.gt.n_labelled} of {seg.gt.n_display} frames labelled", f_txt, (200, 205, 212)))
+            lines.append((f"GT: {seg.gt.version}, {seg.gt.n_labelled} of {seg.gt.n_display} frames labelled", f_txt, (200, 205, 212)))
         y = y0 + 16
         for txt, f, col in lines:
             d.text((x0 + 22, y), txt, font=f, fill=col)
@@ -468,7 +471,7 @@ def card(s: dict, which: str, j: int, nc: int) -> np.ndarray:
                  ("", small, None), (PROJECT, small, (150, 156, 166))]
     else:
         lines = [(PROJECT, ImageFont.truetype(D.FONT_B, 44), (255, 255, 255)), ("", small, None),
-                 (("demo only  \u00b7  GT: det-gt-rw-B-v1, " + (f"{s['gt_cov'][0]} of {s['gt_cov'][1]} frames labelled" if s.get("gt_cov") else "batch A labels")
+                 (("demo only  \u00b7  " + (f"GT: {s['gt_version']}, {s['gt_cov'][0]} of {s['gt_cov'][1]} frames labelled" if s.get("gt_cov") else "GT: batch A labels")
                    + "  \u00b7  box sizes nominal"), mid, (205, 210, 218)), ("", small, None),
                  ("C camera, L LiDAR, R radar; R-GRT = GRT radar foundation model; R-CFAR = classical CFAR points", small, (170, 176, 186)),
                  ("Fold fifth seed 0 checkpoints; thresholds and NMS from validation, not tuned on this footage.", small, (150, 156, 166)),

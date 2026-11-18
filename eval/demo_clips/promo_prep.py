@@ -50,6 +50,24 @@ def promo_segments() -> list:
     return out
 
 
+def covered(p: Path, need) -> bool:
+    """True when the per-trace output p (a rows.npy, or an .npz holding 'rows') exists and holds every needed row. When rows are missing (a new promo
+    window on a trace that already has outputs), a rows.npy's folder <...>/<variant>/realworld/<capture> is moved to <variant>/_superseded_rows/ so its
+    writer, which refuses a finished folder with other rows, rebuilds the trace on the union of rows; an .npz is simply overwritten by its stage."""
+    if not p.exists():
+        return False
+    have = np.load(p)["rows"] if p.suffix == ".npz" else np.load(p)
+    if np.isin(np.asarray(need), have).all():
+        return True
+    if p.suffix != ".npz":
+        d = p.parent
+        dst = d.parents[1] / "_superseded_rows" / f"{d.name}.{time.strftime('%Y%m%d-%H%M%S')}"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(d, dst)
+        print(f"{d}: needs more rows, moved to {dst}", flush=True)
+    return False
+
+
 def link(dst: Path, src: Path) -> None:
     if dst.is_symlink():
         assert dst.resolve() == src.resolve(), (dst, src)
@@ -129,7 +147,8 @@ def main() -> None:
                 f = rd / t / "clean.npy"
                 f.parent.mkdir(parents=True, exist_ok=True)
                 np.save(f, r)
-                if not (PROMO / "cache/grt_tokens/occ2d_small/scale/clean" / t / "meta.json").exists():
+                d = PROMO / "cache/grt_tokens/occ2d_small/scale/clean" / t
+                if not (d / "meta.json").exists() or not covered(d / "rows.npy", r):
                     todo.append(t)
             if todo:
                 t0 = time.time()

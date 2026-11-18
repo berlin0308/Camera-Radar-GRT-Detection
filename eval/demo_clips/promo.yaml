@@ -58,3 +58,33 @@
   batch: B
   start_s: 40.2
   dur_s: 24.5
+# People and cars together (Po-Lin, 2026-11-19: "我想要有人也有車", the bus stop again, "再幫我做幾個"). Fully labelled spans: a label frame every 0.8 s.
+# Batch A (det-gt-rw-A-v1) is drawn strictly, label frames only, as batch B.
+- id: F6
+  slug: night_street-people-cars_final
+  capture: 2026-11-05.19-11-08
+  window: 42
+  batch: A
+  start_s: 403.4
+  dur_s: 28.1
+- id: F7
+  slug: night_bus-stop_final
+  capture: 2026-11-05.19-11-08
+  window: 44
+  batch: A
+  start_s: 432.2
+  dur_s: 30.5
+- id: F8
+  slug: night_crossing-people-cars_final
+  capture: 2026-11-15.19-04-00
+  window: 0
+  batch: B
+  start_s: 1.1
+  dur_s: 7.3
+- id: F9
+  slug: night_street-cars-people_final
+  capture: 2026-11-15.19-21-03
+  window: 0
+  batch: B
+  start_s: 1.1
+  dur_s: 8.8

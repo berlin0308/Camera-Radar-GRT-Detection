@@ -39,6 +39,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from iq1m_paths import ROOT, env_python  # noqa: E402
+from promo_prep import covered  # noqa: E402
 
 STORE = ROOT / "data_s4/realworld_v4/explore/demo_v5det"
 RUNS = ROOT / "data_s4/scoreboard_v5/runs"                     # formal v5 runs, read only
@@ -99,10 +100,10 @@ def cmd_prep(a) -> None:
         f = STORE / "rows" / f"{t.replace('/', '__')}.npy"
         np.save(f, r)
         print(f"{t}: {len(r)} rows", flush=True)
-        if not (STORE / "cache/frames/clean" / t / "rows.npy").exists():
+        if not covered(STORE / "cache/frames/clean" / t / "rows.npy", r):
             subprocess.run(["nice", "-n", "19", py, "-c", "import sys, numpy as np; from sbev.frames_v4 import write_group; "
                             f"print(write_group(('clean', '{t}', np.load(sys.argv[1]), '{STORE}')))", str(f)], cwd=REPO, env=env, check=True)
-        if not (STORE / "cache/cfar_meta/clean" / t / "rows.npy").exists():
+        if not covered(STORE / "cache/cfar_meta/clean" / t / "rows.npy", r):
             subprocess.run(["nice", "-n", "19", cfar, "bev/cfar_to_bev.py", "--meta", "--rows", str(f), "--sweeps", "5", "--az-sign", "-1", "--batch", "4",
                             "--jobs", "4", "--degrade", "clean", "--out", str(STORE / "cache/cfar_meta/clean"), "--traces", t], cwd=REPO, env=env, check=True)
     print("PREP DONE", flush=True)
@@ -148,7 +149,7 @@ def cmd_forward(a) -> None:
     rows = {t: np.load(STORE / "rows" / f"{t.replace('/', '__')}.npy") for t in demo_rows()}
     now = weight_hashes_v5()
     for col in a.columns:
-        if all((STORE / "det" / col / f"{t.replace('/', '__')}.npz").exists() for t in rows):
+        if all(covered(STORE / "det" / col / f"{t.replace('/', '__')}.npz", rows[t]) for t in rows):
             print(f"{col}: done, skipping", flush=True)
             continue
         if used >= a.cap_h:
@@ -176,7 +177,7 @@ def cmd_forward(a) -> None:
         fov = torch.from_numpy(FOV_COLS).to(dev)
         n = 0
         for t, rr in rows.items():
-            if (STORE / "det" / col / f"{t.replace('/', '__')}.npz").exists() and a.limit is None:
+            if covered(STORE / "det" / col / f"{t.replace('/', '__')}.npz", rr) and a.limit is None:
                 continue                                         # this (column, trace) is done
             rr = rr[:a.limit]
             ts = np.load(DATA / "cache/lidar_bev/clean" / t / "ts.npy")[rr]

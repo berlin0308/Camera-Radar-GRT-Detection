@@ -240,19 +240,22 @@ def pose_file(trace: str) -> Path:
 class Boxes:
     """Counted label boxes per label row (deduplicated as the scorer does: detect.gt_build state S0 + dedup), moved into the frame of any time with the
     ego pose. Batch A: det-gt-rw-A-v1, from the nearest label row (as the batch-A clips always did). Batch B: det-gt-rw-B-v1, strict: only while the
-    display's latest 5 Hz GT row is itself a label row (never carried to an unlabelled row); at() returns None there."""
+    display's latest 5 Hz GT row is itself a label row (never carried to an unlabelled row); at() returns None there. strict=True makes batch A strict
+    too (the final promo cuts)."""
 
-    def __init__(self, trace: str, t0: float, t1: float) -> None:
+    def __init__(self, trace: str, t0: float, t1: float, strict: bool | None = None) -> None:
         from detect.gt_build import dedup, state
         b_rows = json.load(open(LABELS_B / "rows.json"))["traces"] if LABELS_B.exists() else {}
         a_rows = json.load(open(LABELS / "rows.json"))["traces"] if LABELS.exists() else {}
-        self.strict = trace not in a_rows
-        labels = LABELS if not self.strict else LABELS_B
+        batch_b = trace not in a_rows
+        self.strict = batch_b if strict is None else strict
+        self.version = "det-gt-rw-B-v1" if batch_b else "det-gt-rw-A-v1"
+        labels = LABELS if not batch_b else LABELS_B
         recs = [b for b in json.load(open(labels / "boxes.json")) if b["trace"] == trace] if (a_rows or b_rows) else []
-        rows = [int(r) for r in (a_rows if not self.strict else b_rows).get(trace, [])]
+        rows = [int(r) for r in (a_rows if not batch_b else b_rows).get(trace, [])]
         gt = DATA / "cache/lidar_bev/clean" / trace
         ts, lts = np.load(gt / "ts.npy"), np.load(gt / "lidar_ts.npy")
-        if self.strict and rows:                                # label rows index batch B's GT cache: the same export, checked row for row
+        if batch_b and rows:                                    # label rows index batch B's GT cache: the same export, checked row for row
             tsb = np.load(RW_B / "cache/lidar_bev/clean" / trace / "ts.npy")
             if not np.array_equal(tsb, ts):
                 raise ValueError(f"{trace}: GT rows differ from batch B's root")
@@ -263,7 +266,7 @@ class Boxes:
         rows = [r for r in rows if t0 - 1.0 <= ts[r] <= t1 + 1.0]
         self.rows = np.array(rows, int)
         self.rts, self.lts = ts[self.rows], lts[self.rows]
-        stage_root = DATA if not self.strict else RW_B
+        stage_root = DATA if not batch_b else RW_B
         sf = stage_root / "cache/det3d/openbox_pilot_in" / trace / "rows.json"
         stage = json.load(open(sf)) if sf.exists() else {"lidar_height_m": 1.2}
         self.lidar_h = float(stage["lidar_height_m"])
@@ -287,7 +290,7 @@ class Boxes:
 
     def at(self, t: float, row_t: float | None = None):
         """Boxes of the label row nearest t (or nearest row_t when given: the row another panel shows), in the LiDAR frame at time t.
-        Strict (batch B labels): None unless the latest 5 Hz GT row at or before t (or row_t) is a label row."""
+        Strict (batch B labels, or strict=True): None unless the latest 5 Hz GT row at or before t (or row_t) is a label row."""
         if type(self) is Boxes and self.strict:
             q = t if row_t is None else row_t
             g = int(np.searchsorted(self.gt_ts, q + 1e-6, side="right") - 1)
