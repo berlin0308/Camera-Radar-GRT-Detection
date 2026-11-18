@@ -21,7 +21,7 @@
   - Anything else is NOT DECIDED, worded "not resolved on the development folds".
 - **D2:** per family, the S1 to S4 mean (`strata_score.paired_mean`), counted over families with one outcome on all three folds.
 - **D3:** per row, the CI of AP(C+R-GRT) − max(AP(R-GRT head), AP(C)); the v4-style min is the sensitivity.
-- **DiD_M:** four series under one set of weights. It is eligible only under the 0.40 unknown share and the 40-box / 15-block minimum; otherwise descriptive, never a claim. **Library only:** `score()` does not build the motion series yet, because they need the frozen `motion-v5` labels (section 6.1).
+- **DiD_M:** four series under one set of weights. It is eligible only under the 0.40 unknown share and the 40-box / 15-block minimum; otherwise descriptive, never a claim. `score()` still does not build the motion series. Since the `motion-v5` freeze (2026-11-18, section 6.1), `scripts/v5_motion_series.py` builds them from this module's pieces and `detect/motion_v5.load()` (hash-checked). It reads every cell twice (`auto` and `motion`) under S0 to S3; results are in `docs/results/v5-motion-series.md`.
 - **nuScenes-style AP** (sensitivity): written for C, C+R-GRT and C+R-CFAR, both classes, near, clean; see Implementation choices.
 - **Table A** cells (VRU / vehicle × near / far, clean) carry the same outcome words.
 - **Detections:** `sbev/forward_v5.py`'s pre-NMS `det.npz`, with the NMS radius chosen per column on its validation rows (`gate_v5.choose_nms`). A label row missing from a det file is refused.

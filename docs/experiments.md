@@ -1613,3 +1613,21 @@ Scored before C+L+R at Po-Lin's request (via main). Full tables: `docs/results/v
   - C+R-tok − C, VRU near: A day +0.20 [+0.13, +0.27], A dusk +0.25 [+0.09, +0.41], A night +0.47 [+0.34, +0.59], A all +0.28 [+0.22, +0.35], B night +0.37 [+0.21, +0.54], A night + B pooled +0.46 [+0.35, +0.55]; the same under S1–S3.
   - C's VRU near AP: 0.59 (A day), 0.17 (A night), 0.04 (B night), against 0.79 on fifth. Every C+R column is above C on VRU near in every row set.
   - GPU 0.90 GPU-h on GPU 2 (ledger `rwdet`), API USD 0. Limits: dedup neighbours, frame-audit GT recall, 3.5° radar offset on 10/29, `radar/valid`, tilt, one fold one seed, out of domain.
+
+### v5 motion series on the frozen motion-v5, dev folds, seed 0 (2026-11-18, Eng, branch `eng/motion-v5-ap`; Po-Lin "好，重算" via main)
+The formal Phase 1 re-derivation of `docs/explore/motion-audit.md` §4b. Full tables are in `docs/results/v5-motion-series.md`; the script is `scripts/v5_motion_series.py` (CPU, about 13 min). Inputs:
+- labels `det-gt-v1-dev` and `motion-v5` (hash-checked, `5460969c…`)
+- clean rows, seed 0 (the only seed with forwards), near, S0 to S3
+- §4.2 cell words, and H_M words only for the registered pairs on eligible folds
+
+The 6.1 audit bar passed only after Po-Lin's post-hoc adjudication (raw VRU 18/24 FAIL). Every cell is read twice, auto and motion.
+
+**Headline cells (auto / motion):**
+- fifth VRU stopped, C+R-GRT − C+R-CFAR: −0.29 [−0.44, −0.06] / −0.26 [−0.37, −0.07]. The cell is n too small.
+- fifth VRU DiD_M: +0.33 / +0.29 [+0.12, +0.40], descriptive (fifth VRU ineligible).
+- fifth VRU moving, R-GRT − R-CFAR-5: −0.22 in both readings.
+- R-GRT − R-CFAR-5 vehicle stopped: central +0.36 / +0.37, ptbreeze +0.17 / +0.23, both "GRT needed".
+
+**H_M** is supported on no eligible cell. It is contradicted on 3 under motion (ptbreeze VRU, fifth vehicle, ptbreeze vehicle) and on 1 under auto (ptbreeze vehicle). Central reads unresolved.
+
+**Against the exploratory run:** identical on S0, every point, eligibility and word. S1 to S3 agree with S0 on every word; the largest spread of a delta over the scorings is 0.016. Not possible: a seed check (fifth seed 1 deferred, §17.8).
