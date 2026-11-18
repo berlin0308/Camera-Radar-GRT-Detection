@@ -219,6 +219,21 @@ Amendment A's automatic labels stay the base. Only boxes the automatic rule leav
 - **Effect on the reading.** The unknown share behind the 0.40 rule is recomputed on `motion-v5`; the rule and the 0.40 stay as registered. Every motion cell is reported twice: automatic labels only (the Amendment A reading) and automatic + audited Claude (v5 primary if the audit passes).
 - **Caveats.** (1) The labels come from camera pixels, the sensor the C and C+R columns use: labelled boxes are camera-visible ones, which can favour camera columns in a C against C+R contrast; GRT against CFAR, which share the camera, is less exposed, and the same coupling is named for det-v1 (Claude and Grounding DINO read the same image). (2) At night and in poor light more answers are unsure, so the labelled subset is biased to good light. (3) A slow walker (0.3 to 0.6 m/s) is the weakest case; those are meant to be unsure, and the audit measures it. (4) These are object speeds, not what radar measures.
 
+**Freeze (dated line, 2026-11-18; Po-Lin "冻结", about 12:25 CST, via main).** `motion-v5` is frozen at `$IQ1M_DATA/labels/motion_v5/motion-v5/labels.json` (sha256 `5460969cea45ff1d55e1336a4473cd0ebaeaafad45dbdf8145fe2d4eb4f0d6f1`). The `MANIFEST.json` next to it holds the sha256 of every input, of the code and of the prompt, plus the rule, the audit readings and the counts. The file was written by `detect/motion_v5.py` (commit 1ca23cdf), which also loads it with a hash check.
+- **Rule.** `motion-v5` is the Amendment A automatic label. Where that label is unknown, it is the Opus + Fable consensus moving or stopped, for VRU and for vehicles. Consensus unsure and consensus ignore stay unknown. Only near boxes got consensus labels; far boxes keep the automatic label.
+- **What the consensus adds.** It fills 808 boxes:
+  - VRU: 136 moving, 108 stopped.
+  - Vehicle: 200 moving, 364 stopped.
+- **No Claude answer is edited.** Po-Lin's adjudication file is audit evidence only and changes no label. So audited item p8b5678 (consensus moving, Po-Lin unsure) stays moving.
+- **The audit bar** (Yihao, 200 items):
+  - Raw, VRU **FAILS**: 18/24 = 0.750 [0.551, 0.880]. Vehicle passes: 23/25 = 0.920 [0.750, 0.978].
+  - After Po-Lin's **post-hoc** adjudication of the 8 misses (decided after the raw FAIL), both classes pass: VRU 24/24 = 1.000 [0.862, 1.000] and vehicle 24/25 = 0.960 [0.805, 0.993].
+  - The write-up gives both readings (`docs/explore/motion-audit.md` sections 1 and A2).
+- **Inputs.** The input hashes equal the pre-AP label pin (`docs/explore/motion-audit-assets/label_pin.json`, 8 of 8 files).
+- **Counts.** The near counts on S0 counted truths equal `motion-audit.md` section 2; for example, fifth VRU near is 154 moving / 73 stopped / 50 unknown. `tests/test_motion_v5.py` checks this.
+- **Reporting.** Every motion cell is reported twice: automatic only (field `auto`) and automatic + `motion-v5` (field `motion`).
+- **Not done.** The formal motion-stratified AP (the Phase 1 re-derivation of `motion-audit.md` section 4b) is not computed here.
+
 ## 7. Radar-only controls, all three folds
 
 | Head | Question |
