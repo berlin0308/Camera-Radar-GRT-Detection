@@ -1,0 +1,64 @@
+{
+ "fit_vs_slam": {
+  "n": 8999,
+  "corr": 0.9988589520155361,
+  "median_abs_diff": 0.05071097826970572,
+  "median_inlier_share": 0.5981941309255079
+ },
+ "v_max": {
+  "outdoor": 1.788,
+  "bike": 7.983
+ },
+ "vru": {
+  "outdoor (v_max 1.79)": {
+   "moving_with_track_speed": 1105,
+   "moving_speed_median": 1.1658,
+   "share_speed_above_vmax": 0.026244343891402715,
+   "share_speed_above_2vmax": 0.0009049773755656109
+  },
+  "bike (v_max 7.98)": {
+   "moving_with_track_speed": 533,
+   "moving_speed_median": 1.3303,
+   "share_speed_above_vmax": 0.0,
+   "share_speed_above_2vmax": 0.0
+  },
+  "moving": {
+   "n": 1716,
+   "share_with_cfar_point": 0.8776223776223776,
+   "res_absmed_median": 0.900444126550654,
+   "share_res_absmed_gt_0.25": 0.8313413014608234
+  },
+  "stopped": {
+   "n": 721,
+   "share_with_cfar_point": 0.9237170596393898,
+   "res_absmed_median": 0.12473034858703569,
+   "share_res_absmed_gt_0.25": 0.17567567567567569
+  }
+ },
+ "vehicle": {
+  "outdoor (v_max 1.79)": {
+   "moving_with_track_speed": 2455,
+   "moving_speed_median": 1.3973,
+   "share_speed_above_vmax": 0.33482688391038695,
+   "share_speed_above_2vmax": 0.16863543788187374
+  },
+  "bike (v_max 7.98)": {
+   "moving_with_track_speed": 2043,
+   "moving_speed_median": 2.9465,
+   "share_speed_above_vmax": 0.07488986784140969,
+   "share_speed_above_2vmax": 0.0
+  },
+  "moving": {
+   "n": 4500,
+   "share_with_cfar_point": 0.9913333333333333,
+   "res_absmed_median": 0.1533622294664383,
+   "share_res_absmed_gt_0.25": 0.3382649630127774
+  },
+  "stopped": {
+   "n": 2062,
+   "share_with_cfar_point": 0.9966052376333656,
+   "res_absmed_median": 0.048562824726104736,
+   "share_res_absmed_gt_0.25": 0.06326034063260341
+  }
+ }
+}
