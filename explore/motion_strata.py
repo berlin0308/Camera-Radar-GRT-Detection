@@ -29,11 +29,14 @@ from iq1m_paths import DATA  # noqa: E402
 VERSION = "det-gt-v1-dev"
 AUTO = Path(DATA) / "results/v4_amend/motion_labels"
 MV = Path(DATA) / "labels/motion_v5"
-COLS = {"fifth": ["c", "cr_grt", "cr_cfar", "cr_cfar_1", "r_grt", "r_cfar_5", "r_cfar_occ"], "central": ["r_grt", "r_cfar_5", "r_cfar_occ"],
+COLS = {"fifth": ["c", "cr_grt", "cr_cfar", "cr_cfar_1", "cr_tok", "r_grt", "r_cfar_5", "r_cfar_occ"], "central": ["r_grt", "r_cfar_5", "r_cfar_occ"],
         "ptbreeze": ["r_grt", "r_cfar_5", "r_cfar_occ"]}
 PAIRS = [("cr_grt", "cr_cfar", "fusion pair"), ("cr_grt", "c", "fusion gain over C"), ("cr_cfar_1", "c", "CFAR-1 fusion gain over C"),
-         ("r_grt", "r_cfar_5", "radar-only pair"), ("r_cfar_5", "r_cfar_occ", "attribution: Doppler + power")]
-NAMES = {"c": "C", "cr_grt": "C+R-GRT", "cr_cfar": "C+R-CFAR", "cr_cfar_1": "C+R-CFAR-1", "r_grt": "R-GRT head", "r_cfar_5": "R-CFAR-5 head", "r_cfar_occ": "R-CFAR occ-only"}
+         ("r_grt", "r_cfar_5", "radar-only pair"), ("r_cfar_5", "r_cfar_occ", "attribution: Doppler + power"),
+         # v5 extra 1 column (decoder-token fusion, fifth only; sbev/train_v5x.py): intervals only, not registered
+         ("cr_tok", "cr_cfar_1", "token fusion vs CFAR-1 fusion"), ("cr_tok", "cr_cfar", "token fusion vs CFAR fusion"), ("cr_tok", "c", "token fusion gain over C"),
+         ("cr_tok", "cr_grt", "token fusion vs occupancy-map fusion")]
+NAMES = {"c": "C", "cr_grt": "C+R-GRT", "cr_cfar": "C+R-CFAR", "cr_cfar_1": "C+R-CFAR-1", "cr_tok": "C+R-tok", "r_grt": "R-GRT head", "r_cfar_5": "R-CFAR-5 head", "r_cfar_occ": "R-CFAR occ-only"}
 
 
 def motion_maps() -> dict:

@@ -7,7 +7,7 @@ Explore lane, branch `explore/motion-velocity`, 2026-11-19. **EXPLORATORY.** It 
 1. **What became of the motion labels.**
    - They exist, passed a human audit (after a post-hoc adjudication) and are frozen as `motion-v5` (17,846 boxes, 11/18).
    - So far they have fed two descriptive analyses of fifth and the radar-only heads (`motion-audit.md` §4, §4b).
-   - No registered table has been scored with them yet. Vehicle motion and the `cr_tok` fusion column are untouched.
+   - No registered table has been scored with them yet. Vehicle motion and the `cr_tok` fusion column are untouched. (Later the same day: `cr_tok` on fifth was stratified, §4b.)
 2. **Does velocity help detection?**
    - Only for radar-only heads, only on movers, and not everywhere. The CFAR Doppler + power channels lift R-CFAR-5 over its occupancy-only twin on moving people on the two handheld folds: fifth +0.22 [+0.10, +0.33], central +0.18 [+0.12, +0.23] AP.
    - They do nothing for stopped people (+0.00) and slightly hurt on the bike (ptbreeze −0.02 [−0.04, −0.01]).
@@ -37,7 +37,7 @@ Explore lane, branch `explore/motion-velocity`, 2026-11-19. **EXPLORATORY.** It 
 **Not used yet.**
 - The formal Phase 1 scoring (Eng re-derives §4b once v5 Phase 1 runs).
 - Any C+R column on central or ptbreeze: none exists.
-- The `cr_tok` fusion column (v5 extra 1; `scoreboard_v5/v5x/runs/cr_tok_fifth_s0` exists, never motion-stratified).
+- The `cr_tok` fusion column (v5 extra 1; `scoreboard_v5/v5x/runs/cr_tok_fifth_s0` exists, never motion-stratified). Done as a follow-up on fifth: §4b.
 - Vehicle motion in any registered table (Table v5-5 is VRU only).
 - Far boxes (≥ 10 m): automatic labels only.
 - The real-world sets: no motion labels.
@@ -214,7 +214,68 @@ Paired differences (same bootstrap draws):
   - Expected effect on AP: unknown. The radar-only attribution suggests Doppler helps movers on handheld folds by about +0.2 AP, and the fusion column is already at 0.92–0.94 on moving people (fifth).
 - **Where velocity could matter: a stopped rig.** It is the regime where explicit Doppler beats tokens by +0.34 AUC and R-tok's recall of moving people falls to 0.21. A token + Doppler-residual channel for R-tok / `cr_tok`, trained with stopped-rig frames, would target it. It is only worth it if the paper or the Oshkosh use case cares about the stopped rig (a vehicle waiting at a light). Estimate: a temporal or Doppler-augmented R-tok variant on two folds is about 0.5 GPU-h (`model-next.md` §6).
 - **Before any vehicle-motion claim**, spot-check about 20 close-range central "moving" vehicles on camera (§1 caveat).
-- **Cheapest next look (CPU, about 10 min): `cr_tok` by motion stratum on fifth.** Run explore/motion-audit's `motion_strata.py` with the `v5x/runs/cr_tok_fifth_s0` detections. It needs that column's NMS radius from the main checkout. It would tell whether the token fusion column loses standing people as `cr_grt` does.
+- **Cheapest next look (CPU, about 10 min): `cr_tok` by motion stratum on fifth. Done, §4b.** Run explore/motion-audit's `motion_strata.py` with the `v5x/runs/cr_tok_fifth_s0` detections. It needs that column's NMS radius from the main checkout. It would tell whether the token fusion column loses standing people as `cr_grt` does.
+
+## 4b. Follow-up: `cr_tok` by motion stratum (fifth)
+
+**EXPLORATORY.** Added 2026-11-19 on branch `explore/motion-crtok`. One fold (fifth), seed 0, clean row, CPU only (470 s wall at nice 19, one process). Descriptive only, no claim.
+
+**What was run.** `explore/motion_strata.py` with one more column on fifth: `cr_tok` ("C+R-tok", the decoder-token fusion column of v5 extra 1). Everything else is as in `motion-audit.md` §4b: det-gt-v1-dev S0 truths, near (< 10 m), each column's validation-chosen NMS radius, 10 s block bootstrap. The `cr_tok` radius (VRU 1.0 m, vehicle 2.0 m) is the `nms` field of `scoreboard_v5/v5x/results/cr_tok_fifth_s0.json`. The 869 numbers of the earlier run (`motion-audit-assets/motion_strata.json`: every column, pair and support count on three folds) come out identical, max absolute difference 0.
+
+**Support, VRU near, fifth** (counted S0 truths, boxes and 10 s blocks):
+
+| reading | moving | stopped | unknown boxes | unknown share | H_M eligible |
+|---|---|---|---|---|---|
+| auto | 95 boxes, 25 blocks | 33 boxes, 8 blocks | 56 | 0.30 | no |
+| v5 | 103 boxes, 26 blocks | 43 boxes, 10 blocks | 38 | 0.21 | no |
+
+**VRU near AP by motion, fifth** (point [95 % CI]):
+
+| column | moving, auto | stopped, auto | moving, v5 | stopped, v5 |
+|---|---|---|---|---|
+| C | 0.88 [0.80, 0.95] | 0.61 [0.38, 0.82] | 0.89 [0.80, 0.95] | 0.64 [0.42, 0.80] |
+| C+R-CFAR-1 | 0.95 [0.90, 0.98] | 0.81 [0.58, 0.93] | 0.94 [0.89, 0.97] | 0.80 [0.60, 0.90] |
+| C+R-CFAR | 0.91 [0.84, 0.96] | 0.75 [0.53, 0.88] | 0.92 [0.85, 0.96] | 0.77 [0.57, 0.88] |
+| C+R-GRT (occupancy map, `cr_grt`) | 0.95 [0.91, 0.98] | 0.46 [0.27, 0.68] | 0.96 [0.92, 0.98] | 0.51 [0.34, 0.70] |
+| C+R-tok (`cr_tok`) | 0.95 [0.91, 0.99] | 0.47 [0.24, 0.66] | 0.96 [0.92, 0.99] | 0.49 [0.28, 0.67] |
+
+**Paired AP differences, VRU near, fifth.** DiD_M = difference on moving minus difference on stopped. These four pairs are not registered, so they carry intervals only and no outcome word. **Bold** marks an interval that excludes 0.
+
+| difference | reading | moving | stopped | DiD_M |
+|---|---|---|---|---|
+| C+R-tok − C+R-CFAR-1 | auto | +0.00 [−0.04, +0.06] | **−0.33 [−0.50, −0.16]** | **+0.34 [+0.18, +0.50]** |
+| C+R-tok − C+R-CFAR-1 | v5 | +0.02 [−0.02, +0.06] | **−0.30 [−0.42, −0.16]** | **+0.32 [+0.19, +0.43]** |
+| C+R-tok − C+R-CFAR | auto | +0.04 [−0.01, +0.11] | **−0.27 [−0.42, −0.11]** | **+0.32 [+0.17, +0.47]** |
+| C+R-tok − C+R-CFAR | v5 | +0.04 [−0.01, +0.10] | **−0.28 [−0.41, −0.13]** | **+0.31 [+0.18, +0.45]** |
+| C+R-tok − C | auto | **+0.07 [+0.00, +0.15]** | −0.14 [−0.33, +0.02] | **+0.20 [+0.08, +0.37]** |
+| C+R-tok − C | v5 | **+0.07 [+0.00, +0.16]** | −0.15 [−0.31, +0.00] | **+0.22 [+0.08, +0.35]** |
+| C+R-tok − C+R-GRT | auto | +0.00 [−0.03, +0.03] | +0.02 [−0.15, +0.11] | −0.01 [−0.10, +0.14] |
+| C+R-tok − C+R-GRT | v5 | +0.00 [−0.03, +0.03] | −0.02 [−0.16, +0.08] | +0.02 [−0.07, +0.15] |
+
+The two C+R-tok − C moving intervals have lower bounds of +0.0006 (auto) and +0.0018 (v5), which print as +0.00. The v5 stopped interval of the same pair has an upper bound of +0.005 and includes 0.
+
+**Reading.**
+- C+R-tok loses standing people on fifth to the same extent as C+R-GRT (occupancy map). Under v5 its stopped AP is 0.49 against 0.51, and the paired difference between the two is −0.02 [−0.16, +0.08].
+- Against both CFAR fusion columns the stopped difference excludes 0 under both readings: −0.30 [−0.42, −0.16] against C+R-CFAR-1 and −0.28 [−0.41, −0.13] against C+R-CFAR (v5). On moving people C+R-tok is level with them (+0.02 and +0.04, intervals include 0).
+- Against the camera alone, C+R-tok gains +0.07 on moving people and is 0.15 lower on stopped people, where the interval reaches 0 (−0.15 [−0.31, +0.00]). Both CFAR fusion columns sit above the camera on stopped people (0.80 and 0.77 against 0.64 under v5; C+R-CFAR-1 − C is +0.16 [−0.03, +0.33], `motion-audit.md` §4b).
+- The decoder token holds motion information that the occupancy map lacks (§3.2). On this fold that did not change the standing-people result: the two GRT fusion inputs give the same stopped AP.
+
+**Vehicles** (near, fifth, v5: 322 moving boxes in 106 blocks, 45 stopped in 21). C+R-tok is 0.91 [0.84, 0.96] on moving and 0.79 [0.59, 0.95] on stopped vehicles, and all four pair differences include 0 in both strata under both readings (largest: C+R-tok − C, stopped, +0.04 [−0.04, +0.15]). The automatic vehicle "moving" label at close range is suspect (§1), so the vehicle split is weaker evidence than the VRU split.
+
+**Caveats.**
+- The stopped VRU cell is 43 boxes in 10 blocks under v5 (33 in 8 under auto). Fifth is H_M-ineligible for VRU, so every DiD_M above is descriptive.
+- One fold and one seed. The intervals cover sampling of 10 s blocks, not training seeds. No C+R column exists on central or ptbreeze.
+- The four `cr_tok` pairs were chosen after the `cr_grt` result was known.
+- Read only: the v5 `det.npz` of 8 columns on fifth and 3 on central and ptbreeze, the label sets, `motion-v5`. Nothing under `cache/`, `labels/` or `scoreboard_v5/` was written.
+- Files: [crtok_strata/motion_strata.md](motion-velocity-assets/crtok_strata/motion_strata.md) and `motion_strata.json` next to it (all folds and columns). Outside git: `data_s4/explore/motion-crtok/{nms_radii_v5_s0_crtok.json, motion_strata.log}`. tmux session `mcrtok_strata`, finished.
+
+```bash
+export IQ1M_DATA=/home/nas/Personal/Andy/data_s4 IQ1M_STRIDE=4 OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8
+D=$IQ1M_DATA/explore/motion-crtok
+# $D/nms_radii_v5_s0_crtok.json = labels/motion_v5/audit_yihao/nms_radii_v5_s0.json plus "fifth|cr_tok": {"vru": 1.0, "vehicle": 2.0}
+SCOREBOARD_ROOT=$IQ1M_DATA/scoreboard_v5 V5_ROOT=$IQ1M_DATA/scoreboard_v5 SCOREBOARD_PROFILE=v31 nice -n 19 /home/nas/Personal/Andy/envs/grt/bin/python explore/motion_strata.py --nms $D/nms_radii_v5_s0_crtok.json --out $D   # about 8 min
+cp $D/motion_strata.json $D/motion_strata.md docs/explore/motion-velocity-assets/crtok_strata/
+```
 
 ## 5. Not checked, caveats
 
