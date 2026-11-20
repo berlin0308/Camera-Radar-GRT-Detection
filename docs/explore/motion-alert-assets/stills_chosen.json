@@ -1,0 +1,44 @@
+[
+ {
+  "fold": "fifth",
+  "trace": "outdoor/fifth",
+  "row": 4500,
+  "rule": "reference-approaching near VRU box at the lower-median range",
+  "n_cand": 59
+ },
+ {
+  "fold": "central",
+  "trace": "outdoor/shadyside.central",
+  "row": 3760,
+  "rule": "reference-approaching near VRU box at the lower-median range",
+  "n_cand": 200
+ },
+ {
+  "fold": "ptbreeze",
+  "trace": "bike/ptbreeze.back",
+  "row": 7636,
+  "rule": "reference-approaching near VRU box at the lower-median range",
+  "n_cand": 72
+ },
+ {
+  "fold": "fifth",
+  "trace": "outdoor/fifth",
+  "row": 8448,
+  "rule": "cr_tok frame with the most matched detections with a reading",
+  "n": 3
+ },
+ {
+  "batch": "A",
+  "trace": "realworld/2026-11-05.19-11-08",
+  "row": 2192,
+  "rule": "night label row with the most near VRU boxes with a reading",
+  "n": 4
+ },
+ {
+  "batch": "B",
+  "trace": "realworld/2026-11-15.19-02-00",
+  "row": 24,
+  "rule": "night label row with the most near VRU boxes with a reading",
+  "n": 3
+ }
+]
