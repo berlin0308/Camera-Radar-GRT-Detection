@@ -1664,3 +1664,21 @@ The 6.1 audit bar passed only after Po-Lin's post-hoc adjudication (raw VRU 18/2
 
 ### v5 robust training: pre-registration draft (2026-11-19, Eng, branch `eng/v5r-prereg`; Po-Lin "好，写估算" via main). Draft, not approved, no run started
 Options A (modality dropout, UniBEV recipe), B (degradation augmentation with held-out conditions) and C (both); columns, data, cost (minimum pair: A 25.2–46.4, B or C 28.8–56.1 GPU-h) and scoring plan in `docs/designs/v5-robust-train.md`. The clean-trained table stays primary.
+
+### v5 robust training, option C: C+L_r and C+L+R-GRT_r, fifth, seed 0 (2026-11-20, Eng, branch `eng/v5r`; Po-Lin approved option C, minimum pair, 56 GPU-h / hard stop 62, via main 11/19). Interim: one fold, one seed, robust-trained
+Scored by the plan frozen before training (`docs/designs/v5-robust-train.md` §0). Full tables are in `docs/results/v5r-fifth-s0.md`. The clean-trained table stays primary.
+- **Robust − clean, same column (19 claim rows).**
+  - VRU near: "robust training helps" on 11 (C+L) and 12 (C+L+R-GRT) rows, no claim row below 0.
+  - Vehicle near: 14 and 15 rows. One loss: C+L vehicle smoke S4, −0.129 [−0.169, −0.089].
+  - Mean claim-row AP: VRU C+L 0.526 → 0.725 and C+L+R-GRT 0.572 → 0.749; vehicle 0.688 → 0.833 and 0.633 → 0.828. Held-out rows gain as much as seen ones.
+- **C+L+R-GRT_r − C+L_r (14 held-out rows).** "Radar needed" on none.
+  - VRU: 5 "C+L good enough", 8 unresolved, 1 no skill. The CI is above 0 on 6 rows, all below the margin (smoke S3/S4, mud S1/S2, sectors; +0.044 to +0.099).
+  - Vehicle: 11 "C+L good enough", 3 unresolved, CI below 0 on 5 (≥ −0.026).
+  - Seen full_dropout, VRU: +0.085 [+0.022, +0.152], against +0.379 when clean-trained.
+- **DiD (descriptive).** VRU full_dropout −0.294 [−0.417, −0.175]: most of the clean-trained radar gain on LiDAR loss came from C+L not being trained with LiDAR missing. Vehicle smoke S2–S4, snow S4 and mud S3/S4 are positive (+0.07 to +0.25): robust training closes the clean-trained C+L+R-GRT deficit there.
+- **Reference only (rule 1).** Clean is about unchanged (VRU −0.001 / +0.021). Night S4 VRU drops sharply: C+L 0.644 → 0.358, C+L+R-GRT 0.663 → 0.418 (cost of robust training; cause not separated).
+- **Runs.** Both were stopped once by the neighbour guard: cl_r_grt 11/19 14:06 CST (ckpt 8,500) and c_l 15:04 CST (ckpt 9,500). Each resumed on a quiet card (main's rule) and finished 11/20 08:53 / 07:01 CST (11/19 19:53 / 18:01 EST). Step rate 0.26–0.37/s (host-side slowdown, cause not pinned).
+- **Radar store check.** 64 rows, max |diff| 1 uint8 level, 3.1e-5 of cells differ.
+- **Ledger `v5r`:** 41.65 GPU-h of 56 (stop 62).
+- **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`; results sha256 `6a786b7b…` (json) and `34861eae…` (md). Score CPU only. Final folds were not read.
+- **Not checked.** Seeds and folds; resume vs uninterrupted run; the cause of the night cost.

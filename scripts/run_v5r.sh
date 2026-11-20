@@ -179,7 +179,7 @@ train_column() {  # <column>: wait for the build, the projection (second run) an
       until [ -s "$L/first_run/column" ]; do sleep 5; done
       first=$(cat "$L/first_run/column")
       if [ "$first" != "$col" ]; then
-        until [ -e "$V5R/runs/${first}_fifth_s0/trained.ok" ] || [ "$(grep -c steps_per_s "$V5R/runs/${first}_fifth_s0/log.jsonl" 2>/dev/null || true)" -ge 6 ]; do sleep 120; done
+        until [ -e "$V5R/runs/${first}_fifth_s0/trained.ok" ] || [ "$({ cat "$V5R/runs/${first}_fifth_s0/log.jsonl" 2>/dev/null || true; } | grep -c steps_per_s || true)" -ge 6 ]; do sleep 120; done
         if ! $PY -m sbev.v5r_guard project --new "$col" --limit "$APPROVED" </dev/null; then say "$col not started: the projection passes $APPROVED GPU-h (tell main)"; exit 5; fi
       fi
     fi
