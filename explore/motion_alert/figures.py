@@ -58,7 +58,7 @@ def cmd_error(a) -> None:
     sgn = sign_from_sweeps(sweeps)[0]
     ref = [b for b in boxes if b["ref_n"] >= 7 and np.isfinite(b["vr_ref"]) and b["n_pts"]]
     plt, f = fig(1920, 760)
-    gs = f.add_gridspec(1, 3, width_ratios=[1, 1, 1.35], wspace=0.28, left=0.05, right=0.98, top=0.83, bottom=0.13)
+    gs = f.add_gridspec(1, 3, width_ratios=[1, 1, 1.35], wspace=0.42, left=0.05, right=0.985, top=0.83, bottom=0.21)
     for k, (g, title, lim) in enumerate((("vru", "Pedestrians and riders, near (< 10 m)", 3.0), ("vehicle", "Vehicles, near (< 10 m)", 8.0))):
         ax = f.add_subplot(gs[0, k])
         for st, mk, fc in (("moving", "o", R_COL), ("stopped", "s", "none"), ("unknown", ".", MUTED)):
@@ -71,16 +71,18 @@ def cmd_error(a) -> None:
         vm = 1.79
         if g == "vehicle":
             ax.axhspan(-vm, vm, color=GRID, alpha=0.5, lw=0)
-            ax.text(-lim * 0.95, -2.85, "gray band: the handheld chirp reads +-1.79 m/s (v_max);\nfaster relative motion wraps around (the bike chirp: +-7.98 m/s)", fontsize=9.5, color=MUTED)
+            ax.text(0.0, -0.2, "gray band: the handheld chirp reads ±1.79 m/s (v_max); faster relative motion\nwraps around (bike chirp: ±7.98 m/s)", fontsize=9.5,
+                    color=MUTED, transform=ax.transAxes, va="top")
         ax.set_xlim(-lim, lim)
         ax.set_ylim(-lim if g == "vru" else -3, lim if g == "vru" else 3)
         if g == "vru":
             ax.annotate("walkers approaching at 5 to 10 m whose echo\nCFAR missed: the window holds only static clutter", (1.25, 0.0), xytext=(-0.2, -2.3),
-                        fontsize=9.5, color=MUTED, arrowprops=dict(arrowstyle="->", color=MUTED, lw=0.8))
+                        fontsize=9.5, color=MUTED, arrowprops=dict(arrowstyle="->", color=MUTED, lw=0.8),
+                        bbox=dict(boxstyle="square,pad=0.2", fc="#FFFFFF", ec="none", alpha=0.9))
         ax.set_xlabel("closing speed from the LiDAR track (m/s, + = toward the rig)")
         ax.set_ylabel("closing speed from one radar sweep (m/s)")
         ax.set_title(title, loc="left", fontsize=13)
-        ax.legend(loc="lower right", fontsize=10, frameon=False)
+        ax.legend(loc="upper left", fontsize=10, frameon=True, framealpha=0.92, edgecolor="none", facecolor="#FFFFFF")
     ax = f.add_subplot(gs[0, 2])
     want = [("vru moving, pooled", "people, moving"), ("vru stopped, pooled", "people, stopped"), ("vru moving, range 0 to 5 m", "people moving, 0 to 5 m"),
             ("vru moving, range 5 to 10 m", "people moving, 5 to 10 m"), ("vehicle stopped, pooled", "vehicles, stopped"),
@@ -95,18 +97,21 @@ def cmd_error(a) -> None:
         hollow = r["small"]
         ax.barh(y, v[0], color="none" if hollow else R_COL, edgecolor=R_COL, height=0.6)
         ax.errorbar(v[0], y, xerr=[[v[0] - v[1]], [v[2] - v[0]]], color=INK, capsize=3, lw=1)
-        tx = v[2] + 0.06 if v[2] < 3.5 else 0.08
-        ax.text(tx, y + (0 if v[2] < 3.5 else 0.42), f"{v[0]:.2f} m/s   n {r['n_read']}, read {100 * r['coverage'][0]:.0f} %" + ("   n too small" if hollow else ""),
-                va="center", fontsize=10, color=INK)
+        txt = f"{v[0]:.2f} m/s   n {r['n_read']}, read {100 * r['coverage'][0]:.0f} %" + ("   n too small" if hollow else "")
+        if v[2] < 3.5:
+            ax.text(v[2] + 0.06, y, txt, va="center", fontsize=10, color=INK)
+        else:                                                   # a long bar: the label goes inside it, right-aligned, clear of the axis labels
+            ax.text(v[1] - 0.12, y, txt, va="center", ha="right", fontsize=10, color="#FFFFFF", fontweight="bold")
     ax.axvline(0.7, color=ALERT, lw=1.4, ls="--")
-    ax.text(0.72, ys[0] + 0.55, "kill line 0.7 m/s (half a walk)", color=ST.FP_TEXT[MODE], fontsize=10)
+    ax.set_ylim(-0.6, len(want) - 0.1)
+    ax.text(0.76, ys[0] + 0.5, "0.7 m/s limit set in advance (half a walking speed)", color=ST.FP_TEXT[MODE], fontsize=10, va="center")
     ax.set_yticks(ys)
     ax.set_yticklabels([lab for _, lab in want])
     ax.set_xlim(0, 7.5)
-    ax.set_xlabel("median absolute error of the radar closing speed (m/s), 95 % block-bootstrap interval")
+    ax.set_xlabel("median absolute error of the radar closing speed (m/s)\nbars: 95 % block-bootstrap interval")
     ax.set_title("Error by stratum (three development folds pooled)", loc="left", fontsize=13)
     k = R["kill"]
-    f.suptitle(f"One radar sweep reads a walker's closing speed to {k['mae'][0]:.2f} m/s (median), well inside the 0.7 m/s kill line; fast cars alias",
+    f.suptitle(f"One radar sweep reads a walker's closing speed to {k['mae'][0]:.2f} m/s (median), well inside the 0.7 m/s limit set in advance; fast cars exceed the radar's speed range",
                x=0.05, ha="left", fontsize=16, y=0.97)
     f.text(0.05, 0.905, "Radar: ego-compensated Doppler of the CFAR points at the box (one sweep). Reference: radial part of the LiDAR track velocity (never radar). "
            + TAG, fontsize=10.5, color=MUTED)
@@ -136,13 +141,24 @@ def bev_panel(ax, lid_xy, cfar, items, gts, title):
         return out
     for x, y, l, w, yaw in gts:
         ax.add_patch(Polygon(poly(x, y, l, w, yaw), closed=True, fill=False, ec=INK, lw=0.8, ls=":"))
-    for x, y, l, w, yaw, c, ttr, refc, lab in items:
+    placed = []                                                     # (x0, x1, y0, y1) of labels already drawn, plot coordinates (m)
+    for x, y, l, w, yaw, c, ttr, refc, lab in sorted(items, key=lambda it: -it[0]):
         col = closing_colour(c)
         alert = ttr is not None
         ax.add_patch(Polygon(poly(x, y, max(l, 0.7), max(w, 0.7), yaw), closed=True, fill=True, fc=col, ec=ALERT if alert else INK, lw=2.6 if alert else 1.0, alpha=0.9))
-        txt = lab
-        ax.annotate(txt, (-y, x), xytext=(8, 6), textcoords="offset points", fontsize=10, color=ST.FP_TEXT[MODE] if alert else INK,
-                    fontweight="bold" if alert else "normal")
+        nl = lab.count("\n") + 1
+        wid = 0.30 * max(len(t) for t in lab.split("\n"))           # about 0.3 m per character at this scale and font size
+        hei = 0.48 * nl
+        lx, ly = -y + 0.45, x + 0.15
+        for _ in range(12):                                         # step down until the label clears every label already placed
+            if not any(lx < b[1] and lx + wid > b[0] and ly < b[3] and ly + hei > b[2] for b in placed):
+                break
+            ly -= 0.5
+        placed.append((lx, lx + wid, ly, ly + hei))
+        moved = abs(ly - (x + 0.15)) > 0.01
+        ax.annotate(lab, (-y, x), xytext=(lx, ly), textcoords="data", fontsize=10, va="bottom", color=ST.FP_TEXT[MODE] if alert else INK,
+                    fontweight="bold" if alert else "normal", arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6) if moved else None,
+                    bbox=dict(boxstyle="square,pad=0.1", fc="#FFFFFF", ec="none", alpha=0.8))
     ax.scatter([0], [0], marker="^", s=120, c=INK)
     ax.set_xlim(-10, 10)
     ax.set_ylim(-0.5, 12)
@@ -175,7 +191,7 @@ def save_still(img, cam_lines, lid_xy, cfar, items, gts, title, sub, path):
     kx.set_xticks([0, 1, 2])
     kx.set_xticklabels(["0", "1", "2 m/s"], fontsize=9)
     kx.set_title("closing speed toward the rig (radar)", fontsize=9.5, loc="left")
-    f.text(0.845, 0.065, "orange outline: will reach the rig within 3 s\ndotted black: labelled boxes", fontsize=10, color=ST.FP_TEXT[MODE])
+    f.text(0.84, 0.06, "orange outline: reaches the rig within 3 s\ndotted black: labelled boxes", fontsize=10, color=ST.FP_TEXT[MODE])
     f.savefig(path)
     plt.close(f)
     print("wrote", path)
@@ -186,7 +202,7 @@ def label_of(c, rng, refc=None):
     ttr = rng / c if (c is not None and np.isfinite(c) and approaching(-c, rng, 3.0)) else None
     if c is None or not np.isfinite(c):
         return None, "no radar reading"
-    s = f"{c:+.1f} m/s"
+    s = "0.0 m/s" if round(c, 1) == 0 else f"{c:+.1f} m/s"
     if ttr is not None:
         s += f", reach in {ttr:.1f} s"
     if refc is not None and np.isfinite(refc):
