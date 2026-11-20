@@ -105,3 +105,23 @@ All 1920 px wide, colours from `eval/style.py`, no em or en dashes in figure tex
 ## What changes the plan
 
 Only the kill criterion of part 1 and the cost rule of part 3. Anything else found after scoring is reported as found after scoring.
+
+## Amendment 1 (2026-11-21, part 3 only; before any label beyond the 20-item probe, and before any part 3 score)
+
+**What the probe showed.** The 20-item probe of the pre-registered views (box at t only) came back unsure on 15 of 20 (Opus) and 13 of 20 (Fable),
+nearly every reply giving the reason "the box exists only at t, fewer than two usable frames" (rubric v1, R7). Labelling the rest that way would spend
+the budget on unsure answers. The probe cost 0.79 USD, of which 0.34 USD is the one-time 1-hour cache write of the 12k-token prefix (worked examples),
+which the pre-registered rule (probe mean x 1.15) charged to every item.
+
+**Changes.**
+1. **Views v2.** The three frames are the label rows t-0.8 s, t, t+0.8 s (the real captures hold teacher boxes on label rows only, every 0.8 s). At
+   t +- 0.8 s the box is the nearest VRU box of the frozen set (any S0 state) within 2.0 m of the item's box in the world frame (KISS-ICP pose); no box
+   within 2.0 m = "no teacher box" on that frame. Camera crops and the top-down map show the three boxes (legend: "dot and footprint at -0.8 s, t,
+   +0.8 s"); the gray LiDAR context is the band of those three frames. One text block after the item's images (after the cached prefix, so the rubric,
+   examples and system prompt are unchanged) says the clip spans 1.6 s and asks for D = displacement over 1.6 s x 1.25.
+2. **Cost rule.** Per-item cost = the probe's mean per-item cost of both models without the cache-write term, x 1.15; plus one cache write per model,
+   x 1.15, as a fixed cost. N_day = min(345, floor((13.0 - spent - fixed - cost(night items left)) / per-item cost)), the same seeded day order.
+3. **Re-probe.** The same 20 probe items are labelled again with views v2 (0.8 USD expected); those answers are the v2 labels of the 20 items.
+   The v1 probe answers are kept on disk and not used.
+
+Everything else in part 3 (items, models, consensus, scoring, cells) is unchanged.
