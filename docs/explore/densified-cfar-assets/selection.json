@@ -1,0 +1,59 @@
+{
+ "iq1m": [
+  {
+   "row": 3672,
+   "cond": "clean",
+   "rule": "most near pedestrian boxes (4)"
+  },
+  {
+   "row": 6328,
+   "cond": "clean",
+   "rule": "most near vehicle boxes (3)"
+  },
+  {
+   "row": 2728,
+   "cond": "clean",
+   "rule": "test row at 25 %"
+  },
+  {
+   "row": 5452,
+   "cond": "clean",
+   "rule": "test row at 50 %"
+  },
+  {
+   "row": 8176,
+   "cond": "clean",
+   "rule": "test row at 75 %"
+  },
+  {
+   "row": 9056,
+   "cond": "night_s3",
+   "rule": "most near pedestrian boxes (4)"
+  },
+  {
+   "row": 10876,
+   "cond": "rain_s3",
+   "rule": "most near pedestrian boxes (4)"
+  }
+ ],
+ "realworld": [
+  {
+   "batch": "A",
+   "trace": "realworld/2026-11-05.19-11-08",
+   "row": 2356,
+   "rule": "most near pedestrian boxes (8)"
+  },
+  {
+   "batch": "B",
+   "trace": "realworld/2026-11-15.19-05-04",
+   "row": 8,
+   "rule": "most near pedestrian boxes (5)"
+  },
+  {
+   "batch": "B",
+   "trace": "realworld/2026-11-15.19-02-00",
+   "row": 24,
+   "rule": "most near pedestrian boxes (4)"
+  }
+ ]
+}

@@ -1,0 +1,317 @@
+"""Poster figures for the densified-CFAR probe (EXPLORATORY, CPU only; frame rule in docs/explore/densified-cfar-prereg.md).
+
+  python -m explore.densified_cfar.figures select                 # frames by the pre-registered rule -> OUT/figures/selection.json
+  python -m explore.densified_cfar.figures frames --variant d5_all  # one 1920 px PNG per I/Q-1M frame
+  python -m explore.densified_cfar.figures realworld --variant d5_all   # zero-shot real-world frames (densifier on CPU), no score
+  python -m explore.densified_cfar.figures summary                # Chamfer by row with gap closed
+"""
+import argparse
+import json
+from pathlib import Path
+
+import cv2
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+from explore.densified_cfar.common import OUT, REPO, SRC, V4, VARIANTS, Points, occupancy, raster, select, unpack_gt  # noqa: E402
+from eval.style import INK, MUTED, SENSORS, apply  # noqa: E402
+from scoreboard.defs import FOV_COLS, N_AZ, N_RNG, RES, threshold_level, to_full  # noqa: E402
+from scoreboard.metrics import COL  # noqa: E402
+
+FIG = OUT / "figures"
+RED = SENSORS["R"]
+NAMES = {"cfar": "CFAR", "dens": "CFAR + densifier", "grt": "GRT", "gt": "LiDAR ground truth", "cam": "Camera"}
+INPUT_NAME = {"d1_all": "1 frame, all points", "d5_all": "5 sweeps, all points", "d1_n100": "1 frame, 100 points", "d1_n200": "1 frame, 200 points",
+              "d1_n300": "1 frame, 300 points"}
+AZ0, AZ1 = -56.3, 56.3
+XMAX, YMAX, PX = 19.0, N_RNG * RES, 0.06
+DET = SRC / "labels/det_gt/det-gt-v1-dev/boxes.json"
+RW = {"A": (SRC / "realworld_v4", "det-gt-rw-A-v1"), "B": (SRC / "realworld_B", "det-gt-rw-B-v1")}
+
+
+def lookup():
+    xs = np.arange(-XMAX, XMAX, PX) + PX / 2
+    ys = np.arange(YMAX, 0, -PX) - PX / 2
+    X, Y = np.meshgrid(xs, ys)
+    r, a = np.hypot(X, Y), np.degrees(np.arctan2(X, Y))         # x right, y forward; negative azimuth = left
+    j = np.clip(np.rint((a + 90) / 180 * (N_AZ - 1)).astype(int), 0, N_AZ - 1)
+    ir = np.clip(np.floor(r / RES).astype(int), 0, N_RNG - 1)
+    fov = np.zeros(N_AZ, bool)
+    fov[FOV_COLS] = True
+    return j, ir, (r < YMAX) & fov[j]
+
+
+_L = None
+
+
+def fan(mask: np.ndarray, grow: int = 2) -> np.ndarray:
+    global _L
+    _L = _L or lookup()
+    j, ir, ok = _L
+    img = (mask[j, ir] & ok).astype(np.uint8)
+    return cv2.dilate(img, np.ones((grow, grow), np.uint8)) > 0 if grow else img > 0
+
+
+def hex2rgb(h):
+    return tuple(int(h[k:k + 2], 16) / 255 for k in (1, 3, 5))
+
+
+def bev_tile(ax, pred, gt, title, sub, boxes, colour=RED, show_gt=True):
+    _L_ = _L or lookup()
+    ok = _L_[2]
+    rgb = np.ones(ok.shape + (3,))
+    rgb[~ok] = 0.95
+    if show_gt and gt is not None:
+        rgb[fan(gt)] = (0.80, 0.80, 0.80)
+    if pred is not None:
+        rgb[fan(pred)] = hex2rgb(colour)
+    ax.imshow(rgb, extent=(-XMAX, XMAX, 0, YMAX), interpolation="nearest")
+    t = np.radians(np.linspace(AZ0, AZ1, 90))
+    for rr in (5, 10, 15, 20):
+        ax.plot(rr * np.sin(t), rr * np.cos(t), color="0.82", lw=0.6, zorder=1)
+        ax.text(rr * np.sin(t[-1]) + 0.3, rr * np.cos(t[-1]), f"{rr} m", fontsize=8, color=MUTED["light"], va="center")
+    for b in boxes:
+        c, s = np.cos(b["yaw"]), np.sin(b["yaw"])
+        u = np.array([[1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]]) * [b["l"] / 2, b["w"] / 2]
+        x = b["x"] + c * u[:, 0] - s * u[:, 1]
+        y = b["y"] + s * u[:, 0] + c * u[:, 1]
+        ax.plot(-y, x, color=INK["light"], lw=1.1, ls="-" if b["final"] == "pedestrian" else (0, (3, 2)), zorder=3)
+    ax.plot(0, 0, marker="^", color=INK["light"], ms=6)
+    ax.set_xlim(-XMAX, XMAX)
+    ax.set_ylim(-0.3, YMAX)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title(title, fontsize=15, color=INK["light"], pad=4)
+    if sub:
+        ax.text(0.5, -0.04, sub, transform=ax.transAxes, ha="center", va="top", fontsize=12, color=INK["light"])
+
+
+def figure(cam, maps, subs, boxes, header, footer, out: Path, gt_scored=True):
+    apply("light")
+    fig = plt.figure(figsize=(19.2, 4.9), dpi=100)
+    gs = fig.add_gridspec(1, 5, left=0.01, right=0.99, top=0.86, bottom=0.12, wspace=0.04, width_ratios=[1.12, 1, 1, 1, 1])
+    ax = fig.add_subplot(gs[0])
+    ax.imshow(cam)
+    ax.axis("off")
+    ax.set_title(NAMES["cam"], fontsize=15, pad=4)
+    for k, key in enumerate(("cfar", "dens", "grt", "gt")):
+        a = fig.add_subplot(gs[k + 1])
+        if key == "gt":
+            bev_tile(a, maps["gt"], None, NAMES["gt"] + ("" if gt_scored else " (not scored)"), subs.get("gt", ""), boxes, colour=INK["light"], show_gt=False)
+        else:
+            bev_tile(a, maps[key], maps["gt"], NAMES[key], subs.get(key, ""), boxes)
+    fig.text(0.01, 0.955, header, fontsize=17, weight="bold", color=INK["light"], va="center")
+    fig.text(0.01, 0.03, footer, fontsize=11, color=MUTED["light"], va="center")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=100, facecolor="white")
+    plt.close(fig)
+    print(out, flush=True)
+
+
+# ---------------------------------------------------------------- selection (pre-registered rule)
+
+def near(b, cls):
+    return b["final"] == cls and np.hypot(b["x"], b["y"]) <= 10.0
+
+
+def cmd_select(a) -> None:
+    rows = list(np.load(V4 / "cache/rows/test/outdoor/fifth.npy"))
+    ts = np.load(SRC / "cache/lidar_bev/clean/outdoor/fifth/ts.npy")
+    boxes = [b for b in json.load(open(DET)) if b["trace"] == "outdoor/fifth"]
+    rs = set(int(r) for r in rows)
+    cnt = {c: {} for c in ("pedestrian", "vehicle")}
+    for b in boxes:
+        if b["row"] in rs:
+            for c in cnt:
+                if near(b, c):
+                    cnt[c][b["row"]] = cnt[c].get(b["row"], 0) + 1
+    picks = []
+
+    def far_enough(r):
+        return all(abs(ts[r] - ts[p["row"]]) >= 10.0 for p in picks)
+
+    def best(c, cond):
+        order = sorted(cnt[c].items(), key=lambda kv: (-kv[1], kv[0]))
+        for r, n in order:
+            if far_enough(r):
+                return {"row": int(r), "cond": cond, "rule": f"most near {c} boxes ({n})"}
+        raise SystemExit("no row left")
+
+    picks.append(best("pedestrian", "clean"))
+    picks.append(best("vehicle", "clean"))
+    for q in (0.25, 0.5, 0.75):
+        r = int(rows[int(round(q * (len(rows) - 1)))])
+        picks.append({"row": r, "cond": "clean", "rule": f"test row at {int(q * 100)} %"})
+    picks.append(best("pedestrian", "night_s3"))
+    picks.append(best("pedestrian", "rain_s3"))
+    rw = []
+    for batch, (root, ver) in RW.items():
+        bx = [b for b in json.load(open(root / "labels/det_gt" / ver / "boxes.json")) if near(b, "pedestrian")]
+        if batch == "A":
+            bx = [b for b in bx if b["trace"] == "realworld/2026-11-05.19-11-08"]
+        c = {}
+        for b in bx:
+            c[(b["trace"], b["row"])] = c.get((b["trace"], b["row"]), 0) + 1
+        order = sorted(c.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))
+        got = []
+        for (t, r), n in order:
+            if not cached(root, t, r):
+                continue
+            if batch == "B" and got and t == got[0]["trace"]:
+                continue
+            got.append({"batch": batch, "trace": t, "row": int(r), "rule": f"most near pedestrian boxes ({n})"})
+            if len(got) == (1 if batch == "A" else 2):
+                break
+        rw += got
+    FIG.mkdir(parents=True, exist_ok=True)
+    json.dump({"iq1m": picks, "realworld": rw}, open(FIG / "selection.json", "w"), indent=1)
+    print(json.dumps({"iq1m": picks, "realworld": rw}, indent=1))
+
+
+def cached(root, trace, row) -> bool:
+    try:
+        cr = np.load(root / "scoreboard_v4/cache/cfar_meta/clean" / trace / "rows.npy")
+        fr = np.load(root / "scoreboard_v4/cache/frames/clean" / trace / "rows.npy")
+    except FileNotFoundError:
+        return False
+    return row in set(cr.tolist()) and row in set(fr.tolist()) and (root / "cache/radar_bev/clean" / trace / "prob.npy").exists()
+
+
+# ---------------------------------------------------------------- I/Q-1M frames
+
+def records(name):
+    z = np.load(OUT / "records" / f"{name}.npz")
+    return {int(r): z["rec"][k] for k, r in enumerate(z["row"])}
+
+
+def cmd_frames(a) -> None:
+    from sbev.forward import prob_levels
+    sel = json.load(open(FIG / "selection.json"))["iq1m"]
+    v = a.variant
+    thr = json.load(open(OUT / "runs" / v / "threshold.json"))["cdmin"]
+    gthr = json.load(open(V4 / "opoints.json"))["fifth"]["s0"]["rgrt_CR"]["cdmin"]
+    boxes = [b for b in json.load(open(DET)) if b["trace"] == "outdoor/fifth" and b["final"] in ("pedestrian", "vehicle")]
+    gt_all = np.load(SRC / "cache/lidar_bev/clean/outdoor/fifth/occ.npy", mmap_mode="r")
+    for k, p in enumerate(sel):
+        r, cond = p["row"], p["cond"]
+        radar = "clean" if cond in ("clean", "night_s3") else cond
+        set_name = "test_fifth" if radar == "clean" else f"test_fifth__{radar}"
+        tag = "fifth" if radar == "clean" else f"fifth__{radar}"
+        P = Points(set_name)
+        i = [x[1] for x in P.items].index(r)
+        cf = to_full(occupancy(select(P.get(i), *VARIANTS[v])))
+        dn = to_full(unpack_gt(np.load(OUT / "runs" / v / f"{set_name}.thr{thr:+.1f}.npy", mmap_mode="r")[i]))
+        pdir = SRC / "cache/radar_bev/clean" if radar == "clean" else V4 / "cache/radar_bev" / radar
+        gr = to_full(prob_levels(np.asarray(np.load(pdir / "outdoor/fifth/prob.npy", mmap_mode="r")[r:r + 1]), FOV_COLS)[0] >= threshold_level(gthr))
+        g = to_full(np.unpackbits(gt_all[r], axis=-1, count=N_RNG).astype(bool)[FOV_COLS])
+        cdir = V4 / "cache/frames" / cond / "outdoor/fifth"
+        cam = np.load(cdir / "rgb.npy", mmap_mode="r")[list(np.load(cdir / "rows.npy")).index(r)]
+        rc, rd = records(f"cfar_{v}__{tag}")[r], records(f"dens_{v}__{tag}")[r]
+        gz = np.load(V4 / f"records/test/fifth/s0/rgrt_CR__cdmin/r-{radar}__outdoor_fifth.npz")
+        rg = gz["rec"][list(gz["row"]).index(r), COL["chamfer_m"]]
+        subs = {"cfar": f"Chamfer {rc[COL['chamfer_m']]:.2f} m", "dens": f"Chamfer {rd[COL['chamfer_m']]:.2f} m", "grt": f"Chamfer {rg:.2f} m",
+                "gt": f"{int(g.sum())} occupied cells"}
+        bx = [b for b in boxes if b["row"] == r and np.hypot(b["x"], b["y"]) <= 22.4]
+        cond_txt = {"clean": "clean", "night_s3": "night (camera S3; radar unchanged at night)", "rain_s3": "rain S3 (radar and camera)"}[cond]
+        header = f"I/Q-1M fifth (held-out trace), {cond_txt}, row {r}"
+        footer = (f"Input to CFAR and the densifier: {INPUT_NAME[v]}. Grey under the red: LiDAR ground truth. Boxes: det-v1 labels (solid pedestrian, dashed vehicle). "
+                  f"Frame chosen by a fixed rule: {p['rule']}. Exploratory.")
+        figure(cam, {"cfar": cf, "dens": dn, "grt": gr, "gt": g}, subs, bx, header, footer, FIG / f"iq1m_{k + 1}_{cond}_row{r}.png")
+
+
+# ---------------------------------------------------------------- real world (zero-shot, no score)
+
+def cmd_realworld(a) -> None:
+    import torch
+    from bev.cfar_sweeps import MetaStore, Pose, accumulate
+    from explore.densified_cfar.train import UNet
+    from sbev.forward import prob_levels
+    sel = json.load(open(FIG / "selection.json"))["realworld"]
+    v = a.variant
+    sweeps, cap = VARIANTS[v]
+    thr = json.load(open(OUT / "runs" / v / "threshold.json"))["cdmin"]
+    gthr = json.load(open(V4 / "opoints.json"))["fifth"]["s0"]["rgrt_CR"]["cdmin"]
+    model = UNet()
+    model.load_state_dict(torch.load(OUT / "runs" / v / "model.pt", map_location="cpu"))
+    model.eval()
+    for k, p in enumerate(sel):
+        root, ver = RW[p["batch"]]
+        t, r = p["trace"], p["row"]
+        store = MetaStore(root / "scoreboard_v4/cache/cfar_meta/clean" / t)
+        rts = np.fromfile(root / "iq1m" / t / "radar/ts", dtype="f8")
+        pose = Pose(root / "iq1m" / t / "_radar/pose.npz", rts)
+        gts = np.load(root / "cache/lidar_bev/clean" / t / "ts.npy")
+        idx = np.searchsorted(rts, gts)
+        pts = accumulate(store, pose, idx[r], 5)[:, [0, 1, 3, 4, 5, 6]]
+        sp = select(pts, sweeps, cap)
+        with torch.no_grad():
+            lg = model(torch.from_numpy(raster(sp, sweeps))[None])[0, :len(FOV_COLS)].numpy()
+        dn = to_full(lg > thr)
+        cf = to_full(occupancy(sp))
+        gr = to_full(prob_levels(np.asarray(np.load(root / "cache/radar_bev/clean" / t / "prob.npy", mmap_mode="r")[r:r + 1]), FOV_COLS)[0] >= threshold_level(gthr))
+        g = to_full(np.unpackbits(np.load(root / "cache/lidar_bev/clean" / t / "occ.npy", mmap_mode="r")[r], axis=-1, count=N_RNG).astype(bool)[FOV_COLS])
+        cdir = root / "scoreboard_v4/cache/frames/clean" / t
+        cam = np.load(cdir / "rgb.npy", mmap_mode="r")[list(np.load(cdir / "rows.npy")).index(r)]
+        bx = [b for b in json.load(open(root / "labels/det_gt" / ver / "boxes.json")) if b["trace"] == t and b["row"] == r and b["final"] in ("pedestrian", "vehicle")]
+        header = f"Real world, our own capture (batch {p['batch']}, night), {t.split('/')[-1]}, row {r}: zero-shot, no ground-truth score"
+        footer = (f"Densifier and GRT unchanged from I/Q-1M (fold fifth); no training on this capture. Input: {INPUT_NAME[v]}. LiDAR shown for reference only. "
+                  f"Frame chosen by a fixed rule: {p['rule']}. Exploratory.")
+        figure(cam, {"cfar": cf, "dens": dn, "grt": gr, "gt": g}, {}, bx, header, footer, FIG / f"realworld_{k + 1}_batch{p['batch']}_{t.split('/')[-1]}_row{r}.png", gt_scored=False)
+
+
+# ---------------------------------------------------------------- summary chart
+
+def cmd_summary(a) -> None:
+    rep = json.load(open(OUT / "report.json"))
+    apply("light")
+    vs = [v for v in ("d1_all", "d1_n300", "d1_n200", "d1_n100", "d5_all") if v in rep["clean"] and "chamfer" in rep["clean"][v]]
+    fig, ax = plt.subplots(figsize=(19.2, 2.2 + 1.05 * len(vs)), dpi=100)
+    fig.subplots_adjust(left=0.17, right=0.80, top=0.86, bottom=0.14)
+    grt = rep["grt"]["chamfer_m"]
+    for k, v in enumerate(vs):
+        c = rep["clean"][v]["chamfer"]
+        y = len(vs) - 1 - k
+        for off, key, kw in ((0.2, "cfar", dict(facecolor="white", edgecolor=RED, hatch="///", lw=1.5)), (-0.2, "dens", dict(facecolor=RED, edgecolor=RED))):
+            m, (lo, hi) = c[key], c[f"{key}_ci"]
+            ax.barh(y + off, m, height=0.36, **kw)
+            ax.errorbar(m, y + off, xerr=[[m - lo], [hi - m]], color=INK["light"], lw=1.2, capsize=3)
+            ax.text(hi + 0.02, y + off, f"{m:.2f} m", va="center", fontsize=13)
+        g, (glo, ghi) = c["gap_closed"], c["gap_closed_ci"]
+        ax.text(1.02, y, f"gap closed {100 * g:.0f} %\n95 % CI [{100 * glo:.0f}, {100 * ghi:.0f}] %", transform=ax.get_yaxis_transform(), va="center", fontsize=13)
+    ax.set_yticks(range(len(vs)))
+    ax.set_yticklabels([INPUT_NAME[v] for v in reversed(vs)], fontsize=13)
+    ax.axvline(grt, color=INK["light"], lw=2)
+    ax.text(grt, len(vs) - 0.45, f" GRT {grt:.2f} m", fontsize=13, va="bottom")
+    if rep.get("prior"):
+        pm = rep["prior"]["chamfer_m"]
+        ax.axvline(pm, color=MUTED["light"], lw=1.5, ls=(0, (4, 3)))
+        ax.text(pm, -0.75, f" no radar (prior map) {pm:.2f} m", fontsize=12, color=MUTED["light"], va="bottom")
+    ax.set_xlim(0, max(rep["clean"][v]["chamfer"]["cfar_ci"][1] for v in vs) * 1.15)
+    ax.set_ylim(-0.8, len(vs) - 0.2)
+    ax.set_xlabel("BEV Chamfer distance (m), lower is better. I/Q-1M fifth, 2,727 held-out frames, common FOV, up to 22.4 m", fontsize=13)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(facecolor="white", edgecolor=RED, hatch="///", label="CFAR"), Patch(facecolor=RED, label="CFAR + densifier")],
+              loc="lower right", fontsize=13, frameon=False)
+    prim = rep.get("primary", {})
+    fig.text(0.01, 0.95, f"How much of the CFAR to GRT gap does a learned densifier close?  Primary input ({INPUT_NAME.get(prim.get('variant'), '')}): "
+             f"{100 * prim.get('gap_closed', np.nan):.0f} %", fontsize=17, weight="bold", va="center")
+    fig.text(0.01, 0.03, "gap closed = (CFAR minus densifier) / (CFAR minus GRT); 95 % intervals from a 10 s block bootstrap. Densifier: U-Net trained on other traces against LiDAR. Exploratory.",
+             fontsize=11, color=MUTED["light"], va="center")
+    FIG.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIG / "summary_chamfer_gap.png", dpi=100, facecolor="white")
+    print(FIG / "summary_chamfer_gap.png")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("what", choices=["select", "frames", "realworld", "summary"])
+    ap.add_argument("--variant", default="d5_all")
+    a = ap.parse_args()
+    {"select": cmd_select, "frames": cmd_frames, "realworld": cmd_realworld, "summary": cmd_summary}[a.what](a)
+
+
+if __name__ == "__main__":
+    main()
