@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from explore.densified_cfar.common import DEGRADED, OUT, V4, VARIANTS, Points, gt_fov, occupancy, select, unpack_gt
+from explore.densified_cfar.common import DEGRADED, OUT, V4, VARIANTS, Points, gt_fov, occupancy, run_root, select, unpack_gt
 from scoreboard.defs import FOV_COLS, GRID, N_FOV, N_RNG, to_full
 from scoreboard.metrics import COL, COLUMNS, frame_record, threshold_curve, CURVE_VARS
 
@@ -70,11 +70,12 @@ def _curve_chunk(args):
 
 
 def val(a) -> None:
-    d = OUT / "runs" / a.variant
-    f = d / "val_fifth.levels.npy"
+    d = run_root(a.variant, a.fold)
+    vs = f"val_{a.fold}"
+    f = d / f"{vs}.levels.npy"
     n = len(np.load(f, mmap_mode="r"))
     with ProcessPoolExecutor(JOBS) as ex:
-        cur = np.concatenate(list(ex.map(_curve_chunk, [("val_fifth", str(f), c) for c in np.array_split(np.arange(n), JOBS * 4)])))
+        cur = np.concatenate(list(ex.map(_curve_chunk, [(vs, str(f), c) for c in np.array_split(np.arange(n), JOBS * 4)])))
     cd = cur[:, :, CURVE_VARS.index("chamfer_m")].mean(0)
     k = int(np.argmin(cd))
     res = {"variant": a.variant, "grid": GRID.tolist(), "mean_cd_by_thr": cd.tolist(), "cdmin": float(GRID[k]), "val_cd_at_cdmin": float(cd[k]),
@@ -85,32 +86,33 @@ def val(a) -> None:
 
 
 def prior(a) -> None:
-    g = gt_fov("train_fifth")
+    g = gt_fov(f"train_{a.fold}")
+    pdir = OUT / "prior" if a.fold == "fifth" else OUT / "prior" / a.fold
     s = np.zeros((N_FOV, N_RNG), np.float64)
     for i in range(0, len(g), 2000):
         s += unpack_gt(g[i:i + 2000]).sum(0)
     p = s / len(g)
     lp = np.log(np.clip(p, 1e-6, 1 - 1e-6) / (1 - np.clip(p, 1e-6, 1 - 1e-6)))
     rows = []
-    gv = gt_fov("val_fifth")
+    gv = gt_fov(f"val_{a.fold}")
     for t in GRID:
         m = lp > t
         recs = [frame_record(to_full(m), to_full(unpack_gt(gv[i]))) for i in range(0, len(gv), 3)]   # every 3rd validation frame per threshold
         rows.append(float(np.mean([r[COL["chamfer_m"]] for r in recs])))
     k = int(np.argmin(rows))
     thr = float(GRID[k])
-    (OUT / "prior").mkdir(parents=True, exist_ok=True)
-    np.save(OUT / "prior" / "mean.npy", p.astype(np.float32))
-    json.dump({"grid": GRID.tolist(), "val_cd_by_thr_every3rd": rows, "cdmin": thr, "cells": int((lp > thr).sum())}, open(OUT / "prior" / "threshold.json", "w"), indent=1)
+    pdir.mkdir(parents=True, exist_ok=True)
+    np.save(pdir / "mean.npy", p.astype(np.float32))
+    json.dump({"grid": GRID.tolist(), "val_cd_by_thr_every3rd": rows, "cdmin": thr, "cells": int((lp > thr).sum())}, open(pdir / "threshold.json", "w"), indent=1)
     print(f"prior: cd_min {thr} (val {rows[k]:.3f} m), {(lp > thr).sum()} cells", flush=True)
     for set_name in a.sets:
-        tag = set_name.replace("test_fifth", "fifth")
+        tag = set_name.replace("test_", "", 1)
         save(f"prior__{tag}", set_name, score_rows("const", set_name, {"map": lp > thr}))
 
 
 def raw(a) -> None:
     for set_name in a.sets:
-        tag = set_name.replace("test_fifth", "fifth")
+        tag = set_name.replace("test_", "", 1)
         for v in a.variants or VARIANTS:
             if (REC / f"cfar_{v}__{tag}.npz").exists():
                 continue
@@ -118,10 +120,10 @@ def raw(a) -> None:
 
 
 def dens(a) -> None:
-    d = OUT / "runs" / a.variant
+    d = run_root(a.variant, a.fold)
     thr = json.load(open(d / "threshold.json"))["cdmin"]
     for set_name in a.sets:
-        tag = set_name.replace("test_fifth", "fifth")
+        tag = set_name.replace("test_", "", 1)
         f = d / f"{set_name}.thr{thr:+.1f}.npy"
         save(f"dens_{a.variant}__{tag}", set_name, score_rows("bin", set_name, {"file": str(f)}))
 
@@ -151,6 +153,7 @@ def main() -> None:
     ap.add_argument("what", choices=["val", "prior", "raw", "dens", "grt_check"])
     ap.add_argument("--variant")
     ap.add_argument("--variants", nargs="+")
+    ap.add_argument("--fold", default="fifth")
     ap.add_argument("--sets", nargs="+", default=["test_fifth"])
     a = ap.parse_args()
     {"val": val, "prior": prior, "raw": raw, "dens": dens, "grt_check": grt_check}[a.what](a)

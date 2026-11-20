@@ -21,6 +21,13 @@ VARIANTS = {   # name -> (sweeps, cap N by SNR or None)
     "d1_all": (1, None), "d5_all": (5, None), "d1_n200": (1, 200), "d1_n100": (1, 100), "d1_n300": (1, 300)}
 DEGRADED = [f"{c}_s{s}" for c in ("rain", "snow", "smoke", "mud") for s in (1, 2, 3, 4)]
 N_IN = 7
+FOLD_TRACES = {"fifth": ["outdoor/fifth"], "central": ["outdoor/shadyside.central"], "ptbreeze": ["bike/ptbreeze.back", "bike/ptbreeze.out"]}
+FOLD_LONG = {"fifth": "fifth", "central": "shadyside.central", "ptbreeze": "ptbreeze"}
+
+
+def run_root(variant: str, fold: str = "fifth") -> Path:
+    """Fold fifth keeps runs/<variant>; other folds runs/<fold>/<variant>."""
+    return OUT / "runs" / variant if fold == "fifth" else OUT / "runs" / fold / variant
 PAD_AZ = 640                                       # 638 FOV columns + 2 zero columns, divisible by 16
 
 

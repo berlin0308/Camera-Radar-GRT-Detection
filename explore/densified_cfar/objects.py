@@ -47,7 +47,7 @@ def main() -> None:
         t = json.load(open(OUT / "runs" / v / "threshold.json"))["cdmin"]
         dens[v] = np.load(OUT / "runs" / v / f"test_fifth.thr{t:+.1f}.npy", mmap_mode="r")
     names = ["gt", "grt", "prior"] + [f"cfar_{v}" for v in a.variants] + [f"dens_{v}" for v in a.variants]
-    hit, bg, cls, rng, ts = {n: [] for n in names}, {n: [] for n in names}, [], [], []
+    hit, bg, fill, cls, rng, ts = {n: [] for n in names}, {n: [] for n in names}, {n: [] for n in names}, [], [], []
     for r, bs in sorted(by_row.items()):
         i = row_pos[r]
         g = np.unpackbits(gtc[r], axis=-1, count=N_RNG).astype(bool) & fovm[:, None]
@@ -65,6 +65,7 @@ def main() -> None:
             band = grid.fov & ~union & (np.abs(grid.r[None, :] - R) <= BG_DR) & fovm[:, None]
             for n, m in maps.items():
                 hit[n].append(bool(m[sa, sr][k].any()))
+                fill[n].append(float(m[sa, sr][k].mean()) if k.any() else np.nan)   # post hoc (not pre-registered): share of the footprint occupied
                 bg[n].append(float(m[band].mean()) if band.any() else np.nan)
             cls.append(b["final"])
             rng.append(R)
@@ -81,12 +82,14 @@ def main() -> None:
         for n in names:
             h = np.array(hit[n], float)[m][order]
             b_ = np.nan_to_num(np.array(bg[n], float)[m][order])
-            B = boot_means(np.stack([h, b_]), bid, W)
-            summary[c][n] = {"hit": float(h.mean()), "hit_ci": ci(B[:, 0]), "background": float(b_.mean()), "background_ci": ci(B[:, 1])}
-    np.savez_compressed(OUT / "objects_boxes.npz", cls=cls, range=np.array(rng), ts=ts, **{f"hit_{n}": np.array(hit[n]) for n in names}, **{f"bg_{n}": np.array(bg[n]) for n in names})
+            f_ = np.nan_to_num(np.array(fill[n], float)[m][order])
+            B = boot_means(np.stack([h, b_, f_]), bid, W)
+            summary[c][n] = {"hit": float(h.mean()), "hit_ci": ci(B[:, 0]), "background": float(b_.mean()), "background_ci": ci(B[:, 1]),
+                             "fill_posthoc": float(f_.mean()), "fill_posthoc_ci": ci(B[:, 2])}
+    np.savez_compressed(OUT / "objects_boxes.npz", cls=cls, range=np.array(rng), ts=ts, **{f"hit_{n}": np.array(hit[n]) for n in names}, **{f"bg_{n}": np.array(bg[n]) for n in names}, **{f"fill_{n}": np.array(fill[n]) for n in names})
     json.dump(summary, open(OUT / "objects.json", "w"), indent=1, default=float)
     for c in ("pedestrian", "vehicle"):
-        print(c, summary["boxes"][c], {n: (round(summary[c][n]["hit"], 3), round(summary[c][n]["background"], 4)) for n in names})
+        print(c, summary["boxes"][c], {n: (round(summary[c][n]["hit"], 3), round(summary[c][n]["fill_posthoc"], 3), round(summary[c][n]["background"], 3)) for n in names})
 
 
 if __name__ == "__main__":

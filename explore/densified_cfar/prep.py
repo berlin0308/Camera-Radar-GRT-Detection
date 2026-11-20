@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-from explore.densified_cfar.common import DEGRADED, OUT, SRC, V4
+from explore.densified_cfar.common import DEGRADED, FOLD_LONG, FOLD_TRACES, OUT, SRC, V4
 from fusion.dev_split import refuse_final
 from scoreboard.defs import FOV_COLS
 from sbev.radar_meta import MetaSource
@@ -24,14 +24,14 @@ KEEP = [0, 1, 3, 4, 5, 6]   # bev.cfar_sweeps.COLS without z
 def item_sets(names: list) -> dict:
     out = {}
     for n in names:
-        if n in ("train_fifth", "val_fifth"):
+        kind, _, fold = n.partition("_")
+        if kind in ("train", "val") and fold in FOLD_LONG:
             from fusion.token_adapter_scale import fold_items
-            tr, va, _ = fold_items("fifth")
-            items = tr if n == "train_fifth" else va
+            tr, va, _ = fold_items(FOLD_LONG[fold])
+            items = tr if kind == "train" else va
             out[n] = ("clean", [(t, r) for t, r, _ in items])
-        elif n == "test_fifth":
-            rows = np.load(V4 / "cache/rows/test/outdoor/fifth.npy")
-            out[n] = ("clean", [("outdoor/fifth", int(r)) for r in rows])
+        elif kind == "test" and fold in FOLD_TRACES:
+            out[n] = ("clean", [(t, int(r)) for t in FOLD_TRACES[fold] for r in np.load(V4 / f"cache/rows/test/{t}.npy")])
         elif n == "test_fifth_deg":
             rows = np.load(V4 / "cache/rows/test/outdoor/fifth.npy")
             for v in DEGRADED:

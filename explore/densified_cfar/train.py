@@ -17,7 +17,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
-from explore.densified_cfar.common import N_IN, OUT, PAD_AZ, VARIANTS, Points, gt_fov, raster, select, unpack_gt
+from explore.densified_cfar.common import N_IN, OUT, PAD_AZ, VARIANTS, Points, gt_fov, raster, run_root, select, unpack_gt
 from scoreboard.defs import N_FOV, N_RNG, quantise
 
 RECIPE = dict(steps=8000, batch=16, lr=1e-3, wd=1e-4, warmup=0.03, pos_weight=2.0, flip=0.5, seed=0, workers=6)
@@ -73,8 +73,11 @@ class UNet(nn.Module):
         return self.head(x)[:, 0]
 
 
+FOLD = "fifth"
+
+
 def run_dir(variant: str):
-    d = OUT / "runs" / variant
+    d = run_root(variant, FOLD)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -87,7 +90,7 @@ def train(a) -> None:
     torch.manual_seed(RECIPE["seed"])
     np.random.seed(RECIPE["seed"])
     dev = torch.device("cuda")
-    ds = Set("train_fifth", a.variant, True)
+    ds = Set(f"train_{FOLD}", a.variant, True)
     g = torch.Generator().manual_seed(RECIPE["seed"])
     sampler = torch.utils.data.RandomSampler(ds, replacement=True, num_samples=RECIPE["steps"] * RECIPE["batch"], generator=g)
     dl = DataLoader(ds, batch_size=RECIPE["batch"], sampler=sampler, num_workers=RECIPE["workers"], pin_memory=False, drop_last=True,
@@ -120,7 +123,7 @@ def train(a) -> None:
         return
     torch.save(model.state_dict(), d / "model.pt")
     json.dump({"variant": a.variant, "recipe": RECIPE, "train_s": time.time() - t0, "log": log, "gpu": torch.cuda.get_device_name()}, open(d / "train.json", "w"), indent=1)
-    forward_set(model, a.variant, "val_fifth", None, True, dev)
+    forward_set(model, a.variant, f"val_{FOLD}", None, True, dev)
 
 
 @torch.no_grad()
@@ -161,8 +164,11 @@ def main() -> None:
     ap.add_argument("--sets", nargs="+")
     ap.add_argument("--thr", type=float)
     ap.add_argument("--levels", action="store_true")
+    ap.add_argument("--fold", default="fifth")
     ap.add_argument("--max-steps", type=int, default=0, help="smoke: stop after this many steps, save nothing")
     a = ap.parse_args()
+    global FOLD
+    FOLD = a.fold
     torch.set_num_threads(4)
     torch.backends.cudnn.benchmark = True
     torch.cuda.set_per_process_memory_fraction(0.5)   # cap: at most half the card

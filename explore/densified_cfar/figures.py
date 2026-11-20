@@ -64,10 +64,10 @@ def bev_tile(ax, pred, gt, title, sub, boxes, colour=RED, show_gt=True):
     ok = _L_[2]
     rgb = np.ones(ok.shape + (3,))
     rgb[~ok] = 0.95
-    if show_gt and gt is not None:
-        rgb[fan(gt)] = (0.80, 0.80, 0.80)
     if pred is not None:
-        rgb[fan(pred)] = hex2rgb(colour)
+        rgb[fan(pred, grow=3)] = hex2rgb(colour)
+    if show_gt and gt is not None:                                # LiDAR on top, thin and dark, so coverage is visible
+        rgb[fan(gt, grow=0)] = (0.25, 0.25, 0.25)
     ax.imshow(rgb, extent=(-XMAX, XMAX, 0, YMAX), interpolation="nearest")
     t = np.radians(np.linspace(AZ0, AZ1, 90))
     for rr in (5, 10, 15, 20):
@@ -91,8 +91,8 @@ def bev_tile(ax, pred, gt, title, sub, boxes, colour=RED, show_gt=True):
 
 def figure(cam, maps, subs, boxes, header, footer, out: Path, gt_scored=True):
     apply("light")
-    fig = plt.figure(figsize=(19.2, 4.9), dpi=100)
-    gs = fig.add_gridspec(1, 5, left=0.01, right=0.99, top=0.86, bottom=0.12, wspace=0.04, width_ratios=[1.12, 1, 1, 1, 1])
+    fig = plt.figure(figsize=(19.2, 3.95), dpi=100)
+    gs = fig.add_gridspec(1, 5, left=0.01, right=0.99, top=0.80, bottom=0.15, wspace=0.04, width_ratios=[1.12, 1, 1, 1, 1])
     ax = fig.add_subplot(gs[0])
     ax.imshow(cam)
     ax.axis("off")
@@ -103,8 +103,8 @@ def figure(cam, maps, subs, boxes, header, footer, out: Path, gt_scored=True):
             bev_tile(a, maps["gt"], None, NAMES["gt"] + ("" if gt_scored else " (not scored)"), subs.get("gt", ""), boxes, colour=INK["light"], show_gt=False)
         else:
             bev_tile(a, maps[key], maps["gt"], NAMES[key], subs.get(key, ""), boxes)
-    fig.text(0.01, 0.955, header, fontsize=17, weight="bold", color=INK["light"], va="center")
-    fig.text(0.01, 0.03, footer, fontsize=11, color=MUTED["light"], va="center")
+    fig.text(0.01, 0.94, header, fontsize=17, weight="bold", color=INK["light"], va="center")
+    fig.text(0.01, 0.035, footer, fontsize=11, color=MUTED["light"], va="center")
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=100, facecolor="white")
     plt.close(fig)
@@ -217,7 +217,7 @@ def cmd_frames(a) -> None:
         bx = [b for b in boxes if b["row"] == r and np.hypot(b["x"], b["y"]) <= 22.4]
         cond_txt = {"clean": "clean", "night_s3": "night (camera S3; radar unchanged at night)", "rain_s3": "rain S3 (radar and camera)"}[cond]
         header = f"I/Q-1M fifth (held-out trace), {cond_txt}, row {r}"
-        footer = (f"Input to CFAR and the densifier: {INPUT_NAME[v]}. Grey under the red: LiDAR ground truth. Boxes: det-v1 labels (solid pedestrian, dashed vehicle). "
+        footer = (f"Input to CFAR and the densifier: {INPUT_NAME[v]}. Black dots: LiDAR ground truth. Boxes: det-v1 labels (solid pedestrian, dashed vehicle). "
                   f"Frame chosen by a fixed rule: {p['rule']}. Exploratory.")
         figure(cam, {"cfar": cf, "dens": dn, "grt": gr, "gt": g}, subs, bx, header, footer, FIG / f"iq1m_{k + 1}_{cond}_row{r}.png")
 
@@ -257,7 +257,7 @@ def cmd_realworld(a) -> None:
         cam = np.load(cdir / "rgb.npy", mmap_mode="r")[list(np.load(cdir / "rows.npy")).index(r)]
         bx = [b for b in json.load(open(root / "labels/det_gt" / ver / "boxes.json")) if b["trace"] == t and b["row"] == r and b["final"] in ("pedestrian", "vehicle")]
         header = f"Real world, our own capture (batch {p['batch']}, night), {t.split('/')[-1]}, row {r}: zero-shot, no ground-truth score"
-        footer = (f"Densifier and GRT unchanged from I/Q-1M (fold fifth); no training on this capture. Input: {INPUT_NAME[v]}. LiDAR shown for reference only. "
+        footer = (f"Densifier and GRT unchanged from I/Q-1M (fold fifth); no training on this capture. Input: {INPUT_NAME[v]}. LiDAR shown for reference only; black dots on the radar tiles. "
                   f"Frame chosen by a fixed rule: {p['rule']}. Exploratory.")
         figure(cam, {"cfar": cf, "dens": dn, "grt": gr, "gt": g}, {}, bx, header, footer, FIG / f"realworld_{k + 1}_batch{p['batch']}_{t.split('/')[-1]}_row{r}.png", gt_scored=False)
 
@@ -265,11 +265,13 @@ def cmd_realworld(a) -> None:
 # ---------------------------------------------------------------- summary chart
 
 def cmd_summary(a) -> None:
-    rep = json.load(open(OUT / "report.json"))
+    full = json.load(open(OUT / "report.json"))
+    rep = full["fifth"]
+    others = "; ".join(f"{f} {100 * full[f]['primary']['gap_closed']:.0f} %" for f in ("central", "ptbreeze") if full.get(f, {}).get("primary"))
     apply("light")
     vs = [v for v in ("d1_all", "d1_n300", "d1_n200", "d1_n100", "d5_all") if v in rep["clean"] and "chamfer" in rep["clean"][v]]
     fig, ax = plt.subplots(figsize=(19.2, 2.2 + 1.05 * len(vs)), dpi=100)
-    fig.subplots_adjust(left=0.17, right=0.80, top=0.86, bottom=0.14)
+    fig.subplots_adjust(left=0.13, right=0.80, top=0.84, bottom=0.14)
     grt = rep["grt"]["chamfer_m"]
     for k, v in enumerate(vs):
         c = rep["clean"][v]["chamfer"]
@@ -282,22 +284,24 @@ def cmd_summary(a) -> None:
         g, (glo, ghi) = c["gap_closed"], c["gap_closed_ci"]
         ax.text(1.02, y, f"gap closed {100 * g:.0f} %\n95 % CI [{100 * glo:.0f}, {100 * ghi:.0f}] %", transform=ax.get_yaxis_transform(), va="center", fontsize=13)
     ax.set_yticks(range(len(vs)))
-    ax.set_yticklabels([INPUT_NAME[v] for v in reversed(vs)], fontsize=13)
+    prim_v = rep.get("primary", {}).get("variant")
+    ax.set_yticklabels([INPUT_NAME[v] + ("\n(primary)" if v == prim_v else "") for v in reversed(vs)], fontsize=13)
     ax.axvline(grt, color=INK["light"], lw=2)
     ax.text(grt, len(vs) - 0.45, f" GRT {grt:.2f} m", fontsize=13, va="bottom")
     if rep.get("prior"):
         pm = rep["prior"]["chamfer_m"]
         ax.axvline(pm, color=MUTED["light"], lw=1.5, ls=(0, (4, 3)))
-        ax.text(pm, -0.75, f" no radar (prior map) {pm:.2f} m", fontsize=12, color=MUTED["light"], va="bottom")
-    ax.set_xlim(0, max(rep["clean"][v]["chamfer"]["cfar_ci"][1] for v in vs) * 1.15)
-    ax.set_ylim(-0.8, len(vs) - 0.2)
+        ax.text(pm, len(vs) - 0.45, f" no radar\n (prior map)\n {pm:.2f} m", fontsize=12, color=MUTED["light"], va="bottom")
+    ax.set_xlim(0, max([rep["clean"][v]["chamfer"]["cfar_ci"][1] for v in vs] + [rep["prior"]["chamfer_m"] if rep.get("prior") else 0]) * 1.12)
+    ax.set_ylim(-0.8, len(vs) + 0.25)
     ax.set_xlabel("BEV Chamfer distance (m), lower is better. I/Q-1M fifth, 2,727 held-out frames, common FOV, up to 22.4 m", fontsize=13)
     from matplotlib.patches import Patch
     ax.legend(handles=[Patch(facecolor="white", edgecolor=RED, hatch="///", label="CFAR"), Patch(facecolor=RED, label="CFAR + densifier")],
               loc="lower right", fontsize=13, frameon=False)
     prim = rep.get("primary", {})
-    fig.text(0.01, 0.95, f"How much of the CFAR to GRT gap does a learned densifier close?  Primary input ({INPUT_NAME.get(prim.get('variant'), '')}): "
-             f"{100 * prim.get('gap_closed', np.nan):.0f} %", fontsize=17, weight="bold", va="center")
+    fig.text(0.01, 0.955, "How much of the CFAR to GRT gap does a learned densifier close?", fontsize=18, weight="bold", va="center")
+    fig.text(0.01, 0.905, f"Primary input ({INPUT_NAME.get(prim.get('variant'), '')}): {100 * prim.get('gap_closed', np.nan):.0f} % on fifth"
+             + (f"; other folds: {others}" if others else "") + ". GRT is still better on every fold.", fontsize=14, va="center")
     fig.text(0.01, 0.03, "gap closed = (CFAR minus densifier) / (CFAR minus GRT); 95 % intervals from a 10 s block bootstrap. Densifier: U-Net trained on other traces against LiDAR. Exploratory.",
              fontsize=11, color=MUTED["light"], va="center")
     FIG.mkdir(parents=True, exist_ok=True)
@@ -305,12 +309,42 @@ def cmd_summary(a) -> None:
     print(FIG / "summary_chamfer_gap.png")
 
 
+def cmd_conditions(a) -> None:
+    """Chamfer by radar condition and severity on fifth (zero-shot), CFAR / CFAR + densifier / GRT, one panel per condition."""
+    rep = json.load(open(OUT / "report.json"))["fifth"]
+    v = a.variant
+    apply("light")
+    conds = ("rain", "snow", "smoke", "mud")
+    fig, axs = plt.subplots(1, 4, figsize=(19.2, 4.6), dpi=100, sharey=False)
+    fig.subplots_adjust(left=0.05, right=0.99, top=0.78, bottom=0.2, wspace=0.22)
+    clean = rep["clean"][v]["chamfer"]
+    styles = {"cfar": dict(color=RED, lw=1.6, ls=(0, (2, 2)), marker="x", ms=8, mfc="none"), "dens": dict(color=RED, lw=3.0, marker="o", ms=7),
+              "grt": dict(color=INK["light"], lw=2.0, marker="s", ms=6, mfc="white")}
+    for ax, c in zip(axs, conds):
+        xs = [0, 1, 2, 3, 4]
+        for key in ("cfar", "dens", "grt"):
+            ys = [clean[key]] + [rep["degraded"][v][f"{c}_s{s}"][key] for s in (1, 2, 3, 4)]
+            ax.plot(xs, ys, label=NAMES[key], **styles[key])
+        ax.set_xticks(xs)
+        ax.set_xticklabels(["clean", "S1", "S2", "S3", "S4"], fontsize=12)
+        ax.set_title(c, fontsize=15)
+        ax.grid(axis="y", color="0.9")
+        ax.tick_params(axis="y", labelsize=11)
+    axs[0].set_ylabel("Chamfer (m), lower is better", fontsize=12)
+    axs[0].legend(fontsize=12, frameon=False, loc="upper left")
+    fig.text(0.01, 0.93, "Radar degradation on I/Q-1M fifth (simulated, v3.2): densifier and GRT never saw a degraded frame", fontsize=17, weight="bold", va="center")
+    fig.text(0.01, 0.05, f"Input to CFAR and the densifier: {INPUT_NAME[v]}. 2,727 held-out frames per point; night is not shown (radar is unchanged at night). "
+             "Mud S3 and S4 leave almost no radar returns, so every map is near empty (Chamfer of an empty map is 5.6 m). Exploratory.", fontsize=11, color=MUTED["light"], va="center")
+    fig.savefig(FIG / "conditions_chamfer.png", dpi=100, facecolor="white")
+    print(FIG / "conditions_chamfer.png")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["select", "frames", "realworld", "summary"])
+    ap.add_argument("what", choices=["select", "frames", "realworld", "summary", "conditions"])
     ap.add_argument("--variant", default="d5_all")
     a = ap.parse_args()
-    {"select": cmd_select, "frames": cmd_frames, "realworld": cmd_realworld, "summary": cmd_summary}[a.what](a)
+    {"select": cmd_select, "frames": cmd_frames, "realworld": cmd_realworld, "summary": cmd_summary, "conditions": cmd_conditions}[a.what](a)
 
 
 if __name__ == "__main__":
