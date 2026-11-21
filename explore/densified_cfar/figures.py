@@ -4,6 +4,7 @@
   python -m explore.densified_cfar.figures frames --variant d5_all  # one 1920 px PNG per I/Q-1M frame
   python -m explore.densified_cfar.figures realworld --variant d5_all   # zero-shot real-world frames (densifier on CPU), no score
   python -m explore.densified_cfar.figures summary                # Chamfer by row with gap closed
+  python -m explore.densified_cfar.figures latency                # Chamfer against end-to-end latency (after explore.densified_cfar.latency)
 """
 import argparse
 import json
@@ -297,7 +298,7 @@ def cmd_summary(a) -> None:
     ax.set_xlabel("BEV Chamfer distance (m), lower is better. I/Q-1M fifth, 2,727 held-out frames, common FOV, up to 22.4 m", fontsize=13)
     from matplotlib.patches import Patch
     ax.legend(handles=[Patch(facecolor="white", edgecolor=RED, hatch="///", label="CFAR"), Patch(facecolor=RED, label="CFAR + densifier")],
-              loc="lower right", fontsize=13, frameon=False)
+              loc="upper center", bbox_to_anchor=(0.6, 1.0), ncol=2, fontsize=13, frameon=False)   # clear of the bars and of the no-radar line
     prim = rep.get("primary", {})
     fig.text(0.01, 0.955, "How much of the CFAR to GRT gap does a learned densifier close?", fontsize=18, weight="bold", va="center")
     fig.text(0.01, 0.905, f"Primary input ({INPUT_NAME.get(prim.get('variant'), '')}): {100 * prim.get('gap_closed', np.nan):.0f} % on fifth"
@@ -339,12 +340,118 @@ def cmd_conditions(a) -> None:
     print(FIG / "conditions_chamfer.png")
 
 
+def latency_rows(prec_dens: str = "fp16", prec_grt: str = "fp32") -> list:
+    """Median latency per method and stage (ms), from OUT/latency/{gpu,cpu}.json (explore/densified_cfar/latency.py). Stages after CFAR: 5-sweep
+    accumulation and raster (CPU, 1 core), host to GPU copy, forward (GPU, batch 1), threshold + copy back. GRT: its numpy FFT spectrum (CPU, 1 core) +
+    the same GPU stages. CFAR + angle FFT itself is not in these rows (host_cfar_ms gives it). Disk reads are left out. -> [(key, label, chamfer, ci, {stage: ms})]"""
+    lat = OUT / "latency"
+    g, c = (json.load(open(lat / f"{n}.json")) for n in ("gpu", "cpu"))
+    rep = json.load(open(OUT / "report.json"))["fifth"]
+    m = g["models"]
+    acc = c["accumulate_5sweep"]["median_ms"]
+
+    def gpu(k, prec):
+        return {"host to GPU copy": m[k]["h2d_ms"]["median_ms"], f"forward ({prec})": m[k][prec]["median_ms"], "threshold + copy back": m[k]["post_ms"]["median_ms"]}
+    ch = {v: rep["clean"][v]["chamfer"] for v in ("d1_all", "d5_all")}
+    return [
+        ("cfar1", "CFAR, 1 frame", ch["d1_all"]["cfar"], ch["d1_all"]["cfar_ci"], {"raster": c["occupancy_d1"]["median_ms"]}),
+        ("cfar5", "CFAR, 5 sweeps", ch["d5_all"]["cfar"], ch["d5_all"]["cfar_ci"], {"5-sweep accumulation": acc, "raster": c["occupancy_d5"]["median_ms"]}),
+        ("dens1", "CFAR + densifier, 1 frame", ch["d1_all"]["dens"], ch["d1_all"]["dens_ci"], {"raster": c["raster_d1"]["median_ms"], **gpu("dens_d1_all", prec_dens)}),
+        ("dens5", "CFAR + densifier, 5 sweeps", ch["d5_all"]["dens"], ch["d5_all"]["dens_ci"],
+         {"5-sweep accumulation": acc, "raster": c["raster_d5"]["median_ms"], **gpu("dens_d5_all", prec_dens)}),
+        ("grt", "GRT", rep["grt"]["chamfer_m"], rep["grt"]["ci"], {"FFT spectrum (CPU)": c["grt_spectrum"]["median_ms"], **gpu("grt", prec_grt)}),
+    ]
+
+
+def host_cfar_ms(threads: int = 8) -> float:
+    """CFAR + angle FFT per frame on the host CPU (the scored detector, JAX CPU), median ms."""
+    return json.load(open(OUT / "latency" / ("cfar.json" if threads == 1 else f"cfar_t{threads}.json")))["cfar_angle_fft"]["median_ms"]
+
+
+def cmd_latency(a) -> None:
+    """Chamfer on fifth against latency (left, log axis: CFAR points given vs CFAR on the host) and the latency by stage after CFAR (right); one 1920 px PNG."""
+    rows = latency_rows()
+    cf = json.load(open(OUT / "latency/cfar.json"))
+    period, det1 = cf["radar_frame_period_ms"], cf["rd_fft_cfar_only"]["median_ms"]
+    hc8, hc1 = host_cfar_ms(8), host_cfar_ms(1)
+    gpu_name = json.load(open(OUT / "latency/gpu.json"))["gpu"]
+    apply("light")
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(19.2, 7.6), dpi=100, gridspec_kw={"width_ratios": [1.1, 1.0]})
+    fig.subplots_adjust(left=0.05, right=0.975, top=0.80, bottom=0.22, wspace=0.36)
+    mk = {"cfar1": "x", "cfar5": "x", "dens1": "o", "dens5": "o", "grt": "s"}
+    for k, lab, chm, (lo, hi), st in rows:
+        t = sum(st.values())
+        col = INK["light"] if k == "grt" else RED
+        ax.errorbar(t, chm, yerr=[[chm - lo], [hi - chm]], ls="none", ecolor=MUTED["light"], lw=1.2, capsize=3, zorder=1)
+        ax.plot([t], [chm], ls="none", marker=mk[k], color=col, ms=12, mew=2.5, zorder=3)
+        if k == "grt":
+            ax.annotate(f"GRT\n{t:.0f} ms, {chm:.2f} m", (t, chm), xytext=(-12, 0), textcoords="offset points", fontsize=12, va="center", ha="right")
+            continue
+        th = t + hc8
+        ax.plot([t, th], [chm, chm], color=RED, lw=1, ls=(0, (2, 2)), zorder=2)
+        ax.plot([th], [chm], ls="none", marker=mk[k], color=RED, mfc="white", ms=12, mew=2, zorder=3)
+        ax.annotate(f"{lab}: {t:.1f} ms, {chm:.2f} m", (t, chm), xytext=(-8, 13 if k.endswith("1") else -15), textcoords="offset points", fontsize=11.5,
+                    va="center", ha="left" if t > 3 else "left")
+    ax.set_xscale("log")
+    ax.axvline(period, color=MUTED["light"], lw=1.5, ls=(0, (4, 3)))
+    ax.text(period * 1.07, 0.97, f"radar frame\nperiod {period:.0f} ms", transform=ax.get_xaxis_transform(), fontsize=11, color=MUTED["light"], va="top")
+    from matplotlib.ticker import FuncFormatter
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set_xlim(0.05, 2000)
+    ax.set_ylim(0.3, max(r[3][1] for r in rows) * 1.12)
+    ax.set_xlabel("Latency per frame (ms, median, log scale), lower is better", fontsize=13)
+    ax.set_ylabel("BEV Chamfer on fifth (m), lower is better", fontsize=13)
+    ax.grid(color="0.92", which="both")
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[Line2D([], [], ls="none", marker="o", color=RED, ms=10, label="CFAR points given (CFAR time not counted)"),
+                       Line2D([], [], ls="none", marker="o", color=RED, mfc="white", ms=10, mew=2, label=f"plus CFAR + angle FFT on the host CPU, 8 cores ({hc8:.0f} ms)"),
+                       Line2D([], [], ls="none", marker="s", color=INK["light"], ms=10, label="GRT, raw cube in (FFT included)")],
+              fontsize=11, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=1)
+    stages = ["FFT spectrum (CPU)", "5-sweep accumulation", "raster", "host to GPU copy"]
+    fw = sorted({s_ for r in rows for s_ in r[4] if s_.startswith("forward")})
+    stages += fw + ["threshold + copy back"]
+    shades = {"FFT spectrum (CPU)": "#9EA3AD", "5-sweep accumulation": "#F7A8AD", "raster": "#FBD3D6", "host to GPU copy": "#E3E5E8", "threshold + copy back": "#C4C8CE"}
+    ys = np.arange(len(rows))[::-1]
+    tmax = max(sum(r[4].values()) for r in rows)
+    for y, (k, lab, *_r, st) in zip(ys, rows):
+        left = 0.0
+        for s_ in stages:
+            if s_ in st:
+                colr = (INK["light"] if k == "grt" else RED) if s_.startswith("forward") else shades[s_]
+                bx.barh(y, st[s_], left=left, height=0.6, color=colr, edgecolor="white", lw=0.8)
+                left += st[s_]
+        bx.text(left + 0.01 * tmax * 1.3, y, f"{left:.1f} ms", va="center", fontsize=12)
+    bx.set_yticks(ys)
+    bx.set_yticklabels([r[1] for r in rows], fontsize=12)
+    bx.set_xlim(0, tmax * 1.3)
+    bx.set_xlabel("Latency by stage after CFAR (ms, median of each stage)", fontsize=13)
+    bx.axvline(period, color=MUTED["light"], lw=1.5, ls=(0, (4, 3))) if period < tmax * 1.3 else None
+    from matplotlib.patches import Patch
+    seen = [s_ for s_ in stages if any(s_ in r[4] for r in rows if r[0] != "grt" or not s_.startswith("forward"))]
+    bx.legend(handles=[Patch(color=shades[s_] if not s_.startswith("forward") else RED, label=s_ if not s_.startswith("forward") else f"densifier {s_}") for s_ in seen]
+              + [Patch(color=INK["light"], label="GRT forward (fp32)")], fontsize=11, frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.12), ncol=3)
+    d5 = next(r for r in rows if r[0] == "dens5")
+    gr = next(r for r in rows if r[0] == "grt")
+    fig.text(0.01, 0.955, f"Given CFAR points, CFAR + densifier recovers about two thirds of the gap in {sum(d5[4].values()):.0f} ms; GRT gets all of it in {sum(gr[4].values()):.0f} ms",
+             fontsize=18, weight="bold", va="center")
+    fig.text(0.01, 0.905, f"Our CFAR (range Doppler FFT + CFAR {det1:.0f} ms on 1 core) runs a dense angle FFT over every range Doppler cell: {hc1:.0f} ms on 1 core, {hc8:.0f} ms on 8. "
+             "That step, not the densifier, is the cost.", fontsize=13, va="center")
+    fig.text(0.01, 0.865, f"Batch 1 on one {gpu_name}; densifier fp16, GRT fp32 (as scored). Desktop numbers for a relative comparison, not automotive hardware.", fontsize=13, va="center")
+    fig.text(0.01, 0.025, "Chamfer: I/Q-1M fifth, 2,727 held-out frames, 95 % block bootstrap intervals. Latency: 100 real fifth frames cycled, disk reads left out. Exploratory.",
+             fontsize=11, color=MUTED["light"], va="center")
+    FIG.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIG / "latency_vs_chamfer.png", dpi=100, facecolor="white")
+    print(FIG / "latency_vs_chamfer.png")
+    for k, lab, chm, ci_, st in rows:
+        print(f"| {lab} | {chm:.2f} | " + " + ".join(f"{s_} {v:.2f}" for s_, v in st.items()) + f" | {sum(st.values()):.1f} |")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["select", "frames", "realworld", "summary", "conditions"])
+    ap.add_argument("what", choices=["select", "frames", "realworld", "summary", "conditions", "latency"])
     ap.add_argument("--variant", default="d5_all")
     a = ap.parse_args()
-    {"select": cmd_select, "frames": cmd_frames, "realworld": cmd_realworld, "summary": cmd_summary, "conditions": cmd_conditions}[a.what](a)
+    {"select": cmd_select, "frames": cmd_frames, "realworld": cmd_realworld, "summary": cmd_summary, "conditions": cmd_conditions, "latency": cmd_latency}[a.what](a)
 
 
 if __name__ == "__main__":

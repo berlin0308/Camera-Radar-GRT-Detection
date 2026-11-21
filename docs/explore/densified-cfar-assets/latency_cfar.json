@@ -1,0 +1,31 @@
+{
+ "backend": "jax 0.11.2 cpu",
+ "threads": 1,
+ "cores": [
+  8
+ ],
+ "xla_flags": "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1",
+ "read_iq": {
+  "median_ms": 3.6666029482148588,
+  "p95_ms": 4.814851318951694,
+  "p99_ms": 5.2400206576567125,
+  "mean_ms": 3.8536067551467568,
+  "n": 200
+ },
+ "cfar_angle_fft": {
+  "median_ms": 1288.1448019761592,
+  "p95_ms": 1330.7811283273622,
+  "p99_ms": 1343.5989613167476,
+  "mean_ms": 1288.8038813136518,
+  "n": 500
+ },
+ "rd_fft_cfar_only": {
+  "median_ms": 6.28289656015113,
+  "p95_ms": 7.7993922808673215,
+  "p99_ms": 9.286555589642376,
+  "mean_ms": 6.520362585550174,
+  "n": 500
+ },
+ "n_detections_median": 386.0,
+ "radar_frame_period_ms": 49.999237060546875
+}

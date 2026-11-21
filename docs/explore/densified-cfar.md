@@ -11,6 +11,7 @@ Explore lane, branch `explore/densified-cfar`, 2026-11-21. Pre-registration: `do
 5. **Under simulated rain (v3.2), CFAR + densifier beats GRT alone.** Rain S2 to S4: -0.13, -0.35 and -0.70 m (5 sweeps; intervals exclude 0). In snow and smoke GRT stays ahead (+0.10 to +0.21 m). This matches protocol v4's C+R rain rows, where C+R-CFAR beat C+R-GRT, and weakens "GRT is the robust radar" in rain. Every weather row is simulated.
 6. **Objects (descriptive):** every map, including the prior-only map, has an occupied cell in almost every near box, so the pre-registered hit rate does not separate them. In the post-hoc fill-to-background contrast, GRT (pedestrians 4.9x, vehicles 3.5x) is sharper than CFAR + densifier (3.2x, 2.4x), and the densifier misses more near vehicles (hit 0.92 [0.89, 0.95] vs GRT 0.985 [0.97, 1.00]). The densifier closes the wall-level gap better than the object-level one.
 7. **The reading holds on all three development folds.** Gap closed (5 sweeps): fifth 66 % [61, 73], central 62 % [59, 64], ptbreeze 59 % [55, 63]; densifier minus GRT +0.21, +0.17 and +0.42 m, every interval above 0. Primary variant = 5 sweeps on every fold (lowest validation Chamfer).
+8. **Latency (post hoc, desktop TITAN RTX, batch 1): once CFAR points exist, CFAR + densifier takes 12.6 ms per frame; GRT takes 37 ms from the raw cube.** Both fit the 50 ms radar frame period. Our own host CFAR is the slow step (291 ms on 8 CPU cores), because it runs a dense angle FFT; the densifier is not. See "Latency".
 
 What this means for the poster: the headline "camera + GRT beats camera + CFAR" holds against **raw** CFAR points; against a densified CFAR baseline the radar-only gap is about a third as large on clean data (0.21 m) and reverses in simulated rain. Our fusion C+R-CFAR column already puts a learned radar encoder on top of CFAR points (Simple-BEV meta path), which is a densifier of its own, so the poster can say: "GRT's advantage over CFAR is partly density: a LiDAR-supervised densifier closes about two thirds of the radar-only gap, but GRT stays 0.2 m better on clean data and is sharper around people."
 
@@ -91,9 +92,51 @@ Same recipe, densifier retrained on each fold's own protocol v4 items (central: 
 
 Every fold lands in the same pre-registered band (at least 50 %, interval clear of both bars), and every fold leaves a resolved residual in GRT's favour. The residual is largest on the bike fold ptbreeze (+0.42 m), where raw CFAR is also weakest.
 
+## Latency (post hoc, 2026-11-21; desktop GPU, relative comparison only)
+Main asked on 11/21 (Po-Lin: "实测延迟"): is CFAR + densifier practical in real time, and what does it cost next to GRT? The protocol is `explore/densified_cfar/latency.py`, with raw numbers in `docs/explore/densified-cfar-assets/latency_*.json`. All runs were on server5: one idle TITAN RTX, nothing else of ours on the card; CPU steps were pinned with `taskset`. Each measurement uses 100 real fifth test frames, spread evenly over the trace and cycled. GPU forwards use batch 1 with the input already on the GPU: 50 warm-up and 500 timed calls, each wrapped in `torch.cuda.synchronize`. fp16 means `torch.autocast(float16)`; the TITAN RTX has no native bf16, so bf16 was not used. The densifier was scored in fp16 and GRT in fp32, so the end-to-end rows use those precisions.
+
+| Model | precision | median ms | p99 ms | params | peak GPU memory | preprocessing ms (median) |
+|---|---|---|---|---|---|---|
+| Densifier, 1 frame (d1_all) | fp16 | 5.72 | 7.14 | 4.90 M | 192 MB | raster 5.71 (CPU, 1 core) + host to GPU 0.76 |
+| Densifier, 1 frame (d1_all) | fp32 | 7.77 | 9.06 | 4.90 M | 202 MB | same |
+| Densifier, 5 sweeps (d5_all) | fp16 | 5.66 | 6.58 | 4.90 M | 192 MB | 5-sweep accumulation 0.35 + raster 5.58 (CPU, 1 core) + host to GPU 0.78 |
+| Densifier, 5 sweeps (d5_all) | fp32 | 7.81 | 8.25 | 4.90 M | 202 MB | same |
+| GRT occ2d-small | fp32 | 19.03 | 19.93 | 29.7 M | 151 MB | FFT spectrum 17.17 (numpy on the CPU, 1 core, p99 22.0) + host to GPU 0.60 |
+| GRT occ2d-small | fp16 | 14.45 | 19.54 | 29.7 M | 191 MB | same |
+
+- Forward cost: 64.1 GFLOP for the densifier and 48.0 GFLOP for GRT, both counted by `torch.utils.flop_counter`. That counter only sees convolutions, matmuls and attention. GRT does fewer FLOPs but runs 2.5x slower, because a transformer at batch 1 is bound by kernel launches and memory traffic.
+- Peak memory = weights + one input + the largest extra allocation during one forward (torch allocator). Weights: densifier 18.7 MB, GRT 113 MB.
+- fp16 against fp32 changes 1e-4 of the cells of the thresholded map (GRT 1.5e-4), so fp16 is safe for both models.
+- The GRT model input is a [64 Doppler, 2 el, 8 az, 256 range, 2] spectrum. GRT's pipeline computes it in the dataloader's sample transform (`nrdk.roverd.Spectrum`: `xwr.rsp.numpy.AWR1843Boost` + `PhaseAngle`), on the CPU with numpy. That FFT is the preprocessing timed above. A threshold plus copy back of the mask adds 0.15 to 0.20 ms per method.
+- **CFAR + angle FFT from the raw cube** (`bev/cfar_to_bev.py:make_detector(meta=True)`, JAX on the CPU; the JAX builds here have no GPU backend) takes **1,288 ms on 1 core and 291 ms on 8 cores**. The range-Doppler FFT plus CFARCASO alone takes 6.3 ms on 1 core. Almost all of the time goes to the dense elevation-azimuth FFT: it runs on all 16,384 range-Doppler cells, but the angle is used only at the median 386 detections. Reading the raw cube from disk (3.7 ms) is left out of every row.
+- CPU-only forwards (8 threads, 5 warm-up + 30 timed): densifier 206 ms (1 frame) and 184 ms (5 sweeps), GRT 520 ms.
+
+End to end per frame (median ms, sums of the stage medians). The radar frame period is 50 ms (20 Hz).
+
+| Method | Chamfer on fifth (m) | after CFAR points exist | plus our CFAR on the host, 8 cores |
+|---|---|---|---|
+| CFAR, 1 frame | 1.22 | 0.1 | 291 |
+| CFAR, 5 sweeps | 1.12 | 0.5 | 291 |
+| CFAR + densifier, 1 frame | 0.77 | 12.4 | 303 |
+| CFAR + densifier, 5 sweeps | 0.72 | 12.6 | 303 |
+| GRT (raw cube in, FFT included) | 0.51 | 36.9 (fp32; 32.4 in fp16) | n/a |
+
+**Reading.** Once CFAR points exist, the densifier is cheap: 12.6 ms, well inside the 50 ms frame period, and about a third of GRT's 37 ms. GRT is also real time here. With our own host CFAR the CFAR-based rows are not real time (291 ms on 8 cores). The densifier is not the cause: the scored detector runs a dense angle FFT. Poster line: "Given CFAR points, CFAR + densifier recovers about two thirds of the gap in 13 ms; GRT gets all of it in 37 ms (desktop GPU, batch 1)."
+
+**Not measured.**
+- CFAR on a GPU: no JAX GPU build exists here.
+- An angle FFT at the detected cells only.
+- The AWR1843's on-chip CFAR: TI's firmware can output points, but I/Q-1M stores raw I/Q, and whether those points match ours was not checked. This matters because the "CFAR points given" column assumes the points come for free.
+- `torch.compile` or TensorRT for either model.
+- Batch sizes above 1.
+- Any automotive or embedded hardware.
+
+The CPU timings ran on shared server5 cores (load about 5 of 64 cores). The run used 66 s of GPU time, booked on the explore line.
+
 ## Figures (`docs/explore/densified-cfar-assets/`, copies in `slide_figs/densified_cfar/`)
 - `summary_chamfer_gap.png`: Chamfer per input, CFAR vs CFAR + densifier, GRT line, no-radar line, gap closed with interval.
 - `conditions_chamfer.png`: Chamfer by condition and severity on fifth.
+- `latency_vs_chamfer.png` (post hoc): Chamfer on fifth against latency per frame, with CFAR points given and with our host CFAR, plus the latency by stage.
 - `iq1m_1..7_*.png`: one frame each, camera | CFAR | CFAR + densifier | GRT | LiDAR, frames chosen by the pre-registered rule (`selection.json`): most near pedestrians, most near vehicles, 25 / 50 / 75 % test rows, a night row (camera night S3, radar clean) and a rain S3 row. Per-frame Chamfer under each radar tile. They include frames where raw CFAR beats the densifier (frame 1: 0.45 vs 0.49 m).
 - `realworld_1..3_*.png`: Po-Lin's night captures (batch A 2026-11-05.19-11-08; batch B 2026-11-15.19-05-04 and 19-02-00), zero-shot, labelled "no ground-truth score". The densifier ran on CPU.
 
@@ -114,7 +157,7 @@ Every fold lands in the same pre-registered band (at least 50 %, interval clear 
 - Folds central and ptbreeze: only the two uncapped variants (budget); no degraded rows there.
 
 ## GPU
-3.86 GPU-h on the `explore` ledger line (`data_s4/scoreboard_v4/ledger/explore.jsonl`, 19 rows with stage prefix `densified-cfar`), against Po-Lin's 8 GPU-h cap (11/21, via main). All on server5 TITAN RTX (fp16); the cards were idle, and each run was capped at half a card's memory. Breakdown: 9 trainings (5 on fifth, 2 each on central and ptbreeze) at 1,370 to 1,500 s each, forwards 0.2 GPU-h, smokes 120 s. Real-world forwards ran on CPU.
+3.88 GPU-h on the `explore` ledger line (3.86 for the probe plus 66 s for the latency run) (`data_s4/scoreboard_v4/ledger/explore.jsonl`, 19 rows with stage prefix `densified-cfar`), against Po-Lin's 8 GPU-h cap (11/21, via main). All on server5 TITAN RTX (fp16); the cards were idle, and each run was capped at half a card's memory. Breakdown: 9 trainings (5 on fifth, 2 each on central and ptbreeze) at 1,370 to 1,500 s each, forwards 0.2 GPU-h, smokes 120 s. Real-world forwards ran on CPU.
 
 ## Reproduce
 ```bash
@@ -130,5 +173,11 @@ FOLD=central bash explore/densified_cfar/drive.sh train d5_all 0
 nice -n 19 $P -m explore.densified_cfar.report
 nice -n 19 $P -m explore.densified_cfar.objects
 nice -n 19 $P -m explore.densified_cfar.figures frames --variant d5_all
+# latency (server5, one idle GPU; CPU steps pinned)
+CUDA_VISIBLE_DEVICES=0 nice -n 19 $P -m explore.densified_cfar.latency gpu
+CUDA_VISIBLE_DEVICES= nice -n 19 taskset -c 0-7 $P -m explore.densified_cfar.latency cpu
+nice -n 19 taskset -c 8 /home/nas/Personal/Andy/envs/cfar/bin/python -m explore.densified_cfar.latency cfar --threads 1
+nice -n 19 taskset -c 0-7 /home/nas/Personal/Andy/envs/cfar/bin/python -m explore.densified_cfar.latency cfar --threads 8
+nice -n 19 $P -m explore.densified_cfar.figures latency
 ```
 Outputs: `data_s4/explore/densified-cfar/` (`points/`, `runs/`, `records/`, `report.json`, `objects.json`, `figures/`, `logs/`). GPU training ran on server5 (TITAN RTX, fp16).
