@@ -13,6 +13,7 @@ Everything uses eval/v5_score.py's Fold: det-v1 matching, 101-point AP, each col
 
   nice -n 19 python scripts/v5_p2_contrast.py fold --fold central --out $V5_ROOT/results/phase2/fold_central_s0.json     # one process per fold
   python scripts/v5_p2_contrast.py combine --dir $V5_ROOT/results/phase2                                                  # D3 verdict + markdown
+  python scripts/v5_p2_contrast.py registered --dir $V5_ROOT/results/phase2    # markdown of v5_score_s0.json (eval/v5_score.py score --out ...)
 """
 import argparse
 import json
@@ -108,9 +109,55 @@ def render(recs: dict, res: dict) -> str:
     return "\n".join(md)
 
 
+def _sc(cell: dict) -> str:
+    """A compare() result as S0 point [S0 CI] (range of S0-S3 points)."""
+    return IC._cell({"x": cell["scorings"]}, "x")
+
+
+def _st(cell: dict) -> str:
+    """The primary statement, its margin sensitivities, and the skill guard."""
+    sens = ", ".join(f"{k[5:]}: {v['statement']}" for k, v in cell.items() if k.startswith("sens_"))
+    sk = "" if "skill" not in cell or cell["skill"]["ok"] else " (below the skill floor)"
+    return f"**{cell['primary']['statement']}**{sk}" + (f" (margin {sens})" if sens else "")
+
+
+def registered(path: Path, out: Path) -> str:
+    """Markdown of eval/v5_score.py score's JSON (D1, D2, D3 as registered; the 17.3 estimate; Table A descriptive). Renders, computes nothing."""
+    r = json.loads(path.read_text())
+    folds = [f for f in FOLDS if f in r["d2"]]
+    d1, d2, d3 = r["d1"], r["d2"], r["d3"]
+    md = ["**Registered scoring (eval/v5_score.py score, seed 0).** C+R-GRT minus C+R-CFAR (5-sweep), VRU near; S0 point [S0 95 % CI] (range of S0-S3 "
+          "points); the statement holds only if every scoring agrees.", "",
+          "### D1 and the section 17.3 estimate: clean, per fold", "",
+          "| Fold | AP(C+R-GRT) - AP(C+R-CFAR), clean | statement | radar used (C+R-GRT, C+R-CFAR) | GT source (OpenBox, VoxelNeXt) |", "|---|---|---|---|---|"]
+    for f in folds:
+        v = d1[f]
+        u = v["radar_used"]["by_column"]
+        md.append(f"| {f} | {_sc(v['cell'])} | {_st(v['cell'])} | {u.get('cr_grt')}, {u.get('cr_cfar')} | "
+                  f"{v['gt_source'].get('openbox')}, {v['gt_source'].get('voxelnext')} |")
+    vd = d1["verdict"]
+    md += ["", f"D1 verdict: **{vd['verdict']}**; reasons: {'; '.join(vd.get('reasons') or ['-'])}. Controls scored: {d1.get('controls') or 'none'}."]
+    md += ["", "### D2: degraded families (mean over S1-S4), per fold", "", "| Family | " + " | ".join(folds) + " |", "|---|" + "---|" * len(folds)]
+    for fam in V.FAMILIES:
+        md.append(f"| {fam} | " + " | ".join(f"{_sc(d2[f][fam])} {_st(d2[f][fam])}" for f in folds) + " |")
+    vd = d2["verdict"]
+    md += ["", f"D2 verdict: **{vd['verdict']}** (needs >= 3 of 5 families with one outcome on all three folds); GRT needed: {vd['grt_needed_families'] or 'none'}; "
+           f"good enough: {vd['good_enough_families'] or 'none'}."]
+    vd = d3["verdict"]
+    md += ["", f"### D3", "", f"D3 verdict (max): **{vd['verdict']}**; ok rows {vd.get('ok_rows')}, worse rows {vd.get('worse_rows')}"
+           + (f"; sensitivity (min): {d3['sensitivity_min']['verdict']}" if "sensitivity_min" in d3 else "") + "."]
+    md += ["", "### Table A (descriptive): clean, C+R-GRT minus C+R-CFAR by class group and distance", "",
+           "| Cell | " + " | ".join(folds) + " |", "|---|" + "---|" * len(folds)]
+    for cell in r["table_a"][folds[0]]:
+        md.append(f"| {cell} | " + " | ".join(f"{_sc(r['table_a'][f][cell])} {_st(r['table_a'][f][cell])}" for f in folds) + " |")
+    txt = "\n".join(md)
+    out.write_text(txt + "\n")
+    return txt
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["fold", "combine"])
+    ap.add_argument("what", choices=["fold", "combine", "registered"])
     ap.add_argument("--fold", choices=FOLDS)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--version", default="det-gt-v1-dev")
@@ -122,6 +169,8 @@ def main() -> None:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(json.dumps(rec, indent=1, default=float))
         print("wrote", a.out)
+    elif a.what == "registered":
+        print(registered(Path(a.dir) / "v5_score_s0.json", Path(a.dir) / "registered_s0.md"))
     else:
         print(json.dumps({k: v for k, v in combine(Path(a.dir))["d3"].items()}, indent=1, default=float))
 
