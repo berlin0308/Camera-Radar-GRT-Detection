@@ -14,11 +14,14 @@ Everything uses eval/v5_score.py's Fold: det-v1 matching, 101-point AP, each col
   nice -n 19 python scripts/v5_p2_contrast.py fold --fold central --out $V5_ROOT/results/phase2/fold_central_s0.json     # one process per fold
   python scripts/v5_p2_contrast.py combine --dir $V5_ROOT/results/phase2                                                  # D3 verdict + markdown
   python scripts/v5_p2_contrast.py registered --dir $V5_ROOT/results/phase2    # markdown of v5_score_s0.json (eval/v5_score.py score --out ...)
+  nice -n 19 python scripts/v5_p2_contrast.py estimate --dir $V5_ROOT/results/phase2  # section 17.3: per fold and the fold mean, S0-S3
 """
 import argparse
 import json
 import sys
 from pathlib import Path
+
+import numpy as np
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -155,9 +158,48 @@ def registered(path: Path, out: Path) -> str:
     return txt
 
 
+def estimate_fold(fold: str, version: str) -> dict:
+    """Section 17.3 on one fold: clean VRU near AP(C+R-GRT) - AP(C+R-CFAR), seed 0, per scoring: the point and the fold's bootstrap draws."""
+    from fusion.dev_split import refuse_final
+    recs, _ = V.label_set(version)
+    F = V.Fold(fold, recs, version)
+    refuse_final(list(F.traces))
+    out = {}
+    for sc in V.SCORINGS:
+        a, b = F.series("cr_grt", 0, "clean", sc), F.series("cr_cfar", 0, "clean", sc)
+        out[sc] = {"diff": a.value() - b.value(), "draws": [a.value(w) - b.value(w) for w in F.W]}
+    return out
+
+
+def estimate_combine(per_fold: dict) -> dict:
+    """The fold mean of section 17.3: mean of the fold points; interval = percentile CI of the mean of the folds' k-th draws (folds resampled
+    independently, each with its own weights; sbev/report_conditions.py's rule). Sampling interval only: no seed term (section 17.8)."""
+    from eval import det_score as S
+    out = {"folds": {}, "mean": {}}
+    for f, rec in per_fold.items():
+        out["folds"][f] = {sc: {"diff": v["diff"], "ci": S.ci(np.asarray(v["draws"]))} for sc, v in rec.items()}
+    for sc in next(iter(per_fold.values())):
+        d = np.mean([np.asarray(per_fold[f][sc]["draws"]) for f in per_fold], axis=0)
+        out["mean"][sc] = {"diff": float(np.mean([per_fold[f][sc]["diff"] for f in per_fold])), "ci": S.ci(d)}
+    return out
+
+
+def estimate_md(res: dict) -> str:
+    scs = list(res["mean"])
+    cell = lambda v: f"{v['diff']:+.3f} [{v['ci'][0]:+.3f}, {v['ci'][1]:+.3f}]"      # noqa: E731
+    md = ["**Section 17.3: clean C+R-GRT - C+R-CFAR (5-sweep), VRU near, seed 0, as an estimate.** Point [95 % sampling interval of the paired "
+          "10 s block bootstrap]. Fold mean: mean of the fold points; interval of the mean of the folds' draws, folds resampled independently. "
+          "No seed term (fifth seed 1 not trained, section 17.8), so the interval carries no seed variation and is a lower limit on the uncertainty. "
+          "No outcome word; the 0.05 margin is a reference only.", "", "| Fold | " + " | ".join(scs) + " |", "|---|" + "---|" * len(scs)]
+    for f, v in res["folds"].items():
+        md.append(f"| {f} | " + " | ".join(cell(v[sc]) for sc in scs) + " |")
+    md.append("| **mean of the folds** | " + " | ".join(cell(res["mean"][sc]) for sc in scs) + " |")
+    return "\n".join(md) + "\n"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["fold", "combine", "registered"])
+    ap.add_argument("what", choices=["fold", "combine", "registered", "estimate"])
     ap.add_argument("--fold", choices=FOLDS)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--version", default="det-gt-v1-dev")
@@ -169,6 +211,12 @@ def main() -> None:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(json.dumps(rec, indent=1, default=float))
         print("wrote", a.out)
+    elif a.what == "estimate":
+        d = Path(a.dir)
+        res = estimate_combine({f: estimate_fold(f, a.version) for f in FOLDS})
+        (d / "estimate_s0.json").write_text(json.dumps(res, indent=1, default=float))
+        (d / "estimate_s0.md").write_text(estimate_md(res))
+        print(estimate_md(res))
     elif a.what == "registered":
         print(registered(Path(a.dir) / "v5_score_s0.json", Path(a.dir) / "registered_s0.md"))
     else:

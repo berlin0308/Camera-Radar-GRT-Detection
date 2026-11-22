@@ -70,5 +70,20 @@ class Registered(unittest.TestCase):
         self.assertEqual(md.count("| night |"), 1)
 
 
+class Estimate(unittest.TestCase):
+    def test_fold_mean(self):
+        import numpy as np
+        per = {f: {"S0": {"diff": d, "draws": list(np.full(100, d) + np.linspace(-0.01, 0.01, 100))}} for f, d in
+               (("fifth", 0.00), ("central", 0.045), ("ptbreeze", 0.03))}
+        res = P.estimate_combine(per)
+        self.assertAlmostEqual(res["mean"]["S0"]["diff"], 0.025)
+        lo, hi = res["mean"]["S0"]["ci"]
+        self.assertTrue(0.015 < lo < 0.025 < hi < 0.035)
+        self.assertAlmostEqual(res["folds"]["central"]["S0"]["diff"], 0.045)
+        md = P.estimate_md(res)
+        self.assertIn("| **mean of the folds** | +0.025 [", md)
+        self.assertIn("No seed term", md)
+
+
 if __name__ == "__main__":
     unittest.main()
