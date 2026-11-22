@@ -1,6 +1,6 @@
 # v5 robust training: modality dropout and degradation augmentation (pre-registration, frozen 2026-11-19)
 
-**Status: approved and frozen, option C, before any training.** Po-Lin, 2026-11-19, via main, answering "要批准方案 C 的 v5r 预算线（56 GPU-h，硬停 62）吗": "好" and "現在一邊跑" (start now, beside the other work; the 52 GPU-h item is not approved and does not come first). Main merged the draft (PR #86, master `f61cbe9b`). Section 0 is the frozen plan. Where sections 1 to 8 (the draft) differ from it, section 0 wins.
+**Status: approved and frozen, option C, before any training.** Po-Lin, 2026-11-19, via main, answering "要批准方案 C 的 v5r 预算线（56 GPU-h，硬停 62）吗": "好" and "現在一邊跑" (start now, beside the other work; the 52 GPU-h item is not approved and does not come first). Main merged the draft (PR #86, master `f61cbe9b`). Section 0 is the frozen plan. Where sections 1 to 8 (the draft) differ from it, section 0 wins. **Amendment 1 (section 0a, 2026-11-23, Po-Lin "批准 42")** adds the robust C+R pair `cr_grt_v5r` and `cr_cfar_v5r`, with its own budget line and reading rule.
 
 ## 0. Frozen plan (2026-11-19 ~03:00 CST = 11/18 14:00 EST, before any v5r training)
 - **Option C** (section 2): degradation augmentation with held-out conditions, then modality dropout on top.
@@ -69,6 +69,133 @@
 - **v5 addendum.** Protocol v5's claims D1 to D3, its columns, `configs/v5_detection.yaml` (sha256 `ceca7e99…`) and the clean-trained tables are unchanged. **The clean-trained table stays the primary table.** Everything here is a second, labelled table beside it.
 - **Final folds** (edgewood, shadyside.west) are never opened.
 - **Not changed by this draft:** code, configs and `GRT/nrdk`. Each code change listed in section 8 is new files, written only after approval.
+
+## 0a. Amendment 1 (2026-11-23 05:40 CST = 11/22 16:40 EST, before any output of these columns): the robust C+R pair
+
+**Status: approved by Po-Lin, 2026-11-23, via main: "批准 42"**, the answer to "批准在 fifth 上跑正式的 robust C+R 对照（GRT 和 CFAR 各一个，约 26 到 42 GPU-h）吗？". Section 0 excluded the C+R columns; this amendment adds two, and changes nothing about `c_l_v5r` and `cl_r_grt_v5r` (their code, hashes, runs and results). Where this section and sections 1 to 8 differ, this section wins for the two C+R columns.
+
+**Why.** The exploratory C+R-GRT finetune (`docs/explore/cr-grt-robust-ft.md`, branch `explore/cr-grt-robust-ft`) recovered rain S3 and S4 AP, but the gain was as large with clean radar: it came from the camera branch, not from the frozen GRT maps. A registered pair, GRT and CFAR trained the same way, separates the two.
+
+### Columns and recipe
+| Column | Label | Radar input | Mirrors (clean-trained, fifth s0) |
+|---|---|---|---|
+| `cr_grt_v5r` | C+R-GRT, robust (v5r option C) | GRT occupancy map, one frame (`prob`, uint8), GRT frozen | `cr_grt` |
+| `cr_cfar_v5r` | C+R-CFAR, robust (v5r option C) | CFAR meta, 5 sweeps (`sbev/radar_meta.py`) | `cr_cfar` |
+
+- **Option C as section 0, unchanged in every number.**
+  - Each of the 43,680 training frames keeps its section 0 condition: the same `assign` (`default_rng((0, 101))`), so a frame is degraded the same way here as for the C+L columns.
+  - Mixture: clean with p 0.25 (`default_rng((0, 102))`), else the assigned seen condition (rain S1, S2, snow S1, S2), **camera and radar degraded together**.
+  - Modality dropout: p_md 0.5 (`default_rng((0, 103))`), one of the column's two modalities, uniform (`default_rng((0, 104))`). That gives 50 % both, 25 % camera only (`keep_rad = 0`), 25 % radar only (`keep_cam = 0`). This is UniBEV's two-modality rule as written, with no extension.
+  - The same network, released init and recipe as `cr_grt` / `cr_cfar` (`sbev/train_v5.py`): 25,000 steps, final weights, the same 1,000,000 draws (`default_rng(0)`). Validation (logged, selects nothing) stays clean.
+- **Inputs of a degraded draw.**
+  - Camera: `$V5_ROOT/v5r/cache/frames/<cond>`, built for section 0.
+  - GRT: `$V5_ROOT/v5r/cache/radar_bev/<cond>`, built for section 0 under `configs/degradation_v5.yaml` and stamped. No new GRT build.
+  - CFAR: **new**, `$V5_ROOT/v5r/cache/cfar_meta/<cond>/<trace>`. Built with `bev/cfar_to_bev.py --meta --sweeps 5 --degrade <cond>` under `configs/degradation_v5.yaml`, the command v5 used for its rebuilt test rows (`scripts/run_v5_phase0.sh cfar`). It covers each assigned row's radar frame and the 4 before it, and each folder is stamped as v5's.
+  - **Checked before training.** The builder is rerun on 64 of v5's rebuilt test rows (shadyside.central, rain S1) into a scratch folder, and the detections must equal v5's cache exactly.
+  - Clean draws read the clean-trained columns' inputs.
+- **Code.**
+  - New files: `sbev/v5r_cr.py`, `sbev/train_v5r_cr.py`, `sbev/forward_v5r_cr.py`, `sbev/v5r_cr_build.py`, `sbev/v5r_cr_guard.py`, `scripts/run_v5r_cr.sh`, `scripts/v5r_cr_contrast.py`, `eval/v5r_cr_chart.py`, and their tests.
+  - `sbev/v5r.py` and `sbev/train_v5r.py` are imported, never edited, so the C+L columns' hashes do not change.
+  - One-word edit: `v5rcr` added to `sbev.budget.OWN_LINES`.
+  - Runs: `$V5_ROOT/v5r/runs/<column>_fifth_s0`. Detections: `$V5_ROOT/det/<column>/...`, as the other v5r columns. Nothing existing is overwritten.
+
+### Budget, order and stops (ledger line `v5rcr`: 42 GPU-h, also the hard stop)
+- **The two trainings run in turn on one Blackwell card:** `cr_grt_v5r` first (its inputs exist), then `cr_cfar_v5r`.
+  - Two trainings at once measured 0.35 to 0.39 steps/s each (the host is the bottleneck). That projects about 41.6 GPU-h, too close to 42.
+  - One at a time measured 0.58 to 0.61 steps/s, which projects about 26.
+- **Before every GPU stage:** booked + the stage's estimate must stay ≤ 42.
+- **Rate check during training (`sbev.v5r_cr_guard`).**
+  - It starts 300 steps into a process. The rate is measured over a sliding wall-time window of at least 1 h, which leaves the loader warm-up out (the finetune's amendment 1).
+  - Projection = booked + this run's elapsed time + its remaining steps at the measured rate + the other column's 25,000 steps if not yet trained, at the slower measured rate × 1.1 + the forwards still to run (0.8 GPU-h per column).
+  - The run stops, with last.pt saved, and main is told if:
+    - the projection passes 42;
+    - the rate stays below 0.25 steps/s;
+    - booked + elapsed + forwards still to run would pass 42.
+  - The second training starts only if the projection is ≤ 42.
+- **No automatic retry** after a stop. The one exception is a neighbour-guard stop: the run waits for a quiet card again and resumes from last.pt, up to 3 times, as in Phase 2.
+- **Neighbour safety (it outranks budget and schedule).**
+  - Blackwell only (GPUs 2 to 3). Before each start, the card must pass 30 samples over 15 min: ≥ 50 GB free, utilization ≤ 10 %, none of our processes, and foreign memory ≤ 4 GB and flat within 256 MiB.
+  - Memory caps: 35 GB for training, 45 GB for forwards. A forward starts only with ≥ 70 GB free.
+  - The neighbour guard stops ours below 15 GB free, or when a tenant grows by more than 10 GB (confirmed on 3 samples). The contention watchdog is as in section 0.
+  - We never share a card with an active tenant and never touch another tenant's process.
+- **CPU:** the CFAR build runs on server5 (rule 15) at nice 19, ≤ 8 threads, ≤ 8 GB. Scoring runs at nice 19 with 8 threads.
+
+### Reading rule (fixed now, before any output of these columns)
+**What every cell uses.**
+- Detection AP, VRU near, det-gt-v1-dev labels (`eval/v5_score.py`'s `Fold`, as every v5 table).
+- The NMS radius per column, chosen on `val_clean`.
+- Paired 10 s block bootstrap, the same resample weights for every series. Scorings S0 to S3.
+- v5's cell rule: margin 0.05, sensitivities 0.025 and 0.10. A statement is made only if S0 to S3 agree. Skill guard.
+- Vehicle near is reported beside it, with the same rule, as a secondary table.
+
+**Status of every number.** It is one fold and one seed, robust-trained, and **exploratory under v5 section 17.5**. The clean-trained v5 tables stay primary; this is a second table, labelled "interim, exploratory: one fold, one seed, robust-trained (v5r option C, C+R)".
+
+**(a) Primary: `cr_grt_v5r` − `cr_cfar_v5r` on every row.**
+- The rows:
+  - clean;
+  - night S1 to S4;
+  - rain, snow, smoke and mud S1 to S4;
+  - the 16 `_rc` rows (camera degraded, radar clean);
+  - camera_absent and radar_absent.
+- Words, as registered in v5:
+
+| Words | Condition |
+|---|---|
+| **GRT needed** | lower bound ≥ 0.05 |
+| **CFAR good enough** | upper bound < 0.05 |
+| **unresolved** | neither |
+| **no skill** | the skill guard |
+
+- Beside each row, the clean-trained `cr_grt` − `cr_cfar` on the same row and weights.
+- The S1 to S4 mean per family (D2's form) is also reported, with the same words. It is not a D2 verdict, which needs three folds.
+
+**(b) Radar cost per column, on rain, snow, smoke and mud S1 to S4.**
+- Radar cost = AP(row) − AP(row_rc): the same frames and the same camera degradation, with the radar degraded versus clean.
+- Reported for `cr_grt_v5r`, `cr_cfar_v5r`, `cr_grt` and `cr_cfar`, each with its 95 % interval (S0).
+- Also reported, with intervals: the change of cost from robust training per radar type (robust − clean-trained), and GRT's cost minus CFAR's within the robust pair.
+- These are descriptive, with no words. They say whether a robust gain on a row comes through the radar input, or would appear with clean radar too.
+
+**(c) Each robust column minus its clean-trained column** (`cr_grt_v5r` − `cr_grt`, `cr_cfar_v5r` − `cr_cfar`), on every row of (a), clean and night included.
+
+| Words | Condition |
+|---|---|
+| **robust training helps** | lower bound ≥ 0.05 |
+| **no gain at the margin** | upper bound < 0.05 |
+| **unresolved** | neither |
+
+- A second statement on every row, from v5's D3 "worse" rule:
+
+| Words | Condition |
+|---|---|
+| **robust training costs AP** | upper bound < −0.05 under every scoring |
+| **no loss at the margin** | lower bound > −0.05 |
+
+- Why the second statement is there: the exploratory finetune lost 0.080 on night S4. Clean and night are not trained (night radar is clean by construction), so their rows give the cost of robust training.
+
+**(d) Row classes (option C for a camera + radar column).** Every table carries the row's class.
+
+| Class | Rows |
+|---|---|
+| seen | rain S1, S2; snow S1, S2; camera_absent and radar_absent (modality dropout trains both) |
+| **held out, severity** | rain S3, S4; snow S3, S4 |
+| **held out, near family** | smoke S1 to S4 |
+| **held out, far family** | mud S1 to S4 |
+| not trained, reference | clean; night S1 to S4 (camera only degraded) |
+| radar clean | each `_rc` row, labelled with its base row's class, e.g. "held out, severity (radar clean)" |
+
+- The summary and the report read the held-out rows first.
+- A seen row's outcome is labelled seen and is not read as transfer.
+
+**What can be said, by outcome (held-out rows; exploratory).**
+
+| Result | Reading |
+|---|---|
+| (a) "GRT needed" on held-out rows where the clean-trained pair was not, and (b) GRT's cost shrinks more than CFAR's | Trained on degraded radar, the dense GRT map carries information that the sparse CFAR input does not, beyond the training conditions |
+| The gains of (c) are as large on the `_rc` rows, and (b) is unchanged | The robust gain is the camera branch's, as in the finetune. It says nothing about GRT versus CFAR |
+| (a) "CFAR good enough" on held-out rows | Even trained for degraded radar, the frozen GRT map adds nothing over CFAR there |
+| (c) "robust training costs AP" on clean or night | The robust recipe has a cost, and it is reported beside any gain |
+
+**Not covered.** Other folds, seed 1, GRT finetuning, the equal-frame controls (`cr_cfar_1`, `cr_grt_5`), C, C+R-tok, the final folds (edgewood and shadyside.west are never read), and any change to D1 to D3.
 
 ## 1. Question
 
