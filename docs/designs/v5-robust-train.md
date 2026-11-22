@@ -106,8 +106,8 @@
 - **Before every GPU stage:** booked + the stage's estimate must stay ≤ 42 (estimates: smoke 0.3, training 15, forwards 0.8 per column). One card per run, so wall hours are GPU-h.
 - **Rate check during training (`sbev.v5r_cr_guard`, every 4 min).**
   - **Window.** A process's first window starts at its step 300, which leaves the loader warm-up out (the finetune's amendment 1). A rate is the steps per wall second over a window of 1 h. The first rate exists 1 h after step 300. A resume starts a new process and a new window.
-  - **Rate of a run not trained yet:** the lowest window rate measured so far in this package, × 1.1. Before any window rate exists, the fallback is 0.35 steps/s, the slowest robust rate measured.
-  - **Projection** = booked + this stage's elapsed time + its remaining steps at its last window rate + the other column's 25,000 steps if not yet trained + the smoke test if not yet run (0.3) + the forwards still to run (0.8 per column).
+  - **Time of a run not trained yet:** its 25,000 steps at the lowest window rate measured so far in this package, with that time × 1.1. Before any window rate exists, the rate is 0.35 steps/s, the slowest robust rate measured. The smoke test counts 0.15 per column and the forwards 0.8 per column.
+  - **Projection** = booked + this stage's elapsed time + its remaining steps at its last window rate + the other column's 25,000 steps if not yet trained + the smoke tests not yet run + the forwards still to run.
   - **The training stop is 41.3** (42 less one forward's margin). The run stops, with last.pt saved, and main is told if:
     - the projection passes 41.3;
     - two consecutive window rates are below 0.25 steps/s;
