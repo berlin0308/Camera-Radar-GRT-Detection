@@ -56,3 +56,13 @@ below 0 on `clean` or any `night_s*` row).
 
 A null is weak: 5,000 steps may be too short for the head to learn degraded maps, so "not recovered" does not show that GRT lost the information.
 A "recovered" reading is on one fold and one seed, from a different schedule than the registered columns, and is not a comparable column.
+
+## Amendment 1 (2026-11-22 13:40 CST / 00:40 EST): the rate check, before any detection or score exists
+
+The first training process (GPU 2, 13:13-13:23 CST) stopped at its step-250 rate check: 0.452 steps/s, projected 3.77 GPU-h. That rate was
+measured from the process start and included the loader warm-up (0.21 steps/s at step 50, rising every 50 steps); over steps 200-250 the run
+made 0.63 steps/s, which projects about 3.0 GPU-h. The check is changed to measure the rate over steps 150-250 of a process (the same 250-step
+check, the same 3.5 cap, the same stop and report if it projects past it). Nothing else changes: recipe, steps, schedule, draws, reading rule
+and the 4.0 hard stop are as above. Training resumes from the step-250 `last.pt` that the stop saved (0.17 GPU-h booked on `explore`); the
+amendment changes only the budget check, so `run_config.json` keeps the first process's code hashes under `code_history` and records the new
+ones as `code`. The loss values logged up to step 250 were seen when this was written; no detection, AP or score exists.

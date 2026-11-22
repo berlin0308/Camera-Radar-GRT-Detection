@@ -33,6 +33,7 @@ STEPS, LR_FT, DRAW_SEED = 5000, 1e-4, (0, 201)
 CKPT_EVERY_FT = 500
 CAP_H, HARD_H, FWD_H = 3.5, 4.0, 0.7
 RATE_CHECK_STEP = 250
+RATE_WINDOW_FROM = 150  # amendment 1 (2026-11-22): the rate is measured over steps 150-250 of a process, not from its start
 STAGE_PREFIX = "cr-grt-robust-ft"
 MODS = ("camera", "radar")
 COMPARE = ("c", "cr_grt", "cr_cfar", COLUMN)
@@ -191,6 +192,7 @@ def train(a) -> None:
     save = lambda: atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "step": step}, run / "last.pt")  # noqa: E731
     print(f"{COLUMN}: from {base.name}/final.pt, {len(items)} frames, step {step}/{STEPS}, lr {LR_FT}, booked before {a.booked_h:.2f} GPU-h", flush=True)
     t0, s0, acc, cnt = time.perf_counter(), step, {}, {}
+    t_win = None  # wall time at step s0 + RATE_WINDOW_FROM: the rate check measures steps s0+150..s0+250, after the loader warm-up (amendment 1)
     for k, batch in enumerate(loader):
         mi = start_micro + k
         loss, comp = step_loss(model, batch, dev, np.random.default_rng((SEED, mi)))
@@ -213,9 +215,13 @@ def train(a) -> None:
             log.write(json.dumps(row) + "\n")
             log.flush()
         acc, cnt = {}, {}
+        if step - s0 == RATE_WINDOW_FROM:
+            t_win = time.perf_counter()
         if step - s0 == RATE_CHECK_STEP:
-            proj = a.booked_h + el + (STEPS - step) / rate / 3600 + FWD_H
-            print(f"rate check at step {step}: {rate:.3f} steps/s, projected {proj:.2f} GPU-h (cap {CAP_H})", flush=True)
+            rate_w = (RATE_CHECK_STEP - RATE_WINDOW_FROM) / max(time.perf_counter() - t_win, 1e-9)
+            proj = a.booked_h + el + (STEPS - step) / rate_w / 3600 + FWD_H
+            print(f"rate check at step {step}: {rate_w:.3f} steps/s over steps {s0 + RATE_WINDOW_FROM}-{step} ({rate:.3f} since start), "
+                  f"projected {proj:.2f} GPU-h (cap {CAP_H})", flush=True)
             if proj > CAP_H:
                 save()
                 print(f"BUDGET STOP: projection {proj:.2f} passes {CAP_H} GPU-h", flush=True)
