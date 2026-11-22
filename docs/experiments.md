@@ -1682,3 +1682,14 @@ Scored by the plan frozen before training (`docs/designs/v5-robust-train.md` §0
 - **Ledger `v5r`:** 41.65 GPU-h of 56 (stop 62).
 - **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`; results sha256 `6a786b7b…` (json) and `34861eae…` (md). Score CPU only. Final folds were not read.
 - **Not checked.** Seeds and folds; resume vs uninterrupted run; the cause of the night cost.
+
+### v5 Phase 2 core and the C+R-CFAR tranche: three dev folds, seed 0 (2026-11-22, Eng, branch `eng/v5-phase2`; Po-Lin "提到 65" and "批准 39", via main). Exploratory (dev folds, section 17.5)
+C and C+R-GRT on central and ptbreeze (Phase 2, cap 65) and 5-sweep C+R-CFAR on both (tranche, cap 39 / hard stop 43), scored with fifth's Phase 1 columns. Full tables are in `docs/results/v5-phase2-s0.md`.
+- **D1: NOT DECIDED.** Clean VRU near, C+R-GRT − C+R-CFAR: fifth −0.000 [−0.054, +0.068] (radar-used guard fails), central +0.045 [+0.014, +0.076] unresolved, ptbreeze −0.004 [−0.030, +0.031] good enough but GT-source dependent. Fifth seed 1 and the equal-frame controls on central / ptbreeze are missing (not approved); central's unresolved cell would keep D1 undecided even with them.
+- **D2: NOT DECIDED.** GRT needed on no family on all three folds; good enough on rain and mud (2 of 5, needs 3).
+- **D3: NOT DECIDED** (ok rows 18 / 17 / 16, bar 19; worse rows 1 / 1 / 1, bar 3); min-rule sensitivity PASS.
+- **17.3 estimate.** Mean of the folds +0.014 [−0.009, +0.041] (S0), sampling interval only, no seed term. No outcome word.
+- **17.2 headline.** With clean radar, C+R-GRT is above its best single sensor on 12 / 17 / 18 of 20 camera-degraded rows. With camera and radar degraded, C+R-GRT − C+R-CFAR is below 0 on 10 of 16 rows on ptbreeze (2 on fifth, 5 on central).
+- **Ledger `v5`.** Phase 2 59.29 of 65 GPU-h, tranche 24.06 of 39; line 170.61 (combined stop 195.25). One neighbour stop (cr_grt central, 11/20 18:17 CST / 05:17 EST), resumed.
+- **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`; `v5_score_s0.json` `a6d748bb…`, `estimate_s0.json` `8890f965…`, `phase2_s0.json` `836f282a…`. Score CPU only. Final folds were not read.
+- **Not checked.** Seeds; the controls on central / ptbreeze; robust-trained columns (estimate only).
