@@ -205,7 +205,10 @@ train_column() {  # <column>: smoke, the projection, training under the guards, 
     touch "$L/smoke_$col.ok"; say "smoke $col DONE"
   fi
   if [ ! -e "$run/trained.ok" ]; then
-    $PY -m sbev.v5r_cr_guard project --new "$col" </dev/null || { say "$col not started: the projection passes 41.3 GPU-h (tell main)"; exit 5; }
+    local other=cr_grt_v5r; [ "$col" = cr_grt_v5r ] && other=cr_cfar_v5r
+    if [ -e "$V5R/runs/${other}_fifth_s0/trained.ok" ]; then   # section 0a: the second training starts only if the projection is <= 41.3
+      $PY -m sbev.v5r_cr_guard project --new "$col" </dev/null || { say "$col not started: the projection passes 41.3 GPU-h (tell main)"; exit 5; }
+    fi
     for k in 1 2 3 4; do
       $PY -m sbev.v5r_cr_guard fits --estimate 15 </dev/null || { say "$col: booked + 15 passes 42 GPU-h: not started (tell main)"; exit 5; }
       card
