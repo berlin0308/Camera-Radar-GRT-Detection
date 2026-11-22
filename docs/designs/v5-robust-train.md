@@ -103,15 +103,17 @@
 - **The two trainings run in turn on one Blackwell card:** `cr_grt_v5r` first (its inputs exist), then `cr_cfar_v5r`.
   - Two trainings at once measured 0.35 to 0.39 steps/s each (the host is the bottleneck). That projects about 41.6 GPU-h, too close to 42.
   - One at a time measured 0.58 to 0.61 steps/s, which projects about 26.
-- **Before every GPU stage:** booked + the stage's estimate must stay ≤ 42.
-- **Rate check during training (`sbev.v5r_cr_guard`).**
-  - It starts 300 steps into a process. The rate is measured over a sliding wall-time window of at least 1 h, which leaves the loader warm-up out (the finetune's amendment 1).
-  - Projection = booked + this run's elapsed time + its remaining steps at the measured rate + the other column's 25,000 steps if not yet trained, at the slower measured rate × 1.1 + the forwards still to run (0.8 GPU-h per column).
-  - The run stops, with last.pt saved, and main is told if:
-    - the projection passes 42;
-    - the rate stays below 0.25 steps/s;
-    - booked + elapsed + forwards still to run would pass 42.
-  - The second training starts only if the projection is ≤ 42.
+- **Before every GPU stage:** booked + the stage's estimate must stay ≤ 42 (estimates: smoke 0.3, training 15, forwards 0.8 per column). One card per run, so wall hours are GPU-h.
+- **Rate check during training (`sbev.v5r_cr_guard`, every 4 min).**
+  - **Window.** A process's first window starts at its step 300, which leaves the loader warm-up out (the finetune's amendment 1). A rate is the steps per wall second over a window of 1 h. The first rate exists 1 h after step 300. A resume starts a new process and a new window.
+  - **Rate of a run not trained yet:** the lowest window rate measured so far in this package, × 1.1. Before any window rate exists, the fallback is 0.35 steps/s, the slowest robust rate measured.
+  - **Projection** = booked + this stage's elapsed time + its remaining steps at its last window rate + the other column's 25,000 steps if not yet trained + the smoke test if not yet run (0.3) + the forwards still to run (0.8 per column).
+  - **The training stop is 41.3** (42 less one forward's margin). The run stops, with last.pt saved, and main is told if:
+    - the projection passes 41.3;
+    - two consecutive window rates are below 0.25 steps/s;
+    - booked + elapsed + the forwards and smoke still to run passes 41.3.
+  - **Second training:** it starts only if the projection, with this run finished, is ≤ 41.3.
+  - Time lost to a neighbour stop counts only as the elapsed time already booked; nothing is added for it in advance.
 - **No automatic retry** after a stop. The one exception is a neighbour-guard stop: the run waits for a quiet card again and resumes from last.pt, up to 3 times, as in Phase 2.
 - **Neighbour safety (it outranks budget and schedule).**
   - Blackwell only (GPUs 2 to 3). Before each start, the card must pass 30 samples over 15 min: ≥ 50 GB free, utilization ≤ 10 %, none of our processes, and foreign memory ≤ 4 GB and flat within 256 MiB.
@@ -125,7 +127,8 @@
 - Detection AP, VRU near, det-gt-v1-dev labels (`eval/v5_score.py`'s `Fold`, as every v5 table).
 - The NMS radius per column, chosen on `val_clean`.
 - Paired 10 s block bootstrap, the same resample weights for every series. Scorings S0 to S3.
-- v5's cell rule: margin 0.05, sensitivities 0.025 and 0.10. A statement is made only if S0 to S3 agree. Skill guard.
+- v5's cell rule (`eval.v5_score.compare` through `Fold.cell`): margin 0.05, sensitivities 0.025 and 0.10. A statement is made only if S0 to S3 agree.
+- **Skill guard**, as v5: the no-sensor prior's VRU near AP on fifth + 0.05. It applies to (a) and to the first statement of (c), where "no skill" replaces the words. The second statement of (c) and (b) carry no guard.
 - Vehicle near is reported beside it, with the same rule, as a secondary table.
 
 **Status of every number.** It is one fold and one seed, robust-trained, and **exploratory under v5 section 17.5**. The clean-trained v5 tables stay primary; this is a second table, labelled "interim, exploratory: one fold, one seed, robust-trained (v5r option C, C+R)".
@@ -163,12 +166,15 @@
 | **no gain at the margin** | upper bound < 0.05 |
 | **unresolved** | neither |
 
-- A second statement on every row, from v5's D3 "worse" rule:
+- A second statement on every row, on the same difference (robust − clean-trained), in the form of v5's D3 rows:
 
-| Words | Condition |
+| Words | Condition (each under every one of S0 to S3) |
 |---|---|
-| **robust training costs AP** | upper bound < −0.05 under every scoring |
-| **no loss at the margin** | lower bound > −0.05 |
+| **robust training costs AP** | upper bound < −0.05 |
+| **no loss at the margin** | lower bound ≥ −0.05 |
+| **unresolved** | neither |
+
+  The same statement at −0.025 and −0.10 is reported as its sensitivity.
 
 - Why the second statement is there: the exploratory finetune lost 0.080 on night S4. Clean and night are not trained (night radar is clean by construction), so their rows give the cost of robust training.
 
@@ -178,22 +184,27 @@
 |---|---|
 | seen | rain S1, S2; snow S1, S2; camera_absent and radar_absent (modality dropout trains both) |
 | **held out, severity** | rain S3, S4; snow S3, S4 |
-| **held out, near family** | smoke S1 to S4 |
+| **held out, near family (weak)** | smoke S1 to S4. Weak, as in section 0, but here because camera smoke uses the same depth-based Koschmieder veil as camera rain and snow (`augment/camera_physics.py`). Radar smoke is a new loss term |
 | **held out, far family** | mud S1 to S4 |
 | not trained, reference | clean; night S1 to S4 (camera only degraded) |
-| radar clean | each `_rc` row, labelled with its base row's class, e.g. "held out, severity (radar clean)" |
+| radar clean | each `_rc` row, labelled with its base row's class, e.g. "held out, severity (radar clean)". These rows are **not** counted as held-out rows anywhere below |
+| family mean (D2 form) | its own class: "mixed (S1, S2 seen; S3, S4 held out)" for rain and snow; "held out" for smoke and mud |
 
-- The summary and the report read the held-out rows first.
-- A seen row's outcome is labelled seen and is not read as transfer.
+- The summary and the report read the held-out rows first. A seen row's outcome is labelled seen and is not read as transfer.
+- **Held-out families (the unit of the summary).**
+  - Rain: S3, S4. Snow: S3, S4. Smoke: S1 to S4. Mud: S1 to S4.
+  - A family "reads X" when X holds on both held-out rows for rain and snow, and on at least 3 of 4 rows for smoke and mud. Otherwise it reads "mixed", and the counts are given.
 
-**What can be said, by outcome (held-out rows; exploratory).**
+**What can be said, by outcome (held-out families; exploratory).** Every criterion is fixed now.
 
 | Result | Reading |
 |---|---|
-| (a) "GRT needed" on held-out rows where the clean-trained pair was not, and (b) GRT's cost shrinks more than CFAR's | Trained on degraded radar, the dense GRT map carries information that the sparse CFAR input does not, beyond the training conditions |
-| The gains of (c) are as large on the `_rc` rows, and (b) is unchanged | The robust gain is the camera branch's, as in the finetune. It says nothing about GRT versus CFAR |
-| (a) "CFAR good enough" on held-out rows | Even trained for degraded radar, the frozen GRT map adds nothing over CFAR there |
-| (c) "robust training costs AP" on clean or night | The robust recipe has a cost, and it is reported beside any gain |
+| (a) a family reads "GRT needed" where the clean-trained `cr_grt` − `cr_cfar` did not (that family's same rows, same rule), **and** on at least one of its rows (b)'s GRT cost minus CFAR cost within the robust pair has a 95 % interval (S0) above 0 | Trained on degraded radar, the dense GRT map carries information that the sparse CFAR input does not, beyond the training conditions |
+| (c) "robust training helps" for `cr_grt_v5r` on a family, while (b)'s change of GRT cost (robust − clean-trained) has a 95 % interval (S0) that includes 0 on every row of that family | The robust gain is the camera branch's, as in the finetune. It says nothing about GRT versus CFAR |
+| (a) a family reads "CFAR good enough" | Even trained for degraded radar, the frozen GRT map adds nothing over CFAR there |
+| (c) "robust training costs AP" on clean or on any night row, for either column | The robust recipe has a cost, and it is reported beside any gain |
+
+**Review.** A fresh-context `egm` implementation-readiness review (2026-11-23 05:55 CST) raised 8 points: the rate definitions, the stop margin, D3's inequality, the skill guard, the aggregation over held-out rows, criteria with numbers, and smoke's weak hold-out. All 8 are applied above, before any output.
 
 **Not covered.** Other folds, seed 1, GRT finetuning, the equal-frame controls (`cr_cfar_1`, `cr_grt_5`), C, C+R-tok, the final folds (edgewood and shadyside.west are never read), and any change to D1 to D3.
 
