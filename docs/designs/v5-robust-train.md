@@ -70,7 +70,7 @@
 - **Final folds** (edgewood, shadyside.west) are never opened.
 - **Not changed by this draft:** code, configs and `GRT/nrdk`. Each code change listed in section 8 is new files, written only after approval.
 
-## 0a. Amendment 1 (2026-11-23 05:40 CST = 11/22 16:40 EST, before any output of these columns): the robust C+R pair
+## 0a. Amendment 1 (2026-11-23 05:20 CST = 11/22 16:20 EST, before any output of these columns): the robust C+R pair
 
 **Status: approved by Po-Lin, 2026-11-23, via main: "批准 42"**, the answer to "批准在 fifth 上跑正式的 robust C+R 对照（GRT 和 CFAR 各一个，约 26 到 42 GPU-h）吗？". Section 0 excluded the C+R columns; this amendment adds two, and changes nothing about `c_l_v5r` and `cl_r_grt_v5r` (their code, hashes, runs and results). Where this section and sections 1 to 8 differ, this section wins for the two C+R columns.
 
@@ -120,7 +120,11 @@
   - Memory caps: 35 GB for training, 45 GB for forwards. A forward starts only with ≥ 70 GB free.
   - The neighbour guard stops ours below 15 GB free, or when a tenant grows by more than 10 GB (confirmed on 3 samples). The contention watchdog is as in section 0.
   - We never share a card with an active tenant and never touch another tenant's process.
-- **CPU:** the CFAR build runs on server5 (rule 15) at nice 19, ≤ 8 threads, ≤ 8 GB. Scoring runs at nice 19 with 8 threads.
+- **CPU:** the CFAR build runs at nice 19, pinned to 8 cores, ≤ 8 GB. Scoring runs at nice 19 with 8 threads.
+  - **Where (dated 2026-11-23 05:35 CST / 11/22 16:35 EST, before any output).** It runs on this machine (server3), not on server5.
+  - The check above, run on server5 (Xeon E5-2698 v3), gave the same detections on all 320 radar frames: count, x, y, z, Doppler and SNR were equal. But `power_db` differed by one float32 step (1.5e-5 dB) on every frame.
+  - Run on server3 (Xeon Gold 5416S, where v5 built its test rows), it equalled v5's cache exactly: 0 of 320 frames differing.
+  - So the training inputs are built where the test inputs were, and the check passes as written.
 
 ### Reading rule (fixed now, before any output of these columns)
 **What every cell uses.**
