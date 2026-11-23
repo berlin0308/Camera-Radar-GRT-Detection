@@ -233,7 +233,9 @@
    - The forward cap stays 45 GB. The quiet rule, the neighbour guard and the contention watchdog are unchanged.
 2. The cap and the card order are environment settings (`V5RCR_TRAIN_MEM_GB`, `V5RCR_GPUS` in `scripts/run_v5r_cr.sh`), outside the weight hashes. The resume from `last.pt` runs the same code, so the weights follow the same recipe.
 3. The two window rates measured under the 35 GB cap (0.435 and 0.272) move from `rates.json` to `rates_cap35.json`. They no longer count as the package's lowest rate. Until a new window closes, the fallback stays 0.35 steps/s. Every other guard rule is unchanged, and the booked time stays booked.
-4. These resumes are the manual restarts Po-Lin approved; "no automatic retry after a stop" still holds.
+4. These resumes are the manual restarts Po-Lin approved; "no automatic retry after a stop" still holds, except for contention stops (item 5).
+
+5. **Contention stops (2026-11-24 00:10 CST = 11/23 11:10 EST).** The contention watchdog stopped `cr_grt_v5r` at 13:10 CST on 11/23, at about step 7650 (`last.pt` at 7500), when the GPU 3 tenant started computing (8.6 GB, up to 100 % utilization) and the GPU 2 tenant grew to 13 GB; booked 4.97 GPU-h. Main ruled that resuming under the same rules is inside Po-Lin's approvals ("批准 42", "批准 A" with "quiet rule and neighbour guard unchanged"), and set a standing rule for the rest of this package: after a contention stop, `scripts/v5r_cr_waiter.sh` reruns the driver, which waits for a Blackwell card that passes the unchanged quiet rule and resumes from `last.pt` with the watchdog and neighbour guard armed; the same holds for `cr_cfar_v5r` and the forwards. A third contention stop on one training is reported to main while the waiter keeps waiting. Any other stop (rate guard, failure) still ends the run. The cap, the guards, the recipe and the 42 GPU-h hard stop are unchanged.
 
 **Expected.** About 0.55 to 0.6 steps/s with validations, so the pair lands near 26 to 30 GPU-h of 42. If validation is still slow under 45 GB, the guard stops as before and main is told.
 
