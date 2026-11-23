@@ -82,7 +82,7 @@ quiet() {  # <gpu> <samples> <min free MiB> <max util %>: every sample (30 s apa
 take_card() {  # sets G: a Blackwell card whose v5r claim is free and that is quiet over 30 samples; no time limit
   local g
   while :; do
-    for g in 2 3; do
+    for g in ${V5RCR_GPUS:-2 3}; do   # card order; amendment 2 prefers GPU 3 (no tenant)
       [ "$(cap_of "$g")" = 12.0 ] || continue
       mkdir "$VL/claim_gpu$g" 2>/dev/null || continue
       if quiet "$g" 30 51200 10; then G=$g; return 0; fi
