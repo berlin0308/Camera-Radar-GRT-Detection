@@ -8,7 +8,7 @@
 #   verify               CPU: sbev.v5r_cr_build verify
 #   pair                 GPU: smoke, train and forward cr_grt_v5r, then cr_cfar_v5r (after cfar_build.ok), one at a time, each stage on a quiet Blackwell
 #                        card (30 samples over 15 min: >= 50 GB free, utilization <= 10 %, none of ours, foreign <= 4 GB and flat within 256 MiB) under its
-#                        memory cap (training 35 GB, forwards 45 GB with >= 70 GB free) and the neighbour guard; the training also under sbev.v5r_cr_guard
+#                        memory cap (training V5RCR_TRAIN_MEM_GB, default 35, with cap + 15 GB free; forwards 45 GB with >= 70 GB free) and the neighbour guard; the training also under sbev.v5r_cr_guard
 #                        (every 4 min) and the contention watchdog. Every GPU stage first checks booked + its estimate <= 42 and books on `v5rcr`.
 #   score | chart        CPU: scripts/v5r_cr_contrast.py, eval/v5r_cr_chart.py
 # A neighbour-guard stop releases the card, waits 15 min and resumes (up to 3 times per stage); any other stop exits non-zero with "tell main".
@@ -24,7 +24,7 @@ main() {
   export V5_ROOT=${V5_ROOT:-$IQ1M_DATA/scoreboard_v5}
   export SCOREBOARD_ROOT=$V5_ROOT SCOREBOARD_PROFILE=v31
   V5R=$V5_ROOT/v5r CR=$V5_ROOT/v5r/cr PY=$CAPSTONE_ROOT/envs/grt/bin/python CFAR=$CAPSTONE_ROOT/envs/cfar/bin/python
-  L=$CR/logs VL=$V5_ROOT/v5r/logs
+  L=$CR/logs VL=$V5_ROOT/v5r/logs TRAIN_MEM_GB=${V5RCR_TRAIN_MEM_GB:-35}   # training cap (GB); amendment 2 sets it for the formal runs
   export PYTHONPATH=$REPO/scripts/v5r_memcap:$REPO PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
   mkdir -p "$L" "$CR/results"
   case "$what" in
@@ -147,7 +147,7 @@ stage() {  # <label> <estimate h> <mem GB> <min free MiB> <command...>: on a qui
   say "$label: 3 neighbour-guard resumes used (tell main)"; return 1
 }
 train_proc() {  # <gpu> <column>: the trainer, with its pid for watch_run
-  env CUDA_VISIBLE_DEVICES="$1" V5R_MEM_GB=35 $PY -m sbev.train_v5r_cr --column "$2" --fold fifth --seed 0 --device cuda:0 </dev/null & echo $! > "$L/train_$2.pid"; wait $!
+  env CUDA_VISIBLE_DEVICES="$1" V5R_MEM_GB="$TRAIN_MEM_GB" $PY -m sbev.train_v5r_cr --column "$2" --fold fifth --seed 0 --device cuda:0 </dev/null & echo $! > "$L/train_$2.pid"; wait $!
 }
 watch_run() {  # <column> <run dir> <gpu> <start epoch>: sbev.v5r_cr_guard every 4 min; contention watchdog (4 rows under 0.40 steps/s at >= 90 % util)
   local col=$1 run=$2 g=$3 start=$4 pid i=0 v last= lt= row t m n k0 um gaps=() us=()
@@ -217,6 +217,9 @@ train_column() {  # <column>: smoke, the projection, training under the guards, 
       start=$(date +%s); skip=$( [ -f "$run/log.jsonl" ] && wc -l < "$run/log.jsonl" || echo 0 )
       active "$col" "$run/log.jsonl" "$skip" "$start" "$G"
       read -r used free u ours < <(gpu_mem "$G")
+      until [ "$free" -ge $(( (TRAIN_MEM_GB + 15) * 1024 )) ]; do   # amendment 2: the training cap plus the neighbour guard's 15 GB stay free
+        say "train $col: GPU $G has $free MiB free (< cap $TRAIN_MEM_GB GB + 15 GB); waiting"; release; sleep 300; card; read -r used free u ours < <(gpu_mem "$G")
+      done
       neighbour_guard "$G" "train_$col" "-m sbev\.train_v5r_cr --column $col" $((used - ours)) & ngp=$!
       watch_run "$col" "$run" "$G" "$start" & gp=$!
       say "train $col on GPU $G (try $k; tenant $((used - ours)) MiB; $($PY -m sbev.budget show --file v5rcr --approved 42 --stop 42 </dev/null | tail -1))"

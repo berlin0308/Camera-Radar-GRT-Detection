@@ -1,6 +1,6 @@
 # v5 robust training: modality dropout and degradation augmentation (pre-registration, frozen 2026-11-19)
 
-**Status: approved and frozen, option C, before any training.** Po-Lin, 2026-11-19, via main, answering "要批准方案 C 的 v5r 预算线（56 GPU-h，硬停 62）吗": "好" and "現在一邊跑" (start now, beside the other work; the 52 GPU-h item is not approved and does not come first). Main merged the draft (PR #86, master `f61cbe9b`). Section 0 is the frozen plan. Where sections 1 to 8 (the draft) differ from it, section 0 wins. **Amendment 1 (section 0a, 2026-11-23, Po-Lin "批准 42")** adds the robust C+R pair `cr_grt_v5r` and `cr_cfar_v5r`, with its own budget line and reading rule.
+**Status: approved and frozen, option C, before any training.** Po-Lin, 2026-11-19, via main, answering "要批准方案 C 的 v5r 预算线（56 GPU-h，硬停 62）吗": "好" and "現在一邊跑" (start now, beside the other work; the 52 GPU-h item is not approved and does not come first). Main merged the draft (PR #86, master `f61cbe9b`). Section 0 is the frozen plan. Where sections 1 to 8 (the draft) differ from it, section 0 wins. **Amendment 1 (section 0a, 2026-11-23, Po-Lin "批准 42")** adds the robust C+R pair `cr_grt_v5r` and `cr_cfar_v5r`, with its own budget line and reading rule. **Amendment 2 (section 0b, 2026-11-23, Po-Lin "Yes, raise the cap")** raises the pair's training memory cap to 60 GB after a guard stop and resumes `cr_grt_v5r` from step 2500.
 
 ## 0. Frozen plan (2026-11-19 ~03:00 CST = 11/18 14:00 EST, before any v5r training)
 - **Option C** (section 2): degradation augmentation with held-out conditions, then modality dropout on top.
@@ -117,7 +117,7 @@
 - **No automatic retry** after a stop. The one exception is a neighbour-guard stop: the run waits for a quiet card again and resumes from last.pt, up to 3 times, as in Phase 2.
 - **Neighbour safety (it outranks budget and schedule).**
   - Blackwell only (GPUs 2 to 3). Before each start, the card must pass 30 samples over 15 min: ≥ 50 GB free, utilization ≤ 10 %, none of our processes, and foreign memory ≤ 4 GB and flat within 256 MiB.
-  - Memory caps: 35 GB for training, 45 GB for forwards. A forward starts only with ≥ 70 GB free.
+  - Memory caps: 35 GB for training (60 GB since amendment 2, section 0b), 45 GB for forwards. A forward starts only with ≥ 70 GB free.
   - The neighbour guard stops ours below 15 GB free, or when a tenant grows by more than 10 GB (confirmed on 3 samples). The contention watchdog is as in section 0.
   - We never share a card with an active tenant and never touch another tenant's process.
 - **CPU:** the CFAR build runs at nice 19, pinned to 8 cores, ≤ 8 GB. Scoring runs at nice 19 with 8 threads.
@@ -211,6 +211,27 @@
 **Review.** A fresh-context `egm` implementation-readiness review (2026-11-23 05:55 CST) raised 8 points: the rate definitions, the stop margin, D3's inequality, the skill guard, the aggregation over held-out rows, criteria with numbers, and smoke's weak hold-out. All 8 are applied above, before any output.
 
 **Not covered.** Other folds, seed 1, GRT finetuning, the equal-frame controls (`cr_cfar_1`, `cr_grt_5`), C, C+R-tok, the final folds (edgewood and shadyside.west are never read), and any change to D1 to D3.
+
+## 0b. Amendment 2 (2026-11-23 09:55 CST = 11/22 20:55 EST, before any output of these columns): training memory cap 60 GB
+
+**Status: approved by Po-Lin, 2026-11-23**, answering "Resume cr_grt_v5r from step 2500 with a higher training memory cap?" with "Yes, raise the cap" (option A of the guard-stop report). It changes no recipe, input, hash or reading rule.
+
+**What happened.** The rate guard stopped `cr_grt_v5r` at 09:11 CST, at step 3000. Its window rates were 0.435 and then 0.272 steps/s, and the projection was 54.8 GPU-h (training stop 41.3). Booked at the stop: 2.41 GPU-h. `last.pt` holds step 2500.
+
+**Cause (inferred).**
+- Training steps run at full speed: 0.59 to 0.64 steps/s between validations, as the clean-trained `cr_grt` (0.596).
+- Each validation pass (every 1,000 steps, 256 frames, logged only, selects nothing) took 1,194 to 1,684 s in every run under the 35 GB training cap: `c_l_v5r`, `cl_r_grt_v5r` and `cr_grt_v5r`, read off the gaps in their logs over the first 8,000 steps. The uncapped clean-trained `cr_grt` lost no time at any validation. Over 25 passes that is about 9 h per run.
+- Data loading is not the cause: 32 validation items load in 3.7 s on CPU.
+- Diagnostic (0.06 GPU-h on `v5rcr`): a fresh process from `last.pt` under the 35 GB cap, 3 training steps then 4 validation batches. Peak 21.5 GB allocated (22.7 reserved) in training and 29.8 GB (30.1) in validation, at 0.2 s per batch. So a fresh process fits.
+- The running trainer held about 33 GB after 1,000 steps (`nvidia-smi`). The validation working set then meets the cap, and the allocator frees and retries. This is inferred from the logs; a fresh process does not reproduce it.
+
+**Changes.**
+1. **Training cap 60 GB**, about twice the measured peak, for both columns. A training starts only with the cap + 15 GB free (75 GB). The forward cap stays 45 GB. The quiet rule, the neighbour guard and the contention watchdog are unchanged.
+2. The cap is an environment setting (`V5RCR_TRAIN_MEM_GB` in `scripts/run_v5r_cr.sh`), outside the weight hashes. The resume from `last.pt` runs the same code, so the weights follow the same recipe.
+3. The two window rates measured under the 35 GB cap (0.435 and 0.272) move from `rates.json` to `rates_cap35.json`. They no longer count as the package's lowest rate. Until a new window closes, the fallback stays 0.35 steps/s. Every other guard rule is unchanged, and the booked time stays booked.
+4. This resume is the one manual restart Po-Lin approved; "no automatic retry after a stop" still holds.
+
+**Expected.** About 0.55 to 0.6 steps/s with validations, so the pair lands near 26 to 30 GPU-h of 42. If validation is still slow under 60 GB, the guard stops as before and main is told.
 
 ## 1. Question
 
