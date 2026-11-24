@@ -18,5 +18,5 @@ while :; do
   n=$(grep -c "$col stopped by the contention watchdog" "$L/pair.log" || true)
   say "$col contention stop number $n; rerunning the driver, which waits for a quiet card"
   [ "$n" -eq 3 ] && say "third contention stop on $col: tell main (keep waiting)"
-  sleep 60
+  sleep "${V5RCR_WAITER_PAUSE:-60}"
 done
