@@ -1693,3 +1693,15 @@ C and C+R-GRT on central and ptbreeze (Phase 2, cap 65) and 5-sweep C+R-CFAR on 
 - **Ledger `v5`.** Phase 2 59.29 of 65 GPU-h, tranche 24.06 of 39; line 170.61 (combined stop 195.25). One neighbour stop (cr_grt central, 11/20 18:17 CST / 05:17 EST), resumed.
 - **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`; `v5_score_s0.json` `a6d748bb…`, `estimate_s0.json` `8890f965…`, `phase2_s0.json` `836f282a…`. Score CPU only. Final folds were not read.
 - **Not checked.** Seeds; the controls on central / ptbreeze; robust-trained columns (estimate only).
+
+### Robust C+R pair (v5r option C): C+R-GRT_r and C+R-CFAR_r, fifth, seed 0 (2026-11-25, Eng, branch `eng/v5r-cr`; Po-Lin "批准 42" and "批准 A", via main 11/23). Interim, exploratory: one fold, one seed, robust-trained
+Registered before any output (`docs/designs/v5-robust-train.md` sections 0a, 0b). Full tables are in `docs/results/v5r-cr-fifth-s0.md`. The clean-trained table stays primary.
+- **(a) GRT_r − CFAR_r, VRU near, 12 held-out rows:** GRT needed on none; 10 unresolved, 1 CFAR good enough (snow S4), 1 no skill (mud S4). Clean-trained: 3 GRT needed, 4 good enough, 4 unresolved, 1 no skill.
+  - rain S3 +0.024 [−0.029, +0.079], rain S4 −0.007 [−0.084, +0.069], snow S3 +0.037 [−0.016, +0.087], mud S3 +0.004 [−0.057, +0.061], all unresolved; clean +0.011 [−0.044, +0.059] unresolved; night S4 −0.001 [−0.027, +0.024] no skill (AP 0.047 / 0.048).
+  - Readings (rain, snow, smoke, mud): every one "no". Vehicle near: CFAR good enough on all 12 held-out rows.
+- **(b) Radar cost (descriptive):** after robust training degraded radar costs neither column more than 0.021 AP on any weather row (clean-trained GRT: −0.447 on mud S3, −0.109 on rain S4). radar_absent ≈ clean for both robust columns: the robust pair leans on the camera on VRU.
+- **(c) Robust − clean-trained:** helps on snow S4 and smoke S3 for both columns and on mud S3 for GRT; costs AP on night S3 and S4 for both (GRT −0.407, −0.434; CFAR −0.314, −0.242), as for the C+L columns. Clean: no gain at the margin (−0.023 / −0.034).
+- **Runs.** cr_grt_v5r: rate-guard stop under the 35 GB cap (amendment 2: 45 GB cap), one contention stop (resumed by the waiter, amendment 2 item 5); trained 11/24 08:29 CST, 0.616 steps/s. cr_cfar_v5r: one neighbour-guard stop, resumed; trained 11/25 02:09 CST, 0.619 steps/s.
+- **Ledger `v5rcr`:** 25.95 GPU-h of 42.
+- **Provenance.** Labels `det-gt-v1-dev` (`8c3c3f45…`), config `ceca7e99…`, strata `7757c245…`, v5 fingerprint `384d484897ee`; results sha256 `6e4aa7dc…` (json), `b6c9e8a4…` (md). Score CPU only. Final folds were not read.
+- **Not checked.** Other folds and seeds; resume vs uninterrupted; the cause of the night cost; a radar ablation of the robust pair.

@@ -56,6 +56,7 @@ DRIVERS = {
     "run_v5x_tok": (["all", "2"], "V5X all DONE", "sbev.forward_v5x --column cr_tok --fold fifth --seed 0 --split test"),
     "run_v5x_lidar": (["cl", "2"], "V5X cl DONE", "sbev.forward_v5xl --column c_l --fold fifth --seed 0 --split test"),
     "run_v5r": (["plan"], "V5R plan DONE", "sbev.v5r_build plan"),
+    "run_v5r_cr": (["plan"], "V5RCR plan DONE", "sbev.v5r_cr_build plan"),
 }
 
 
