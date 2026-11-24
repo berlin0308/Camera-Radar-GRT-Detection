@@ -29,7 +29,7 @@ class Lines(unittest.TestCase):
                 self.assertEqual(sum(r["gpu_s"] for r in ledger_rows(d, name)), secs)
 
     def test_own_lines_are_exactly_these(self):
-        self.assertEqual(OWN_LINES, {"amend", "explore", "realworld", "v5", "v5x", "v5r"})
+        self.assertEqual(OWN_LINES, {"amend", "explore", "realworld", "v5", "v5x", "v5r", "v5rcr"})
 
     def test_missing_files_and_dirs(self):
         with tempfile.TemporaryDirectory() as t:

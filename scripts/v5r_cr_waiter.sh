@@ -5,7 +5,7 @@
 #   bash scripts/v5r_cr_waiter.sh            (in tmux; the driver's output goes to the same log)
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-source "$here/lib/paths.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"
 L=${IQ1M_DATA:-$CAPSTONE_ROOT/data_s4}/scoreboard_v5/v5r/cr/logs
 [ -n "${V5_ROOT:-}" ] && L=$V5_ROOT/v5r/cr/logs
 say() { echo "===== $(date '+%m-%d %H:%M %Z') waiter: $*"; }
