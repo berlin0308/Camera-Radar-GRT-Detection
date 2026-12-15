@@ -4,7 +4,7 @@
   python -m sbev.budget check --stop 150 --margin 12      # exits non-zero if ledger + margin passes the stop (needs Po-Lin past it)
   python -m sbev.budget show
   --file amend    a separate ledger line: add writes ledger/amend.jsonl and check / show read only that file (Amendment A: 50 GPU-h of its own, stop 50)
-Without --file, check / show read the Track A line: every ledger file except the ones that have a line of their own (OWN_LINES), so bookings of the own lines (amend, explore, realworld, v5, v5x, v5r) never count against Track A's stop.
+Without --file, check / show read the Track A line: every ledger file except the ones that have a line of their own (OWN_LINES), so bookings of the own lines (amend, explore, realworld, v5, v5x, v5r, v5rcr) never count against Track A's stop.
 """
 import argparse
 import fcntl
@@ -19,7 +19,7 @@ from sbev.common import sb_root_v4
 # ledger files with their own approval and stop, excluded from the default (Track A) total: amend (Amendment A, stop 65), explore (Explore B1, stop 4.5), realworld (real-world forwards, stop 2),
 # v5 (Protocol v5; Phase 0 approved 10.7 GPU-h on 2026-11-12, stop raised 13 -> 15 by Po-Lin the same day; Phases 1a-1c need their own approval),
 # v5x (v5 extras: C+R-tok, 15 GPU-h, stop 20, Po-Lin 2026-11-15), v5r (v5 robust training, option C: 56 GPU-h, stop 62, Po-Lin 2026-11-19)
-OWN_LINES = {"amend", "explore", "realworld", "v5", "v5x", "v5r"}
+OWN_LINES = {"amend", "explore", "realworld", "v5", "v5x", "v5r", "v5rcr"}
 
 
 def ledger_rows(ledger, file=None) -> list:
