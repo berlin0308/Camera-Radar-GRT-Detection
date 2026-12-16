@@ -1,0 +1,13 @@
+# The I/Q-1M indoor radar profile (radar.args.radar of every indoor config.yaml, e.g. indoor/gates/gates.3.lat), copied so the
+# synthetic checks and tests run without the data root.
+adc_samples: 256
+adc_start_time: 5.7
+frame_length: 64
+frame_period: 50.0
+freq_slope: 67.012
+frequency: 77.0
+idle_time: 200.0
+num_tx: 3
+ramp_end_time: 59.0
+sample_rate: 5000
+tx_start_time: 1.0
